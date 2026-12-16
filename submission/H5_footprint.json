@@ -1,0 +1,10 @@
+{
+  "model_names": [
+    "Qwen2.5-0.5B-Instruct q4_k_m (GGUF)",
+    "multilingual-e5-small ONNX (model.onnx)"
+  ],
+  "model_size_mb": 933.4,
+  "peak_ram_mb": 1527.4,
+  "median_latency_ms_cpu": 2184.55,
+  "offline": true
+}

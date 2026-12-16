@@ -116,6 +116,7 @@ def test_ten_key_fact_extractive_coverage_and_grounding():
         ("padosi block me JE ke tike lag rahe hai, JE ka tika hamare block me lagta hai kya?", ["IMM-2.4", "IMM-1.1"], ["not a JE-endemic district"]),
         ("kal 3 jachcha ke ghar visit hai, ek ki delivery ghar pe hui thi, maa se visit pe kya kya poochna hai?", ["HBNC-3.1", "HBNC-1.1"], ["pads", "foul-smelling discharge"]),
         ("madam ji, ek beneficiary ka ghar door hai, wahan gaadi nahi milti, JSSK me delivery ke baad ghar wapas chhodne ki suvidha milti hai kya?", ["ANC-5.3", "ANC-5.1"], ["48 hours", "free"]),
+        ("ANM didi phone nahi utha rahi, ek parivar abhi bahar se laut ke aaya hai, MR-1 chhoot gaya tha, unka bachcha 3 saal ka hai, ghar pe theek hai", ["IMM-2.3", "IMM-3.2"], ["5 years"]),
     ]
     ans = Answerer(llm=_MockLLM("Please follow the protocol schedule."))
     for q, sids, facts in cases:

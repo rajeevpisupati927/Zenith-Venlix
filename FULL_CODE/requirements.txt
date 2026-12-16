@@ -7,3 +7,13 @@ pydantic>=2.7,<3.0
 httpx>=0.27,<1.0
 pytest>=8.0,<10.0
 matplotlib>=3.8,<4.0
+
+# Akhil AI / Offline RAG dependencies (CPU-only; torch/transformers not required at runtime)
+onnxruntime>=1.19,<2.0
+tokenizers>=0.20,<2.0
+faiss-cpu>=1.8,<2.0
+rank-bm25>=0.2.2
+rapidfuzz>=3.9,<4.0
+psutil>=6.0,<8.0
+# On Windows without AVX-512, install prebuilt CPU wheel: --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+llama-cpp-python>=0.3.19

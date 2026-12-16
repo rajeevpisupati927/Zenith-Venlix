@@ -13,6 +13,7 @@ from fastapi import APIRouter, HTTPException, Path as ApiPath, Query
 from pydantic import BaseModel, Field
 
 from data_engine.service import (
+    AuthenticationError,
     InvalidFilterError,
     ResourceNotFoundError,
     VisitDataService,
@@ -161,10 +162,45 @@ class MemberDetailOut(BaseModel):
     due_items: List[VisitItemOut]
 
 
+class AshaLoginRequest(BaseModel):
+    asha_id: str = Field(..., min_length=2, max_length=32, description="ASHA ID from ashas.csv, e.g. ASHA-096P")
+    asha_name: str = Field(..., min_length=2, max_length=100, description="ASHA Name from ashas.csv, e.g. Sunaina Devi")
+
+
+class AuthenticatedUserOut(BaseModel):
+    id: str
+    identifier: str
+    display_name: str
+    role: str
+    asha_id: str
+    assigned_villages: List[str]
+    households_count: int
+    members_count: int
+
+
+class AshaLoginOut(BaseModel):
+    reference_date: str
+    user: AuthenticatedUserOut
+
+
 @lru_cache(maxsize=1)
 def get_service() -> VisitDataService:
     """Singleton lazy-loaded data service for FastAPI routes."""
     return VisitDataService()
+
+
+@router.post(
+    "/auth/login",
+    response_model=AshaLoginOut,
+    responses={401: {"model": ErrorDetail}},
+)
+def login_asha(payload: AshaLoginRequest) -> AshaLoginOut:
+    svc = get_service()
+    try:
+        res = svc.authenticate_asha(asha_id=payload.asha_id, asha_name=payload.asha_name)
+    except AuthenticationError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+    return AshaLoginOut(**res)
 
 
 @router.get("/health", response_model=DataHealthOut)

@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import os
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from api.visit_routes import router as visit_router
+from data_engine.vis_parser import VISParseError
 
 
 def create_app() -> FastAPI:
@@ -27,9 +29,20 @@ def create_app() -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=allowed,
-        allow_methods=["GET"],
-        allow_headers=["Content-Type"],
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Content-Type", "Authorization"],
     )
+
+    @app.exception_handler(FileNotFoundError)
+    @app.exception_handler(VISParseError)
+    async def missing_dataset_handler(_request: Request, _exc: Exception) -> JSONResponse:
+        return JSONResponse(
+            status_code=503,
+            content={
+                "detail": "Synthetic dataset is not available in data/. Place ashas.csv, households.csv, household_register.csv, and protocols/ into data/."
+            },
+        )
+
     app.include_router(visit_router)
     return app
 

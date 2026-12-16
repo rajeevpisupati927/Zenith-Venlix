@@ -22,6 +22,10 @@ class InvalidFilterError(ValueError):
     """Raised when query filter parameters violate contract constraints."""
 
 
+class AuthenticationError(PermissionError):
+    """Raised when ASHA credentials do not match the loaded ASHA register."""
+
+
 def _iso_or_none(val: Optional[date]) -> Optional[str]:
     return val.isoformat() if val is not None else None
 
@@ -104,6 +108,38 @@ class VisitDataService:
     def list_ashas(self) -> List[Dict[str, Any]]:
         """List all ASHAs with their assigned villages and counts."""
         return [self._ashas[k] for k in sorted(self._ashas)]
+
+    def authenticate_asha(self, asha_id: str, asha_name: str) -> Dict[str, Any]:
+        """Authenticate an ASHA worker strictly against the loaded ashas.csv records."""
+        aid_norm = (asha_id or "").strip().casefold()
+        name_norm = " ".join((asha_name or "").strip().split()).casefold()
+        if not aid_norm or not name_norm:
+            raise AuthenticationError("ASHA ID and ASHA Name are required.")
+
+        matched = next(
+            (info for aid, info in self._ashas.items() if aid.casefold() == aid_norm),
+            None,
+        )
+        if matched is None:
+            raise AuthenticationError("Invalid ASHA ID or ASHA Name.")
+
+        expected_name = " ".join(str(matched["asha_name"]).split()).casefold()
+        if expected_name != name_norm:
+            raise AuthenticationError("Invalid ASHA ID or ASHA Name.")
+
+        return {
+            "reference_date": TODAY_ISO,
+            "user": {
+                "id": matched["asha_id"],
+                "identifier": matched["asha_id"],
+                "display_name": matched["asha_name"],
+                "role": "ASHA_WORKER",
+                "asha_id": matched["asha_id"],
+                "assigned_villages": list(matched["villages"]),
+                "households_count": matched["households_count"],
+                "members_count": matched["members_count"],
+            },
+        }
 
     def get_visit_list_for_asha(
         self,

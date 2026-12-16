@@ -1,14 +1,16 @@
 import {
+  AshaLoginOut,
   AuthServiceError,
   AuthSession,
   LoginCredentials,
 } from '../../types/domain';
+import { ApiClientError, requestJson } from '../api/apiClient';
 import { API_CONFIG } from '../api/apiConfig';
 
 export type DevAuthPreviewOutcome = 'success' | 'invalid_credentials' | 'network_error';
 
 export interface AuthAdapter {
-  readonly mode: 'backend_pending' | 'dev_preview';
+  readonly mode: 'backend_pending' | 'backend_api' | 'dev_preview';
   login(
     credentials: LoginCredentials,
     options?: { devSimulatedOutcome?: DevAuthPreviewOutcome },
@@ -53,6 +55,96 @@ function clearSession(): void {
     window.sessionStorage.removeItem(SESSION_KEY);
   } catch {
     // Ignore
+  }
+}
+
+/**
+ * Live backend authentication adapter backed by /v1/data/auth/login (data/ashas.csv).
+ */
+export class HttpAuthAdapter implements AuthAdapter {
+  readonly mode = 'backend_api' as const;
+  private readonly baseUrl: string;
+
+  constructor(baseUrl: string = API_CONFIG.dataBaseUrl) {
+    this.baseUrl = baseUrl.replace(/\/$/, '');
+  }
+
+  async login(credentials: LoginCredentials): Promise<AuthSession> {
+    const ashaId = credentials.identifier.trim();
+    const ashaName = credentials.password.trim();
+    if (!ashaId || !ashaName) {
+      throw new AuthServiceError('VALIDATION_ERROR', 'ASHA ID and ASHA Name are required.');
+    }
+
+    try {
+      const res = await requestJson<AshaLoginOut>(`${this.baseUrl}/v1/data/auth/login`, {
+        method: 'POST',
+        body: { asha_id: ashaId, asha_name: ashaName },
+      });
+
+      const session: AuthSession = {
+        user: {
+          id: res.user.id,
+          identifier: res.user.identifier,
+          displayName: res.user.display_name,
+          role: res.user.role,
+          ashaId: res.user.asha_id,
+          assignedVillages: res.user.assigned_villages,
+          isDevelopmentPreview: false,
+        },
+        issuedAt: new Date().toISOString(),
+        rememberMe: credentials.rememberMe,
+        source: 'backend_api',
+      };
+      saveSession(session);
+      return session;
+    } catch (err) {
+      if (err instanceof AuthServiceError) {
+        throw err;
+      }
+      if (err instanceof ApiClientError) {
+        if (err.isNetworkError) {
+          throw new AuthServiceError('NETWORK_ERROR', err.detail);
+        }
+        if (err.status === 401 || err.status === 404) {
+          throw new AuthServiceError('INVALID_CREDENTIALS', err.detail);
+        }
+        if (err.status === 400 || err.status === 422) {
+          throw new AuthServiceError('VALIDATION_ERROR', err.detail);
+        }
+        throw new AuthServiceError('UNKNOWN_ERROR', err.detail);
+      }
+      throw new AuthServiceError('UNKNOWN_ERROR', 'Unexpected error while authenticating.');
+    }
+  }
+
+  async enterPreviewSession(): Promise<AuthSession> {
+    throw new AuthServiceError(
+      'NOT_CONFIGURED',
+      'Preview authentication is disabled when using backend ASHA authentication.',
+    );
+  }
+
+  async logout(): Promise<void> {
+    clearSession();
+  }
+
+  restoreSession(): AuthSession | null {
+    if (typeof window === 'undefined') return null;
+    const session = readStorage(window.localStorage) || readStorage(window.sessionStorage);
+    if (session && session.source !== 'backend_api') {
+      clearSession();
+      return null;
+    }
+    return session;
+  }
+
+  async requestPasswordReset(): Promise<{ accepted: boolean; message: string }> {
+    return {
+      accepted: false,
+      message:
+        'ASHA authentication uses your assigned ASHA ID and ASHA Name from the Chandrapuri Block ASHA register (data/ashas.csv). Contact your Block / ANM supervisor if your record needs updating.',
+    };
   }
 }
 

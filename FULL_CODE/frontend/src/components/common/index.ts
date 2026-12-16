@@ -7,3 +7,4 @@ export { PriorityBadge, StatusBadge } from './Badges';
 export { Modal, Dialog } from './Modal';
 export { LoadingSkeleton, EmptyState, ErrorState } from './States';
 export { ThemeToggle } from './ThemeToggle';
+export { AppLogo } from './AppLogo';

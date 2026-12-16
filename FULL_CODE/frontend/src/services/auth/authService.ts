@@ -4,16 +4,17 @@ import {
   AuthAdapter,
   DevAuthPreviewOutcome,
   DevPreviewAuthAdapter,
-  PendingBackendAuthAdapter,
+  HttpAuthAdapter,
 } from './authAdapter';
 
 class AuthService {
   private adapter: AuthAdapter;
 
   constructor() {
-    this.adapter = API_CONFIG.isDevRuntime
-      ? new DevPreviewAuthAdapter()
-      : new PendingBackendAuthAdapter();
+    const useDevPreview =
+      API_CONFIG.isDevRuntime &&
+      (import.meta.env.VITE_AUTH_SOURCE_MODE as string | undefined) === 'dev_preview';
+    this.adapter = useDevPreview ? new DevPreviewAuthAdapter() : new HttpAuthAdapter();
   }
 
   get isDevPreviewEnabled(): boolean {

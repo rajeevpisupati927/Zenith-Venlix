@@ -20,7 +20,7 @@ import { VisitCard } from '../../components/dashboard/VisitCard';
 export const VisitListPage: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const ashaId = user?.ashaId || 'ASHA-096P';
+  const ashaId = user?.ashaId;
 
   const [priorityFilter, setPriorityFilter] = useState<VisitPriority | undefined>(undefined);
   const [statusFilter, setStatusFilter] = useState<VisitStatus | undefined>(undefined);

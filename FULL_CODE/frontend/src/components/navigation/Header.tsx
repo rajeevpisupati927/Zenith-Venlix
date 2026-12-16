@@ -1,8 +1,8 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Calendar, Database, HeartHandshake, User } from 'lucide-react';
+import { Calendar, Database, User } from 'lucide-react';
 import { AuthUser } from '../../types/domain';
-import { ThemeToggle } from '../common';
+import { AppLogo, ThemeToggle } from '../common';
 
 interface HeaderProps {
   title: string;
@@ -20,22 +20,7 @@ export const Header: React.FC<HeaderProps> = ({
   return (
     <header className="ss-header">
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-        <span
-          className="ss-mobile-brand-dot"
-          style={{
-            width: 32,
-            height: 32,
-            borderRadius: 9,
-            background: 'var(--accent-gradient)',
-            color: 'var(--text-on-brand)',
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexShrink: 0,
-          }}
-        >
-          <HeartHandshake size={17} />
-        </span>
+        <AppLogo size={34} className="ss-mobile-brand-dot" />
         <div style={{ minWidth: 0 }}>
           <h1
             style={{

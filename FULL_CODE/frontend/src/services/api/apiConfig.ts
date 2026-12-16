@@ -13,7 +13,8 @@ export const API_CONFIG = {
 
 /**
  * In production builds, mock data and simulated auth are strictly disallowed.
- * In development builds, defaults to 'dev_mock' unless overridden via env or settings.
+ * Defaults to 'live_api' so the frontend integrates with the backend out of the box.
+ * In development builds, 'dev_mock' can still be opted into via env or Profile settings.
  */
 export function getInitialDataSourceMode(): DataSourceMode {
   if (!API_CONFIG.isDevRuntime) {
@@ -31,7 +32,7 @@ export function getInitialDataSourceMode(): DataSourceMode {
   } catch {
     // Ignore storage access errors
   }
-  return 'dev_mock';
+  return 'live_api';
 }
 
 export function persistDataSourceMode(mode: DataSourceMode): DataSourceMode {

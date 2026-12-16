@@ -1,10 +1,10 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { HeartHandshake, LogOut } from 'lucide-react';
+import { LogOut } from 'lucide-react';
 import { RoleDashboardConfig } from '../../roles/roleRegistry';
 import { AuthUser } from '../../types/domain';
 import { NavIcon } from './NavIcon';
-import { Button } from '../common';
+import { AppLogo, Button } from '../common';
 
 interface SidebarProps {
   roleConfig: RoleDashboardConfig;
@@ -31,21 +31,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           gap: 12,
         }}
       >
-        <div
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: 12,
-            background: 'var(--accent-gradient)',
-            color: 'var(--text-on-brand)',
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexShrink: 0,
-          }}
-        >
-          <HeartHandshake size={21} />
-        </div>
+        <AppLogo size={42} />
         <div style={{ minWidth: 0 }}>
           <div style={{ fontWeight: 800, fontSize: 16, color: 'var(--text-heading)' }}>
             Swasthya Saathi

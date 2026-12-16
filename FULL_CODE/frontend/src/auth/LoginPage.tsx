@@ -3,17 +3,17 @@ import { useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowRight,
-  HeartHandshake,
   HelpCircle,
   ShieldCheck,
-  Smartphone,
+  User,
+  UserCheck,
   WifiOff,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { resolveRoleConfig } from '../roles/roleRegistry';
 import { AuthServiceError } from '../types/domain';
 import { DevAuthPreviewOutcome } from '../services/auth/authAdapter';
-import { Button, Card, Input, Modal, PasswordInput, ThemeToggle } from '../components/common';
+import { AppLogo, Button, Card, Input, Modal, PasswordInput, ThemeToggle } from '../components/common';
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
@@ -39,19 +39,24 @@ export const LoginPage: React.FC = () => {
   const validate = (): boolean => {
     const errors: { identifier?: string; password?: string } = {};
     const trimmedId = identifier.trim();
+    const trimmedSecret = password.trim();
 
     if (!trimmedId) {
-      errors.identifier = 'Enter your username or 10-digit mobile number.';
-    } else if (/^\d+$/.test(trimmedId) && trimmedId.length !== 10) {
-      errors.identifier = 'Mobile number must be 10 digits.';
-    } else if (trimmedId.length < 3) {
-      errors.identifier = 'Username must be at least 3 characters.';
+      errors.identifier = isDevPreviewEnabled
+        ? 'Enter your username or 10-digit mobile number.'
+        : 'Enter your assigned ASHA ID (e.g. ASHA-096P).';
+    } else if (trimmedId.length < 2) {
+      errors.identifier = 'ASHA ID must be at least 2 characters.';
     }
 
-    if (!password) {
-      errors.password = 'Enter your password.';
-    } else if (password.length < 4) {
-      errors.password = 'Password must be at least 4 characters.';
+    if (!trimmedSecret) {
+      errors.password = isDevPreviewEnabled
+        ? 'Enter your password.'
+        : 'Enter your registered ASHA Name (e.g. Sunaina Devi).';
+    } else if (trimmedSecret.length < 2) {
+      errors.password = isDevPreviewEnabled
+        ? 'Password must be at least 4 characters.'
+        : 'ASHA Name must be at least 2 characters.';
     }
 
     setFieldErrors(errors);
@@ -150,21 +155,8 @@ export const LoginPage: React.FC = () => {
       <div style={{ width: '100%', maxWidth: 460, display: 'flex', flexDirection: 'column', gap: 16 }}>
         {/* Branding Header */}
         <div style={{ textAlign: 'center', marginBottom: 4 }}>
-          <div
-            style={{
-              width: 60,
-              height: 60,
-              borderRadius: 18,
-              background: 'var(--accent-gradient)',
-              color: 'var(--text-on-brand)',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              boxShadow: '0 8px 20px rgba(0, 119, 182, 0.28)',
-              marginBottom: 14,
-            }}
-          >
-            <HeartHandshake size={30} />
+          <div style={{ display: 'inline-flex', justifyContent: 'center', marginBottom: 12 }}>
+            <AppLogo size={74} framed />
           </div>
           <h1 style={{ fontSize: 28, letterSpacing: '-0.02em' }}>Swasthya Saathi</h1>
           <p style={{ fontSize: 14, color: 'var(--text-secondary)', marginTop: 4 }}>
@@ -177,8 +169,9 @@ export const LoginPage: React.FC = () => {
           <div style={{ marginBottom: 18 }}>
             <h2 style={{ fontSize: 19 }}>Health Worker Sign In</h2>
             <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>
-              Sign in with your assigned worker credentials. Your dashboard role is determined
-              automatically by your account.
+              {isDevPreviewEnabled
+                ? 'Sign in with your assigned worker credentials. Your dashboard role is determined automatically by your account.'
+                : 'Sign in using your ASHA ID and registered ASHA Name from the Chandrapuri Block ASHA register.'}
             </p>
           </div>
 
@@ -204,10 +197,10 @@ export const LoginPage: React.FC = () => {
               <div style={{ fontSize: 13, color: 'var(--text-primary)' }}>
                 <strong style={{ display: 'block', marginBottom: 2 }}>
                   {authError.kind === 'invalid'
-                    ? 'Invalid Credentials'
+                    ? 'Invalid ASHA Credentials'
                     : authError.kind === 'network'
                       ? 'Network Connection Error'
-                      : 'Authentication Service Pending'}
+                      : 'Authentication Error'}
                 </strong>
                 {authError.message}
               </div>
@@ -216,31 +209,47 @@ export const LoginPage: React.FC = () => {
 
           <form onSubmit={handleSubmit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <Input
-              label="Username or Mobile Number"
+              label={isDevPreviewEnabled ? 'Username or Mobile Number' : 'ASHA ID'}
               name="identifier"
               autoComplete="username"
-              placeholder="e.g. asha_sunaina or 9876543210"
+              placeholder={isDevPreviewEnabled ? 'e.g. asha_sunaina or 9876543210' : 'e.g. ASHA-096P'}
               value={identifier}
               onChange={(e) => {
                 setIdentifier(e.target.value);
                 if (fieldErrors.identifier) setFieldErrors((f) => ({ ...f, identifier: undefined }));
               }}
               error={fieldErrors.identifier}
-              leftIcon={<Smartphone size={16} />}
+              leftIcon={<UserCheck size={16} />}
             />
 
-            <PasswordInput
-              label="Password"
-              name="password"
-              autoComplete="current-password"
-              placeholder="Enter your password"
-              value={password}
-              onChange={(e) => {
-                setPassword(e.target.value);
-                if (fieldErrors.password) setFieldErrors((f) => ({ ...f, password: undefined }));
-              }}
-              error={fieldErrors.password}
-            />
+            {isDevPreviewEnabled ? (
+              <PasswordInput
+                label="Password"
+                name="password"
+                autoComplete="current-password"
+                placeholder="Enter your password"
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (fieldErrors.password) setFieldErrors((f) => ({ ...f, password: undefined }));
+                }}
+                error={fieldErrors.password}
+              />
+            ) : (
+              <Input
+                label="ASHA Name"
+                name="ashaName"
+                autoComplete="name"
+                placeholder="e.g. Sunaina Devi"
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (fieldErrors.password) setFieldErrors((f) => ({ ...f, password: undefined }));
+                }}
+                error={fieldErrors.password}
+                leftIcon={<User size={16} />}
+              />
+            )}
 
             <div
               style={{
@@ -288,7 +297,7 @@ export const LoginPage: React.FC = () => {
                   padding: '6px 4px',
                 }}
               >
-                Forgot password?
+                {isDevPreviewEnabled ? 'Forgot password?' : 'Sign-in help?'}
               </button>
             </div>
 
@@ -366,12 +375,16 @@ export const LoginPage: React.FC = () => {
         </p>
       </div>
 
-      {/* Forgot Password Modal */}
+      {/* Sign-In Help / Password Recovery Modal */}
       <Modal
         open={forgotOpen}
         onClose={() => setForgotOpen(false)}
-        title="Password Recovery"
-        subtitle="Request assistance resetting your worker account password."
+        title={isDevPreviewEnabled ? 'Password Recovery' : 'ASHA Account Sign-In Help'}
+        subtitle={
+          isDevPreviewEnabled
+            ? 'Request assistance resetting your worker account password.'
+            : 'ASHA accounts are authenticated directly against the Chandrapuri Block ASHA register.'
+        }
         footer={
           <Button variant="secondary" onClick={() => setForgotOpen(false)}>
             Close
@@ -380,8 +393,8 @@ export const LoginPage: React.FC = () => {
       >
         <form onSubmit={handleForgotSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <Input
-            label="Registered Username or Mobile Number"
-            placeholder="Enter username or mobile number"
+            label={isDevPreviewEnabled ? 'Registered Username or Mobile Number' : 'ASHA ID'}
+            placeholder={isDevPreviewEnabled ? 'Enter username or mobile number' : 'e.g. ASHA-096P'}
             value={forgotIdentifier}
             onChange={(e) => setForgotIdentifier(e.target.value)}
             leftIcon={<HelpCircle size={16} />}
@@ -396,7 +409,7 @@ export const LoginPage: React.FC = () => {
             </div>
           )}
           <Button type="submit" loading={forgotLoading}>
-            Submit Recovery Request
+            {isDevPreviewEnabled ? 'Submit Recovery Request' : 'Check Sign-In Guidance'}
           </Button>
         </form>
       </Modal>

@@ -1,9 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi, afterEach } from 'vitest';
 import { resolveRoleConfig, ROLE_REGISTRY } from '../../roles/roleRegistry';
 import {
   DevPreviewAuthAdapter,
+  HttpAuthAdapter,
   PendingBackendAuthAdapter,
 } from '../auth/authAdapter';
+import { getInitialDataSourceMode } from '../api/apiConfig';
 import { DevMockDataAdapter } from '../data/dataAdapter';
 import { DevPreviewAIAdapter } from '../ai/aiAdapter';
 import { AuthServiceError } from '../../types/domain';
@@ -50,6 +52,73 @@ describe('Auth Adapters', () => {
         { devSimulatedOutcome: 'network_error' },
       ),
     ).rejects.toMatchObject({ code: 'NETWORK_ERROR' });
+  });
+});
+
+describe('HttpAuthAdapter & Live Integration Defaults', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('defaults data source mode to live_api for backend integration', () => {
+    expect(getInitialDataSourceMode()).toBe('live_api');
+  });
+
+  it('authenticates against /v1/data/auth/login and rejects invalid ASHA credentials', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch');
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          reference_date: '2026-10-26',
+          user: {
+            id: 'ASHA-096P',
+            identifier: 'ASHA-096P',
+            display_name: 'Sunaina Devi',
+            role: 'ASHA_WORKER',
+            asha_id: 'ASHA-096P',
+            assigned_villages: ['Amrapur'],
+            households_count: 106,
+            members_count: 478,
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    const adapter = new HttpAuthAdapter('http://127.0.0.1:8001');
+    const session = await adapter.login({
+      identifier: 'ASHA-096P',
+      password: 'Sunaina Devi',
+      rememberMe: false,
+    });
+
+    expect(session.source).toBe('backend_api');
+    expect(session.user.ashaId).toBe('ASHA-096P');
+    expect(session.user.displayName).toBe('Sunaina Devi');
+    expect(session.user.assignedVillages).toEqual(['Amrapur']);
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://127.0.0.1:8001/v1/data/auth/login',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ asha_id: 'ASHA-096P', asha_name: 'Sunaina Devi' }),
+      }),
+    );
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ detail: 'Invalid ASHA ID or ASHA Name.' }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    await expect(
+      adapter.login({
+        identifier: 'ASHA-NOPE',
+        password: 'Unknown',
+        rememberMe: false,
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
   });
 });
 

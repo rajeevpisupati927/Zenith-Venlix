@@ -33,6 +33,22 @@ export interface AuthSession {
   source: 'dev_preview' | 'backend_api';
 }
 
+export interface AuthenticatedUserOut {
+  id: string;
+  identifier: string;
+  display_name: string;
+  role: UserRole;
+  asha_id: string;
+  assigned_villages: string[];
+  households_count: number;
+  members_count: number;
+}
+
+export interface AshaLoginOut {
+  reference_date: string;
+  user: AuthenticatedUserOut;
+}
+
 export interface LoginCredentials {
   identifier: string;
   password: string;

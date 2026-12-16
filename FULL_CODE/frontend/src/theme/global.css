@@ -95,6 +95,25 @@ textarea {
   border-radius: var(--radius-md);
 }
 
+/* App Brand Logo (Light & Dark mode adaptive framing) */
+.ss-app-logo-img {
+  filter: var(--logo-drop-shadow);
+  user-select: none;
+  transition: filter var(--transition-theme), transform var(--transition-fast);
+}
+
+.ss-app-logo-frame {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  background: var(--logo-frame-bg);
+  border: 1px solid var(--logo-frame-ring);
+  box-shadow: var(--shadow-card);
+  flex-shrink: 0;
+  transition: background var(--transition-theme), border-color var(--transition-theme);
+}
+
 /* Badges */
 .ss-badge {
   display: inline-flex;

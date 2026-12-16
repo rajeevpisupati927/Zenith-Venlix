@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+from types import SimpleNamespace
 
 import pandas as pd
 from fastapi.testclient import TestClient
 
+from api import visit_routes
 from api.data_app import create_app
 from api.visit_routes import get_service
 from config import TODAY_ISO
@@ -157,3 +159,75 @@ def test_api_unknown_ids_and_invalid_params_do_not_leak_paths():
     # Missing required query param -> 422
     miss = client.get("/v1/data/visit-list")
     assert miss.status_code == 422
+
+
+def test_api_asha_login_uses_loaded_register_data():
+    client = TestClient(create_app())
+
+    ok = client.post(
+        "/v1/data/auth/login",
+        json={"asha_id": "asha-096p", "asha_name": "  Sunaina   Devi "},
+    )
+    assert ok.status_code == 200
+    body = ok.json()
+    assert body["reference_date"] == TODAY_ISO
+    assert body["user"]["asha_id"] == "ASHA-096P"
+    assert body["user"]["display_name"] == "Sunaina Devi"
+    assert body["user"]["role"] == "ASHA_WORKER"
+    assert body["user"]["assigned_villages"] == ["Amrapur"]
+
+    bad_name = client.post(
+        "/v1/data/auth/login",
+        json={"asha_id": "ASHA-096P", "asha_name": "Wrong Name"},
+    )
+    assert bad_name.status_code == 401
+
+    bad_id = client.post(
+        "/v1/data/auth/login",
+        json={"asha_id": "ASHA-NOPE", "asha_name": "Sunaina Devi"},
+    )
+    assert bad_id.status_code == 401
+
+
+def test_api_asha_login_isolated_register_data(monkeypatch):
+    reg = pd.DataFrame(
+        [
+            {
+                "member_id": "M-1",
+                "name": "Test Member",
+                "household_id": "HH-1",
+                "house_no": "A-1",
+                "village": "Amrapur",
+                "asha_id": "ASHA-TEST1",
+                "asha_name": "Kiran Devi",
+                "head_member_id": "M-1",
+                "head_name": "Test Member",
+            }
+        ]
+    )
+    fake_res = SimpleNamespace(enriched_register=reg, debug_df=pd.DataFrame(), visit_items=[])
+    svc = VisitDataService(pipeline_result=fake_res)
+    monkeypatch.setattr(visit_routes, "get_service", lambda: svc)
+
+    client = TestClient(create_app())
+    ok = client.post(
+        "/v1/data/auth/login",
+        json={"asha_id": "asha-test1", "asha_name": " kiran   devi "},
+    )
+    assert ok.status_code == 200
+    assert ok.json()["user"] == {
+        "id": "ASHA-TEST1",
+        "identifier": "ASHA-TEST1",
+        "display_name": "Kiran Devi",
+        "role": "ASHA_WORKER",
+        "asha_id": "ASHA-TEST1",
+        "assigned_villages": ["Amrapur"],
+        "households_count": 1,
+        "members_count": 1,
+    }
+
+    bad = client.post(
+        "/v1/data/auth/login",
+        json={"asha_id": "ASHA-TEST1", "asha_name": "Other Person"},
+    )
+    assert bad.status_code == 401

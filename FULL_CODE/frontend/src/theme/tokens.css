@@ -118,6 +118,9 @@
   --priority-3-surface: rgba(202, 240, 248, 0.45);
 
   --focus-ring: 0 0 0 3px rgba(0, 180, 216, 0.35);
+  --logo-drop-shadow: drop-shadow(0 6px 14px rgba(3, 4, 94, 0.22));
+  --logo-frame-bg: radial-gradient(circle, rgba(202, 240, 248, 0.92) 0%, rgba(255, 255, 255, 0.72) 72%, rgba(255, 255, 255, 0) 100%);
+  --logo-frame-ring: rgba(0, 119, 182, 0.16);
 }
 
 /* --------------------------------------------------------------------------
@@ -180,4 +183,7 @@
   --priority-3-surface: rgba(144, 224, 239, 0.08);
 
   --focus-ring: 0 0 0 3px rgba(144, 224, 239, 0.35);
+  --logo-drop-shadow: drop-shadow(0 0 12px rgba(0, 180, 216, 0.34)) drop-shadow(0 6px 14px rgba(0, 0, 0, 0.6));
+  --logo-frame-bg: radial-gradient(circle, rgba(0, 180, 216, 0.22) 0%, rgba(18, 27, 46, 0.72) 72%, rgba(18, 27, 46, 0) 100%);
+  --logo-frame-ring: rgba(144, 224, 239, 0.24);
 }

@@ -30,7 +30,7 @@ export const OverviewPage: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { mode, isDevelopmentFixture } = useDataMode();
-  const ashaId = user?.ashaId || 'ASHA-096P';
+  const ashaId = user?.ashaId;
 
   const { data: visitsData, loading: visitsLoading, error: visitsError, refetch: refetchVisits } =
     useVisits(ashaId);

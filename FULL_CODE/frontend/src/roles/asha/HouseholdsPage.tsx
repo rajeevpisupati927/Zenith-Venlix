@@ -16,7 +16,7 @@ import { HouseholdCard } from '../../components/dashboard/HouseholdCard';
 export const HouseholdsPage: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const ashaId = user?.ashaId || 'ASHA-096P';
+  const ashaId = user?.ashaId;
 
   const [villageFilter, setVillageFilter] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');

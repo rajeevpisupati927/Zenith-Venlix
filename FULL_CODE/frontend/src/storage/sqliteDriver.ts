@@ -6,7 +6,12 @@
 
 import { Capacitor } from '@capacitor/core';
 import { CapacitorSQLite, SQLiteConnection, SQLiteDBConnection } from '@capacitor-community/sqlite';
-import { CURRENT_SCHEMA_VERSION, SCHEMA_MIGRATIONS } from './schema';
+import {
+  CANONICAL_REQUIRED_TABLES,
+  ColumnMigration,
+  CURRENT_SCHEMA_VERSION,
+  SCHEMA_MIGRATIONS,
+} from './schema';
 
 export type SqlValue = string | number | null;
 
@@ -29,7 +34,7 @@ const DB_NAME = 'swasthya_saathi';
 class CapacitorSqliteDatabase implements SqliteDatabase {
   readonly driverName = 'capacitor-sqlite' as const;
   private db: SQLiteDBConnection;
-  private inTransaction = false;
+  private txTail: Promise<void> = Promise.resolve();
 
   constructor(db: SQLiteDBConnection) {
     this.db = db;
@@ -50,24 +55,29 @@ class CapacitorSqliteDatabase implements SqliteDatabase {
   }
 
   async transaction<T>(fn: () => Promise<T>): Promise<T> {
-    if (this.inTransaction) {
-      return fn();
-    }
-    this.inTransaction = true;
-    await this.db.beginTransaction();
+    const prev = this.txTail;
+    let release!: () => void;
+    this.txTail = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await prev;
+
     try {
-      const out = await fn();
-      await this.db.commitTransaction();
-      return out;
-    } catch (err) {
+      await this.db.beginTransaction();
       try {
-        await this.db.rollbackTransaction();
-      } catch {
-        // Ignore rollback failure after original error
+        const out = await fn();
+        await this.db.commitTransaction();
+        return out;
+      } catch (err) {
+        try {
+          await this.db.rollbackTransaction();
+        } catch {
+          // Ignore rollback failure after original error
+        }
+        throw err;
       }
-      throw err;
     } finally {
-      this.inTransaction = false;
+      release();
     }
   }
 
@@ -86,7 +96,7 @@ class CapacitorSqliteDatabase implements SqliteDatabase {
 class SqlJsDatabase implements SqliteDatabase {
   readonly driverName = 'sql.js' as const;
   private db: import('sql.js').Database;
-  private inTransaction = false;
+  private txTail: Promise<void> = Promise.resolve();
 
   constructor(db: import('sql.js').Database) {
     this.db = db;
@@ -116,24 +126,29 @@ class SqlJsDatabase implements SqliteDatabase {
   }
 
   async transaction<T>(fn: () => Promise<T>): Promise<T> {
-    if (this.inTransaction) {
-      return fn();
-    }
-    this.inTransaction = true;
-    this.db.exec('BEGIN TRANSACTION;');
+    const prev = this.txTail;
+    let release!: () => void;
+    this.txTail = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await prev;
+
     try {
-      const out = await fn();
-      this.db.exec('COMMIT;');
-      return out;
-    } catch (err) {
+      this.db.exec('BEGIN TRANSACTION;');
       try {
-        this.db.exec('ROLLBACK;');
-      } catch {
-        // Ignore rollback error
+        const out = await fn();
+        this.db.exec('COMMIT;');
+        return out;
+      } catch (err) {
+        try {
+          this.db.exec('ROLLBACK;');
+        } catch {
+          // Ignore rollback error
+        }
+        throw err;
       }
-      throw err;
     } finally {
-      this.inTransaction = false;
+      release();
     }
   }
 
@@ -146,6 +161,54 @@ class SqlJsDatabase implements SqliteDatabase {
 
   async close(): Promise<void> {
     this.db.close();
+  }
+}
+
+async function getExistingTables(db: SqliteDatabase): Promise<Set<string>> {
+  const rows = await db.query<{ name: string }>(
+    `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%';`,
+  );
+  return new Set(rows.map((r) => String(r.name)));
+}
+
+async function getTableColumns(db: SqliteDatabase, table: string): Promise<Set<string>> {
+  const safeTable = table.replace(/[^a-zA-Z0-9_]/g, '');
+  const rows = await db.query<{ name: string }>(`PRAGMA table_info("${safeTable}");`);
+  return new Set(rows.map((r) => String(r.name)));
+}
+
+async function applyColumnMigrations(
+  db: SqliteDatabase,
+  columns: ColumnMigration[],
+): Promise<void> {
+  const existingTables = await getExistingTables(db);
+  for (const colMig of columns) {
+    if (!existingTables.has(colMig.table)) {
+      throw new Error(
+        `SQLite schema migration failed: required table '${colMig.table}' does not exist before adding column '${colMig.column}'.`,
+      );
+    }
+    const existingCols = await getTableColumns(db, colMig.table);
+    if (!existingCols.has(colMig.column)) {
+      await db.execute(`ALTER TABLE "${colMig.table}" ADD COLUMN ${colMig.definition};`);
+    }
+  }
+}
+
+export async function validateCanonicalSchema(db: SqliteDatabase): Promise<void> {
+  const tables = await getExistingTables(db);
+  for (const [table, requiredCols] of Object.entries(CANONICAL_REQUIRED_TABLES)) {
+    if (!tables.has(table)) {
+      throw new Error(`SQLite schema validation failed: missing required table '${table}'.`);
+    }
+    const cols = await getTableColumns(db, table);
+    for (const reqCol of requiredCols) {
+      if (!cols.has(reqCol)) {
+        throw new Error(
+          `SQLite schema validation failed: missing required column '${table}.${reqCol}'.`,
+        );
+      }
+    }
   }
 }
 
@@ -162,11 +225,34 @@ export async function runMigrations(db: SqliteDatabase): Promise<void> {
   const appliedRows = await db.query<{ version: number }>('SELECT version FROM schema_migrations;');
   const applied = new Set(appliedRows.map((r) => Number(r.version)));
 
-  for (const mig of SCHEMA_MIGRATIONS) {
-    if (applied.has(mig.version)) continue;
+  const sortedMigrations = [...SCHEMA_MIGRATIONS].sort((a, b) => a.version - b.version);
+
+  // Repair guard: detect any missing canonical table OR missing canonical column
+  // (e.g., from an interrupted partial migration) without wiping user rows.
+  const existingTablesBefore = await getExistingTables(db);
+  let needsSchemaRepair = Object.keys(CANONICAL_REQUIRED_TABLES).some(
+    (tbl) => !existingTablesBefore.has(tbl),
+  );
+  if (!needsSchemaRepair) {
+    for (const [tbl, reqCols] of Object.entries(CANONICAL_REQUIRED_TABLES)) {
+      const actualCols = await getTableColumns(db, tbl);
+      if (reqCols.some((c) => !actualCols.has(c))) {
+        needsSchemaRepair = true;
+        break;
+      }
+    }
+  }
+
+  for (const mig of sortedMigrations) {
+    const shouldRun = !applied.has(mig.version) || needsSchemaRepair;
+    if (!shouldRun) continue;
+
     await db.transaction(async () => {
       for (const stmt of mig.statements) {
         await db.execute(stmt);
+      }
+      if (mig.addColumns && mig.addColumns.length > 0) {
+        await applyColumnMigrations(db, mig.addColumns);
       }
       await db.run(
         'INSERT OR IGNORE INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?);',
@@ -174,6 +260,10 @@ export async function runMigrations(db: SqliteDatabase): Promise<void> {
       );
     });
   }
+
+  // Explicitly validate canonical tables and columns; never silently ignore missing schema.
+  await validateCanonicalSchema(db);
+  await db.execute(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION};`);
 }
 
 let sharedDbPromise: Promise<SqliteDatabase> | null = null;
@@ -183,20 +273,21 @@ async function openDatabaseInternal(): Promise<SqliteDatabase> {
   let db: SqliteDatabase;
 
   if (Capacitor.isNativePlatform()) {
+    // Migrations run transactionally and column-safely inside runMigrations(db)
+    // rather than CapacitorSQLite.addUpgradeStatement, which runs blind ALTER TABLE on PRAGMA user_version=0.
     sqliteConn = sqliteConn ?? new SQLiteConnection(CapacitorSQLite);
-    const upgrades = SCHEMA_MIGRATIONS.filter((m) => m.version > 1).map((m) => ({
-      toVersion: m.version,
-      statements: m.statements,
-    }));
-    if (upgrades.length > 0) {
-      await sqliteConn.addUpgradeStatement(DB_NAME, upgrades);
-    }
     const consistency = await sqliteConn.checkConnectionsConsistency();
     const isConn = (await sqliteConn.isConnection(DB_NAME, false)).result;
     const nativeDb =
       consistency.result && isConn
         ? await sqliteConn.retrieveConnection(DB_NAME, false)
-        : await sqliteConn.createConnection(DB_NAME, false, 'no-encryption', CURRENT_SCHEMA_VERSION, false);
+        : await sqliteConn.createConnection(
+            DB_NAME,
+            false,
+            'no-encryption',
+            CURRENT_SCHEMA_VERSION,
+            false,
+          );
     await nativeDb.open();
     db = new CapacitorSqliteDatabase(nativeDb);
   } else {
@@ -231,4 +322,11 @@ export async function createInMemoryTestDatabase(): Promise<SqliteDatabase> {
   const db = new SqlJsDatabase(new SQL.Database());
   await runMigrations(db);
   return db;
+}
+
+/** Create an unmigrated raw sql.js database so migration tests can seed legacy v1/v2/broken schemas. */
+export async function createRawTestDatabaseWithoutMigrations(): Promise<SqliteDatabase> {
+  const { default: initSqlJs } = await import('sql.js');
+  const SQL = await initSqlJs();
+  return new SqlJsDatabase(new SQL.Database());
 }

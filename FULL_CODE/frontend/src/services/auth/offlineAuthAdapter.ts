@@ -182,6 +182,7 @@ export class OfflineSqliteAuthAdapter implements AuthAdapter {
     ashaId: string;
     ashaName: string;
     password: string;
+    currentPassword?: string;
   }): Promise<{ ashaId: string; displayName: string; villages: string[] }> {
     const aidInput = params.ashaId.trim();
     const nameInput = params.ashaName.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -213,6 +214,34 @@ export class OfflineSqliteAuthAdapter implements AuthAdapter {
         'INVALID_CREDENTIALS',
         'Registered ASHA Name does not match this ASHA ID.',
       );
+    }
+
+    // Security guard: if this ASHA already activated a local credential on this phone,
+    // require verification of the existing password rather than silently overwriting it.
+    const existingCreds = await db.query<CredentialDbRow>(
+      `SELECT asha_id, password_hash, password_salt, hash_algorithm, iterations, is_active
+       FROM asha_credentials WHERE asha_id = ?;`,
+      [asha.asha_id],
+    );
+    if (existingCreds.length > 0 && existingCreds[0].is_active) {
+      const curr = params.currentPassword ?? '';
+      if (!curr) {
+        throw new AuthServiceError(
+          'INVALID_CREDENTIALS',
+          `Account ${asha.asha_id} is already activated on this device. Enter your current local password to update it.`,
+        );
+      }
+      const prevHash = await hashPasswordPbkdf2(
+        curr,
+        existingCreds[0].password_salt,
+        Number(existingCreds[0].iterations) || OFFLINE_PBKDF2_ITERATIONS,
+      );
+      if (!constantTimeEqualHex(prevHash, existingCreds[0].password_hash)) {
+        throw new AuthServiceError(
+          'INVALID_CREDENTIALS',
+          'Current local password is incorrect. Existing credential was not changed.',
+        );
+      }
     }
 
     const salt = generateSaltHex(16);

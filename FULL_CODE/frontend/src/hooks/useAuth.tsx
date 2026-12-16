@@ -21,6 +21,7 @@ interface AuthContextValue {
     ashaId: string;
     ashaName: string;
     password: string;
+    currentPassword?: string;
   }) => Promise<{ ashaId: string; displayName: string; villages: string[] }>;
 }
 
@@ -85,7 +86,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const provisionAccount = useCallback(
-    (params: { ashaId: string; ashaName: string; password: string }) => {
+    (params: { ashaId: string; ashaName: string; password: string; currentPassword?: string }) => {
       return authService.provisionAccount(params);
     },
     [],

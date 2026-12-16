@@ -49,6 +49,7 @@ export const LoginPage: React.FC = () => {
   const [actAshaId, setActAshaId] = useState('');
   const [actAshaName, setActAshaName] = useState('');
   const [actPassword, setActPassword] = useState('');
+  const [actCurrentPassword, setActCurrentPassword] = useState('');
   const [actLoading, setActLoading] = useState(false);
   const [actStatus, setActStatus] = useState<{ kind: 'success' | 'error'; message: string } | null>(
     null,
@@ -150,6 +151,7 @@ export const LoginPage: React.FC = () => {
         ashaId: actAshaId,
         ashaName: actAshaName,
         password: actPassword,
+        currentPassword: actCurrentPassword || undefined,
       });
       setIdentifier(res.ashaId);
       setPassword(actPassword);
@@ -542,6 +544,12 @@ export const LoginPage: React.FC = () => {
             placeholder="Choose an offline password for this device"
             value={actPassword}
             onChange={(e) => setActPassword(e.target.value)}
+          />
+          <PasswordInput
+            label="Current Local Password (only if updating an existing account)"
+            placeholder="Leave blank on first-time activation"
+            value={actCurrentPassword}
+            onChange={(e) => setActCurrentPassword(e.target.value)}
           />
           {actStatus && (
             <div

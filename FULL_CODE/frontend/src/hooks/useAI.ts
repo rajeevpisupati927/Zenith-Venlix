@@ -33,21 +33,32 @@ export function useAI() {
 
   useEffect(() => {
     let active = true;
-    aiService
-      .getHealth()
-      .then((h) => {
-        if (active) setHealth(h);
-      })
-      .catch(() => {
-        if (active) {
-          setHealth({
-            status: 'unavailable',
-            note: 'AI/ML backend service is unreachable.',
-          });
-        }
-      });
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const pollHealth = () => {
+      aiService
+        .getHealth()
+        .then((h) => {
+          if (!active) return;
+          setHealth(h);
+          if (h.status === 'loading') {
+            timer = setTimeout(pollHealth, 2000);
+          }
+        })
+        .catch(() => {
+          if (active) {
+            setHealth({
+              status: 'unavailable',
+              note: 'AI/ML backend service is unreachable.',
+            });
+          }
+        });
+    };
+
+    pollHealth();
     return () => {
       active = false;
+      if (timer) clearTimeout(timer);
     };
   }, [mode]);
 

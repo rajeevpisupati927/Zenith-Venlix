@@ -76,12 +76,18 @@ export const AIAssistantPage: React.FC = () => {
                 ? 'AI Health Assistant — UI Preview Mode (Backend Pending)'
                 : health?.status === 'pending_native_ai'
                   ? 'AI Health Assistant — On-Device Native AI Pending (Akhil)'
-                  : 'AI Health Assistant — Live /v1/ask Endpoint'}
+                  : health?.service === 'swasthya-saathi-ai-native'
+                    ? health.status === 'ok'
+                      ? 'AI Health Assistant — On-Device Offline RAG'
+                      : health.status === 'loading'
+                        ? 'AI Health Assistant — Loading On-Device Models'
+                        : 'AI Health Assistant — On-Device Model Error'
+                    : 'AI Health Assistant — Live /v1/ask Endpoint'}
             </strong>
             {isPreviewMode
               ? 'Akhil’s POST /v1/ask and GET /v1/sections/{id} services are not yet connected. Preview responses validate chat, citation, escalation, and refusal layouts without generating clinical medical advice.'
-              : health?.status === 'pending_native_ai'
-                ? String(health.note || 'Waiting for Akhil’s native on-device AI plugin.')
+              : health?.status === 'pending_native_ai' || health?.service === 'swasthya-saathi-ai-native'
+                ? String(health.note || `On-device status: ${health.status}`)
                 : `Backend status: ${health?.status || 'checking...'}`}
           </div>
         </div>

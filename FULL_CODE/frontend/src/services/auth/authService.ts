@@ -75,6 +75,7 @@ class AuthService {
     ashaId: string;
     ashaName: string;
     password: string;
+    currentPassword?: string;
   }): Promise<{ ashaId: string; displayName: string; villages: string[] }> {
     if (!this.adapter.provisionAccount) {
       throw new Error('Local account provisioning is only supported in offline SQLite mode.');

@@ -5,10 +5,17 @@
 
 export const CURRENT_SCHEMA_VERSION = 3;
 
+export interface ColumnMigration {
+  table: string;
+  column: string;
+  definition: string;
+}
+
 export interface SchemaMigration {
   version: number;
   name: string;
   statements: string[];
+  addColumns?: ColumnMigration[];
 }
 
 export const SCHEMA_MIGRATIONS: SchemaMigration[] = [
@@ -171,10 +178,15 @@ export const SCHEMA_MIGRATIONS: SchemaMigration[] = [
   {
     version: 2,
     name: 'dynamic_operational_date_recalc',
-    statements: [
-      `ALTER TABLE member ADD COLUMN raw_register_json TEXT;`,
-      `ALTER TABLE data_package_metadata ADD COLUMN vis_markdown TEXT;`,
-      `ALTER TABLE data_package_metadata ADD COLUMN last_evaluated_date TEXT;`,
+    statements: [],
+    addColumns: [
+      { table: 'member', column: 'raw_register_json', definition: 'raw_register_json TEXT' },
+      { table: 'data_package_metadata', column: 'vis_markdown', definition: 'vis_markdown TEXT' },
+      {
+        table: 'data_package_metadata',
+        column: 'last_evaluated_date',
+        definition: 'last_evaluated_date TEXT',
+      },
     ],
   },
   {
@@ -216,3 +228,85 @@ export const SCHEMA_MIGRATIONS: SchemaMigration[] = [
     ],
   },
 ];
+
+export const CANONICAL_REQUIRED_TABLES: Record<string, string[]> = {
+  schema_migrations: ['version', 'name', 'applied_at'],
+  asha: ['asha_id', 'asha_name', 'villages_json', 'households_count', 'members_count'],
+  asha_credentials: [
+    'asha_id',
+    'password_hash',
+    'password_salt',
+    'hash_algorithm',
+    'iterations',
+    'is_active',
+    'provisioned_at',
+    'updated_at',
+  ],
+  household: [
+    'household_id',
+    'house_no',
+    'village',
+    'asha_id',
+    'head_member_id',
+    'head_name',
+    'members_count',
+  ],
+  member: [
+    'member_id',
+    'household_id',
+    'village',
+    'asha_id',
+    'name',
+    'raw_json',
+    'raw_register_json',
+  ],
+  visit: [
+    'visit_key',
+    'member_id',
+    'household_id',
+    'asha_id',
+    'due_item',
+    'priority',
+    'status',
+  ],
+  visit_completion: [
+    'completion_id',
+    'visit_key',
+    'member_id',
+    'due_item',
+    'asha_id',
+    'completed_at',
+  ],
+  alert_acknowledgement: ['alert_id', 'asha_id', 'status', 'updated_at'],
+  data_package_metadata: [
+    'package_id',
+    'package_version',
+    'schema_version',
+    'reference_date',
+    'source_checksum',
+    'vis_protocol_json',
+    'vis_markdown',
+    'last_evaluated_date',
+  ],
+  followup_note: [
+    'note_id',
+    'asha_id',
+    'household_id',
+    'member_id',
+    'note_text',
+    'note_language',
+    'created_at',
+    'updated_at',
+  ],
+  sync_queue: [
+    'operation_id',
+    'operation_type',
+    'entity_key',
+    'asha_id',
+    'payload_json',
+    'status',
+    'retry_count',
+    'created_at',
+    'updated_at',
+  ],
+};

@@ -53,10 +53,17 @@ export const Header: React.FC<HeaderProps> = ({
         title: 'Saved locally — waiting to sync with backend',
       };
     }
+    if (syncSummary.synced > 0) {
+      return {
+        className: 'ss-badge ss-badge-p2',
+        label: 'Synced',
+        title: 'All queued updates synced with trusted backend',
+      };
+    }
     return {
-      className: 'ss-badge ss-badge-p2',
-      label: 'Synced',
-      title: 'All queued updates synced with trusted backend',
+      className: 'ss-badge ss-badge-neutral',
+      label: 'Local',
+      title: 'Saved locally on device — no pending sync items',
     };
   })();
   return (
@@ -77,7 +84,7 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+      <div className="ss-header-badges" style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
         <span
           className={isDevDateOverride ? 'ss-badge ss-badge-p3' : 'ss-badge ss-badge-soft'}
           title={

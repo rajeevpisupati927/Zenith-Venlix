@@ -5,11 +5,16 @@ import { NavIcon } from './NavIcon';
 
 interface BottomNavigationProps {
   roleConfig: RoleDashboardConfig;
+  hidden?: boolean;
 }
 
-export const BottomNavigation: React.FC<BottomNavigationProps> = ({ roleConfig }) => {
+export const BottomNavigation: React.FC<BottomNavigationProps> = ({
+  roleConfig,
+  hidden = false,
+}) => {
   // Show the primary 5 field-worker items on mobile bottom bar; Profile is also in the Header
   const mobileItems = roleConfig.navItems.slice(0, 5);
+  if (hidden) return null;
 
   return (
     <nav className="ss-bottom-nav" aria-label="Mobile navigation">

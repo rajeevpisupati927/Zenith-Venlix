@@ -18,10 +18,22 @@ export interface VoiceCapabilities {
   supported: boolean;
   hasMicrophone: boolean;
   modelBundled: boolean;
+  modelPreloaded?: boolean;
+  modelState?: 'idle' | 'loading' | 'ready' | 'error' | 'missing';
+  modelError?: string;
+  modelLoadMs?: number;
   permissionState: string;
   locale: string;
   engine: string;
   reason?: string;
+}
+
+export interface VoiceMetrics {
+  micInitMs?: number;
+  modelLoadMs?: number;
+  firstPartialMs?: number;
+  stopFlushMs?: number;
+  framesRead?: number;
 }
 
 export interface VoiceStopResult {
@@ -29,11 +41,119 @@ export interface VoiceStopResult {
   isFinal: boolean;
   isEmpty: boolean;
   locale: string;
+  metrics?: VoiceMetrics;
+}
+
+export interface WordErrorRateResult {
+  wer: number;
+  substitutions: number;
+  deletions: number;
+  insertions: number;
+  referenceWords: number;
+}
+
+/**
+ * Computes word-level edit distance (Levenshtein WER) against a reference transcript
+ * for repeatable offline speech recognition evaluation without post-processing rewrites.
+ */
+export function computeWordErrorRate(reference: string, hypothesis: string): WordErrorRateResult {
+  const tokenize = (text: string) =>
+    text
+      .trim()
+      .toLowerCase()
+      .replace(/[.,!?;:'"()[\]{}]+/g, ' ')
+      .split(/\s+/)
+      .filter(Boolean);
+
+  const ref = tokenize(reference);
+  const hyp = tokenize(hypothesis);
+  const n = ref.length;
+  const m = hyp.length;
+
+  if (n === 0) {
+    return {
+      wer: m === 0 ? 0 : 1,
+      substitutions: 0,
+      deletions: 0,
+      insertions: m,
+      referenceWords: 0,
+    };
+  }
+
+  const dp: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
+  const op: Array<Array<'match' | 'sub' | 'del' | 'ins'>> = Array.from({ length: n + 1 }, () =>
+    new Array<'match' | 'sub' | 'del' | 'ins'>(m + 1).fill('match'),
+  );
+
+  for (let i = 1; i <= n; i++) {
+    dp[i][0] = i;
+    op[i][0] = 'del';
+  }
+  for (let j = 1; j <= m; j++) {
+    dp[0][j] = j;
+    op[0][j] = 'ins';
+  }
+
+  for (let i = 1; i <= n; i++) {
+    for (let j = 1; j <= m; j++) {
+      const subCost = dp[i - 1][j - 1] + (ref[i - 1] === hyp[j - 1] ? 0 : 1);
+      const delCost = dp[i - 1][j] + 1;
+      const insCost = dp[i][j - 1] + 1;
+
+      if (subCost <= delCost && subCost <= insCost) {
+        dp[i][j] = subCost;
+        op[i][j] = ref[i - 1] === hyp[j - 1] ? 'match' : 'sub';
+      } else if (delCost <= insCost) {
+        dp[i][j] = delCost;
+        op[i][j] = 'del';
+      } else {
+        dp[i][j] = insCost;
+        op[i][j] = 'ins';
+      }
+    }
+  }
+
+  let substitutions = 0;
+  let deletions = 0;
+  let insertions = 0;
+  let i = n;
+  let j = m;
+  while (i > 0 || j > 0) {
+    const move = op[i][j];
+    if (move === 'match') {
+      i--;
+      j--;
+    } else if (move === 'sub') {
+      substitutions++;
+      i--;
+      j--;
+    } else if (move === 'del') {
+      deletions++;
+      i--;
+    } else {
+      insertions++;
+      j--;
+    }
+  }
+
+  return {
+    wer: Number((dp[n][m] / n).toFixed(4)),
+    substitutions,
+    deletions,
+    insertions,
+    referenceWords: n,
+  };
 }
 
 interface OfflineVoicePluginContract {
   getCapabilities(): Promise<VoiceCapabilities>;
-  startListening(options?: { locale?: string }): Promise<{ started: boolean; locale: string }>;
+  preloadModel(): Promise<{ ready: boolean; modelLoadMs?: number }>;
+  startListening(options?: { locale?: string }): Promise<{
+    started: boolean;
+    locale: string;
+    micInitMs?: number;
+    modelLoadMs?: number;
+  }>;
   stopListening(): Promise<VoiceStopResult>;
   cancelListening(): Promise<{ cancelled: boolean }>;
   addListener(
@@ -106,6 +226,8 @@ export const offlineVoiceService = {
         supported: false,
         hasMicrophone: false,
         modelBundled: false,
+        modelPreloaded: false,
+        modelState: 'missing',
         permissionState: 'unavailable',
         locale: 'te-IN',
         engine: 'vosk-offline-android-only',
@@ -114,6 +236,17 @@ export const offlineVoiceService = {
       };
     }
     return OfflineVoice.getCapabilities();
+  },
+
+  async preloadModel(): Promise<{ ready: boolean; modelLoadMs?: number }> {
+    if (!this.isNativeSupported()) {
+      return { ready: false };
+    }
+    try {
+      return await OfflineVoice.preloadModel();
+    } catch (err) {
+      throw normalizePluginError(err);
+    }
   },
 
   async startListening(): Promise<{ started: boolean; locale: string }> {

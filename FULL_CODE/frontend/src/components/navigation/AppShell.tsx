@@ -4,6 +4,7 @@ import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { useDataMode } from '../../hooks/useDataMode';
 import { useOperationalDate } from '../../hooks/useOperationalDate';
+import { useKeyboardOpen } from '../../hooks/useKeyboardOpen';
 import { useSyncStatus } from '../../hooks/useSyncStatus';
 import { resolveRoleConfig } from '../../roles/roleRegistry';
 import { Sidebar } from './Sidebar';
@@ -15,6 +16,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const { isDevelopmentFixture, isOfflineSqlite } = useDataMode();
   const { operationalDate, isDevOverride } = useOperationalDate();
   const { summary: syncSummary, syncing } = useSyncStatus();
+  const isKeyboardOpen = useKeyboardOpen();
   const location = useLocation();
 
   if (!user) return null;
@@ -25,9 +27,10 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     location.pathname.startsWith(item.path),
   );
   const pageTitle = activeNav?.label || 'MedShield';
+  const isChatRoute = location.pathname.includes('/assistant');
 
   return (
-    <div className="ss-shell">
+    <div className={`ss-shell${isChatRoute ? ' ss-shell--chat' : ''}`}>
       <Sidebar
         roleConfig={roleConfig}
         user={user}
@@ -35,7 +38,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         isDevelopmentFixture={isDevelopmentFixture}
       />
 
-      <div className="ss-main-area">
+      <div className={`ss-main-area${isChatRoute ? ' ss-main-area--chat' : ''}`}>
         <Header
           title={pageTitle}
           user={user}
@@ -48,7 +51,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           profilePath="/asha/profile"
         />
 
-        <main className="ss-content">
+        <main className={`ss-content${isChatRoute ? ' ss-content--chat' : ''}`}>
           {(isDevelopmentFixture || user.isDevelopmentPreview) && (
             <div
               role="note"
@@ -80,7 +83,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         </main>
       </div>
 
-      <BottomNavigation roleConfig={roleConfig} />
+      <BottomNavigation roleConfig={roleConfig} hidden={isKeyboardOpen} />
     </div>
   );
 };

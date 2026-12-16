@@ -11,6 +11,13 @@ export interface UseOfflineVoiceOptions {
 
 export type VoiceUiStatus = 'idle' | 'preparing' | 'listening' | 'review';
 
+export function formatElapsedTime(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
+
 export function useOfflineVoice({
   currentValue,
   onInsertTranscript,
@@ -19,9 +26,17 @@ export function useOfflineVoice({
   const [status, setStatus] = useState<VoiceUiStatus>('idle');
   const [draftTranscript, setDraftTranscript] = useState('');
   const [livePartial, setLivePartial] = useState('');
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const handlesRef = useRef<Array<{ remove: () => Promise<void> }>>([]);
   const livePartialRef = useRef('');
+  const statusRef = useRef<VoiceUiStatus>('idle');
+  const stopSettledRef = useRef(false);
+
+  const setStatusSynced = (next: VoiceUiStatus) => {
+    statusRef.current = next;
+    setStatus(next);
+  };
 
   const cleanupListeners = () => {
     const handles = handlesRef.current;
@@ -38,6 +53,18 @@ export function useOfflineVoice({
     };
   }, []);
 
+  useEffect(() => {
+    if (status !== 'listening') {
+      if (status === 'idle') setElapsedSeconds(0);
+      return;
+    }
+    setElapsedSeconds(0);
+    const id = window.setInterval(() => {
+      setElapsedSeconds((prev) => prev + 1);
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [status]);
+
   const attachListeners = async () => {
     cleanupListeners();
     const promises = [
@@ -46,20 +73,37 @@ export function useOfflineVoice({
         setLivePartial(txt);
       }),
       offlineVoiceService.onState((st) => {
-        if (st === 'loading_model') setStatus('preparing');
-        else if (st === 'listening') setStatus('listening');
+        if (st === 'loading_model') setStatusSynced('preparing');
+        else if (st === 'listening') setStatusSynced('listening');
+        else if (st === 'stopped' && statusRef.current === 'listening' && !stopSettledRef.current) {
+          // Graceful OS interruption (e.g. call / background pause): keep partial if final result didn't emit yet
+          const fallback = livePartialRef.current.trim();
+          if (fallback) {
+            stopSettledRef.current = true;
+            setDraftTranscript(fallback);
+            livePartialRef.current = '';
+            setLivePartial('');
+            setStatusSynced('review');
+          } else {
+            setStatusSynced('idle');
+          }
+        }
       }),
       offlineVoiceService.onResult((res) => {
+        if (stopSettledRef.current) return;
         const clean = res.transcript.trim();
         if (clean) {
+          stopSettledRef.current = true;
           livePartialRef.current = clean;
           setDraftTranscript(clean);
-          setStatus('review');
+          setLivePartial('');
+          setStatusSynced('review');
         }
       }),
       offlineVoiceService.onError((err) => {
+        stopSettledRef.current = true;
         setErrorMsg(err.message);
-        setStatus('idle');
+        setStatusSynced('idle');
       }),
     ].filter(Boolean);
 
@@ -72,20 +116,24 @@ export function useOfflineVoice({
   };
 
   const handleStart = async () => {
-    if (disabled || status === 'listening' || status === 'preparing') return;
+    if (disabled || statusRef.current === 'listening' || statusRef.current === 'preparing') return;
+    stopSettledRef.current = false;
     setErrorMsg(null);
     livePartialRef.current = '';
     setLivePartial('');
     setDraftTranscript('');
+    setElapsedSeconds(0);
 
     await attachListeners();
-    setStatus('preparing');
+    setStatusSynced('preparing');
     try {
       await offlineVoiceService.startListening();
-      setStatus('listening');
+      if ((statusRef.current as VoiceUiStatus) === 'preparing') {
+        setStatusSynced('listening');
+      }
     } catch (err) {
       cleanupListeners();
-      setStatus('idle');
+      setStatusSynced('idle');
       setErrorMsg(
         err instanceof Error
           ? err.message
@@ -95,22 +143,30 @@ export function useOfflineVoice({
   };
 
   const handleStop = async () => {
+    if (statusRef.current === 'preparing') {
+      await offlineVoiceService.cancelListening();
+      cleanupListeners();
+      setStatusSynced('idle');
+      return;
+    }
     try {
       const res = await offlineVoiceService.stopListening();
       cleanupListeners();
+      if (stopSettledRef.current) return;
       const text = (res.transcript || livePartialRef.current || livePartial).trim();
       if (!text) {
-        setStatus('idle');
+        setStatusSynced('idle');
         setErrorMsg('No Telugu speech detected in recording. You can retry or type manually.');
         return;
       }
+      stopSettledRef.current = true;
       setDraftTranscript(text);
       livePartialRef.current = '';
       setLivePartial('');
-      setStatus('review');
+      setStatusSynced('review');
     } catch (err) {
       cleanupListeners();
-      setStatus('idle');
+      setStatusSynced('idle');
       setErrorMsg(
         err instanceof Error ? err.message : 'Speech recognition stopped with an error.',
       );
@@ -118,6 +174,7 @@ export function useOfflineVoice({
   };
 
   const handleConfirmInsert = () => {
+    if (statusRef.current !== 'review') return;
     const clean = draftTranscript.trim();
     if (!clean) {
       setErrorMsg('Transcript is empty. Edit, retry, or discard.');
@@ -129,7 +186,7 @@ export function useOfflineVoice({
     livePartialRef.current = '';
     setLivePartial('');
     setErrorMsg(null);
-    setStatus('idle');
+    setStatusSynced('idle');
   };
 
   const handleDiscard = () => {
@@ -139,7 +196,8 @@ export function useOfflineVoice({
     livePartialRef.current = '';
     setLivePartial('');
     setErrorMsg(null);
-    setStatus('idle');
+    setElapsedSeconds(0);
+    setStatusSynced('idle');
   };
 
   return {
@@ -147,6 +205,7 @@ export function useOfflineVoice({
     draftTranscript,
     setDraftTranscript,
     livePartial,
+    elapsedSeconds,
     errorMsg,
     disabled,
     handleStart,
@@ -177,15 +236,35 @@ export const VoiceTriggerButton: React.FC<VoiceTriggerButtonProps> = ({
     return (
       <Button
         type="button"
-        size="sm"
+        size={compact ? 'md' : 'sm'}
         variant="primary"
         aria-label="Stop offline Telugu voice input"
         onClick={onStop}
-        leftIcon={<Square size={13} />}
-        style={compact ? { flexShrink: 0 } : undefined}
+        leftIcon={<Square size={14} />}
+        style={compact ? { flexShrink: 0, minHeight: 44, paddingInline: 12 } : undefined}
       >
         Stop
       </Button>
+    );
+  }
+  if (compact) {
+    return (
+      <button
+        type="button"
+        className="ss-btn ss-btn-secondary"
+        disabled={disabled}
+        aria-label={label}
+        title={label}
+        onClick={onStart}
+        style={{
+          flexShrink: 0,
+          minWidth: 44,
+          minHeight: 44,
+          padding: 0,
+        }}
+      >
+        <Mic size={18} />
+      </button>
     );
   }
   return (
@@ -194,13 +273,11 @@ export const VoiceTriggerButton: React.FC<VoiceTriggerButtonProps> = ({
       size="sm"
       variant="secondary"
       disabled={disabled}
-      aria-label={compact ? label : undefined}
       title={label}
       onClick={onStart}
       leftIcon={<Mic size={15} />}
-      style={compact ? { flexShrink: 0, paddingInline: 10 } : undefined}
     >
-      {compact ? null : label}
+      {label}
     </Button>
   );
 };
@@ -208,6 +285,7 @@ export const VoiceTriggerButton: React.FC<VoiceTriggerButtonProps> = ({
 interface VoiceReviewPanelProps {
   status: VoiceUiStatus;
   livePartial: string;
+  elapsedSeconds?: number;
   draftTranscript: string;
   errorMsg: string | null;
   onChangeDraft: (next: string) => void;
@@ -220,6 +298,7 @@ interface VoiceReviewPanelProps {
 export const VoiceReviewPanel: React.FC<VoiceReviewPanelProps> = ({
   status,
   livePartial,
+  elapsedSeconds = 0,
   draftTranscript,
   errorMsg,
   onChangeDraft,
@@ -238,7 +317,7 @@ export const VoiceReviewPanel: React.FC<VoiceReviewPanelProps> = ({
         >
           {status === 'preparing'
             ? 'Loading offline Telugu model...'
-            : 'Listening (Telugu offline)...'}
+            : `Listening (Telugu offline) · ${formatElapsedTime(elapsedSeconds)}`}
         </span>
       )}
 
@@ -322,7 +401,7 @@ interface VoiceNoteControlProps {
 /**
  * Minimal offline Telugu voice input control:
  * - Compact mic trigger beside an existing input
- * - Explicit recording indicator while active
+ * - Explicit recording indicator + elapsed time while active
  * - Editable transcript review box before explicit Confirm & Insert (never auto-submits)
  */
 export const VoiceNoteControl: React.FC<VoiceNoteControlProps> = ({
@@ -348,7 +427,7 @@ export const VoiceNoteControl: React.FC<VoiceNoteControlProps> = ({
           <span role="status" className="ss-badge ss-badge-p1" style={{ fontSize: 11.5 }}>
             {voice.status === 'preparing'
               ? 'Loading offline Telugu model...'
-              : 'Listening (Telugu offline)...'}
+              : `Listening (Telugu offline) · ${formatElapsedTime(voice.elapsedSeconds)}`}
           </span>
         )}
       </div>
@@ -356,6 +435,7 @@ export const VoiceNoteControl: React.FC<VoiceNoteControlProps> = ({
       <VoiceReviewPanel
         status={voice.status}
         livePartial={voice.livePartial}
+        elapsedSeconds={voice.elapsedSeconds}
         draftTranscript={voice.draftTranscript}
         errorMsg={voice.errorMsg}
         onChangeDraft={voice.setDraftTranscript}

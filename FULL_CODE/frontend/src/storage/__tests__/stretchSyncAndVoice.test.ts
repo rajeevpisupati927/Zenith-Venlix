@@ -1,7 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { offlineVoiceService, normalizePluginError } from '../../services/voice/offlineVoiceService';
+import {
+  computeWordErrorRate,
+  normalizePluginError,
+  offlineVoiceService,
+} from '../../services/voice/offlineVoiceService';
+import { formatElapsedTime } from '../../components/common/VoiceNoteControl';
 import { OfflineDataPackage } from '../dataPackageImporter';
 import { initializeOfflineDatabaseWithPackage } from '../offlineBootstrap';
 import { OfflineSqliteDataService } from '../offlineDataService';
@@ -203,10 +208,11 @@ describe('Stretch Goals: Offline Telugu Follow-up Notes, Sync Queue & Voice Safe
     15_000,
   );
 
-  it('normalizes voice plugin errors and handles non-native environments gracefully', async () => {
+  it('normalizes voice plugin errors, handles non-native environments gracefully, and computes WER', async () => {
     const caps = await offlineVoiceService.getCapabilities();
     expect(caps.supported).toBe(false);
     expect(caps.locale).toBe('te-IN');
+    expect(caps.modelState).toBe('missing');
 
     await expect(offlineVoiceService.startListening()).rejects.toMatchObject({
       code: 'device_unsupported',
@@ -216,5 +222,69 @@ describe('Stretch Goals: Offline Telugu Follow-up Notes, Sync Queue & Voice Safe
       'permission_denied',
     );
     expect(normalizePluginError(new Error('Vosk model missing')).code).toBe('model_missing');
+
+    expect(formatElapsedTime(0)).toBe('0:00');
+    expect(formatElapsedTime(65)).toBe('1:05');
+
+    const exact = computeWordErrorRate('గర్భిణి మహిళకు రక్త పరీక్ష', 'గర్భిణి మహిళకు రక్త పరీక్ష');
+    expect(exact.wer).toBe(0);
+    expect(exact.referenceWords).toBe(4);
+
+    const partial = computeWordErrorRate(
+      'గర్భిణి మహిళకు రక్త పరీక్ష చేయాలి',
+      'గర్భిణి పరీక్ష చేయాలి',
+    );
+    expect(partial.deletions).toBe(2);
+    expect(partial.wer).toBeCloseTo(0.4, 4);
   });
+
+  it.skipIf(!HAS_PACKAGE)(
+    'surfaces follow-up note validation/write errors cleanly without losing existing notes',
+    async () => {
+      const pkg = JSON.parse(readFileSync(PACKAGE_PATH, 'utf-8')) as OfflineDataPackage;
+      const db = await createInMemoryTestDatabase();
+      await initializeOfflineDatabaseWithPackage(db, pkg, '2026-10-26');
+      const dataSvc = new OfflineSqliteDataService(db, () => '2026-10-26');
+
+      const visits = await dataSvc.getVisitList('ASHA-096P');
+      const hhId = visits.items[0].household_id;
+
+      await dataSvc.addFollowupNote({
+        ashaId: 'ASHA-096P',
+        householdId: hhId,
+        memberId: null,
+        noteText: 'First preserved note',
+      });
+
+      await expect(
+        dataSvc.addFollowupNote({
+          ashaId: 'ASHA-096P',
+          householdId: hhId,
+          memberId: null,
+          noteText: '   ',
+        }),
+      ).rejects.toThrow(/must not be empty/i);
+
+      await expect(
+        dataSvc.addFollowupNote({
+          ashaId: 'WRONG-ASHA',
+          householdId: hhId,
+          memberId: null,
+          noteText: 'Unauthorized write',
+        }),
+      ).rejects.toThrow(/not assigned/i);
+
+      const remaining = await dataSvc.getFollowupNotes({ householdId: hhId });
+      expect(remaining).toHaveLength(1);
+      expect(remaining[0].note_text).toBe('First preserved note');
+
+      const qAfterFailure = await db.query<{ cnt: number }>(
+        `SELECT COUNT(*) AS cnt FROM sync_queue;`,
+      );
+      expect(Number(qAfterFailure[0].cnt)).toBe(1);
+
+      await db.close();
+    },
+    15_000,
+  );
 });

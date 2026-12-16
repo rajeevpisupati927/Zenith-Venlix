@@ -153,7 +153,25 @@ export const AIAssistantPage: React.FC = () => {
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
-            <Info size={16} style={{ flexShrink: 0, color: 'var(--text-heading)' }} />
+            <span
+              aria-hidden="true"
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: '50%',
+                flexShrink: 0,
+                background: isAlertBanner
+                  ? 'var(--priority-1-bg)'
+                  : health?.status === 'ok'
+                    ? 'var(--accent-secondary)'
+                    : 'var(--accent-primary)',
+                boxShadow:
+                  health?.status === 'ok'
+                    ? '0 0 0 3px rgba(0, 180, 216, 0.22)'
+                    : undefined,
+              }}
+            />
+            <Info size={15} style={{ flexShrink: 0, color: 'var(--text-heading)' }} />
             <strong
               style={{
                 fontSize: 13,
@@ -176,7 +194,12 @@ export const AIAssistantPage: React.FC = () => {
               aria-label={showBannerDetails ? 'Hide AI details' : 'Show AI details'}
               onClick={() => setShowBannerDetails((v) => !v)}
               leftIcon={showBannerDetails ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-              style={{ minHeight: 30, padding: '3px 8px', fontSize: 12 }}
+              style={{
+                minHeight: 30,
+                padding: '3px 9px',
+                fontSize: 12,
+                borderRadius: 'var(--radius-pill)',
+              }}
             >
               Details
             </Button>
@@ -187,7 +210,12 @@ export const AIAssistantPage: React.FC = () => {
                 variant="ghost"
                 onClick={clearHistory}
                 leftIcon={<Trash2 size={13} />}
-                style={{ minHeight: 30, padding: '3px 8px', fontSize: 12 }}
+                style={{
+                  minHeight: 30,
+                  padding: '3px 9px',
+                  fontSize: 12,
+                  borderRadius: 'var(--radius-pill)',
+                }}
               >
                 Clear
               </Button>
@@ -202,30 +230,19 @@ export const AIAssistantPage: React.FC = () => {
         )}
       </Card>
 
-      {/* Responsive Chat Container — Fills remaining viewport without hardcoded vh */}
+      {/* Responsive Chat Container — Fills remaining viewport cleanly */}
       <Card
-        padding={12}
+        padding={isKeyboardOpen ? '8px 10px' : 12}
         style={{
           flex: 1,
           minHeight: 0,
           display: 'flex',
           flexDirection: 'column',
-          gap: 10,
+          gap: 8,
           overflow: 'hidden',
         }}
       >
-        <div
-          style={{
-            flex: 1,
-            minHeight: 0,
-            overflowY: 'auto',
-            overscrollBehavior: 'contain',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 12,
-            paddingRight: 2,
-          }}
-        >
+        <div className="ss-chat-scroll">
           {messages.length === 0 ? (
             <div style={{ margin: 'auto 0' }}>
               <EmptyState
@@ -300,16 +317,7 @@ export const AIAssistantPage: React.FC = () => {
         </div>
 
         {/* Fixed Bottom Composer + Offline Telugu Voice Review */}
-        <div
-          style={{
-            flexShrink: 0,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 8,
-            paddingTop: 8,
-            borderTop: '1px solid var(--border-subtle)',
-          }}
-        >
+        <div className="ss-chat-composer-wrap">
           <VoiceReviewPanel
             status={voice.status}
             livePartial={voice.livePartial}
@@ -332,13 +340,13 @@ export const AIAssistantPage: React.FC = () => {
             <textarea
               ref={composerRef}
               rows={1}
-              className="ss-input"
+              className="ss-input ss-chat-composer-input"
               placeholder={
                 isPreviewMode
                   ? 'Type a question to preview chat UI...'
                   : 'Ask a protocol question...'
               }
-              aria-label="Ask Swasthya Saathi AI Assistant"
+              aria-label="Ask MedShield AI Assistant"
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleComposerKeyDown}
@@ -352,9 +360,9 @@ export const AIAssistantPage: React.FC = () => {
                 flex: 1,
                 minWidth: 0,
                 minHeight: 44,
-                maxHeight: 92,
+                maxHeight: 96,
                 padding: '10px 12px',
-                lineHeight: 1.35,
+                lineHeight: 1.38,
                 resize: 'none',
                 overflowY: 'auto',
               }}

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { App } from '@capacitor/app';
 import { Network } from '@capacitor/network';
+import { getDataApiBaseUrl } from '../services/api/apiConfig';
 import { dataService } from '../services/data/dataService';
 import { SyncStatusSummary } from '../types/domain';
 import { useAuth } from './useAuth';
@@ -14,6 +16,26 @@ export function useSyncStatus() {
   const [summary, setSummary] = useState<SyncStatusSummary | null>(null);
   const [syncing, setSyncing] = useState(false);
   const autoSyncTriggeredRef = useRef(false);
+
+  const runAutoSyncIfEligible = useCallback(async () => {
+    if (!isOfflineSqlite || !ashaId || !ashaName || autoSyncTriggeredRef.current) return;
+    if (!getDataApiBaseUrl()) return;
+    autoSyncTriggeredRef.current = true;
+    try {
+      const current = await dataService.getSyncSummary(ashaId);
+      setSummary(current);
+      if (current && current.networkConnected && (current.pending > 0 || current.failed > 0)) {
+        const outcome = await dataService.syncNow({ ashaId, ashaName, force: false });
+        if (outcome?.summary) {
+          setSummary(outcome.summary);
+        }
+      }
+    } catch {
+      // Ignore transient startup/network errors; queue remains intact
+    } finally {
+      autoSyncTriggeredRef.current = false;
+    }
+  }, [isOfflineSqlite, ashaId, ashaName]);
 
   const refresh = useCallback(async () => {
     if (!isOfflineSqlite || !ashaId) {
@@ -54,6 +76,8 @@ export function useSyncStatus() {
   useEffect(() => {
     void refresh();
     if (!isOfflineSqlite) return;
+    void runAutoSyncIfEligible();
+
     const unsubMutations = dataService.subscribeLocalMutations(() => {
       void refresh();
     });
@@ -61,14 +85,8 @@ export function useSyncStatus() {
     let listenerHandle: { remove: () => Promise<void> } | null = null;
     void Network.addListener('networkStatusChange', (status) => {
       void refresh();
-      if (status.connected && !autoSyncTriggeredRef.current && ashaId && ashaName) {
-        autoSyncTriggeredRef.current = true;
-        void dataService
-          .syncNow({ ashaId, ashaName, force: false })
-          .finally(() => {
-            autoSyncTriggeredRef.current = false;
-            void refresh();
-          });
+      if (status.connected) {
+        void runAutoSyncIfEligible();
       }
     })
       .then((h) => {
@@ -76,13 +94,38 @@ export function useSyncStatus() {
       })
       .catch(() => undefined);
 
+    let appListenerHandle: { remove: () => Promise<void> } | null = null;
+    void App.addListener('appStateChange', (state) => {
+      if (state.isActive) {
+        void runAutoSyncIfEligible();
+      }
+    })
+      .then((h) => {
+        appListenerHandle = h;
+      })
+      .catch(() => undefined);
+
+    const handleOnline = () => {
+      void refresh();
+      void runAutoSyncIfEligible();
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', handleOnline);
+    }
+
     return () => {
       unsubMutations();
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('online', handleOnline);
+      }
       if (listenerHandle) {
         void listenerHandle.remove().catch(() => undefined);
       }
+      if (appListenerHandle) {
+        void appListenerHandle.remove().catch(() => undefined);
+      }
     };
-  }, [isOfflineSqlite, ashaId, ashaName, refresh]);
+  }, [isOfflineSqlite, ashaId, ashaName, refresh, runAutoSyncIfEligible]);
 
   return {
     summary,

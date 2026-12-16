@@ -9,7 +9,7 @@
 
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { Network } from '@capacitor/network';
-import { getDataApiBaseUrl } from '../services/api/apiConfig';
+import { getDataApiBaseUrl, validateTrustedBackendUrl } from '../services/api/apiConfig';
 import {
   SyncBatchResponse,
   SyncOperationStatus,
@@ -267,14 +267,23 @@ export class OfflineSyncEngine {
       return { attempted: false, summary };
     }
 
-    const baseUrl = (options.baseUrl ?? getDataApiBaseUrl()).trim().replace(/\/+$/, '');
-    if (!baseUrl) {
+    const rawBaseUrl = (options.baseUrl ?? getDataApiBaseUrl()).trim().replace(/\/+$/, '');
+    if (!rawBaseUrl) {
       this.lastReachable = false;
       this.lastError = 'No trusted sync backend URL configured. Saved records stay queued on device.';
       const summary = await this.getStatusSummary(ashaId, db, networkChecker);
       offlineDataService.notifyMutations();
       return { attempted: false, summary };
     }
+    const urlCheck = validateTrustedBackendUrl(rawBaseUrl);
+    if (!urlCheck.valid) {
+      this.lastReachable = false;
+      this.lastError = urlCheck.error || 'Untrusted sync backend URL rejected. Records remain queued locally.';
+      const summary = await this.getStatusSummary(ashaId, db, networkChecker);
+      offlineDataService.notifyMutations();
+      return { attempted: false, summary };
+    }
+    const baseUrl = urlCheck.normalized;
 
     // Check if there are actually any eligible items before touching backend
     const eligibleRows = await db.query<SyncQueueRow>(

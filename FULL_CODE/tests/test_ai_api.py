@@ -120,10 +120,27 @@ def test_multilingual_detection_expansion_and_reply_matching(monkeypatch):
     assert detect_language("ANC check-up me Hb aur urine kyon check karte hai?") == "hinglish"
     assert detect_language("बच्चे को झटके आ रहे हैं") == "hindi_script"
     assert detect_language("ANC checkup lo Hb mariyu BP enduku check chestaru?") == "tenglish"
+    assert detect_language("Nak heartattack ochindhi") == "tenglish"
+    assert detect_language("BP ekkuva unte em cheyyali?") == "tenglish"
+    assert detect_language("Tell me about ANC check-ups") == "english"
     assert detect_language("గర్భిణి స్త్రీకి రక్తస్రావం అవుతోంది") == "telugu_script"
 
     expanded = expand_for_pipeline("గర్భిణి స్త్రీకి రక్తస్రావం అవుతోంది", "telugu_script")
     assert "pregnant" in expanded and "bleeding" in expanded
+    expanded_heart = expand_for_pipeline("Nak heartattack ochindhi", "tenglish")
+    assert "chest pain" in expanded_heart
+
+    # Verify all 107 protocol sections have complete multilingual translations.
+    import json
+    from config import INDEX
+    from api.multilingual import _SECTION_SUMMARIES
+
+    sec_ids = {s["id"] for s in json.loads((INDEX / "sections.json").read_text(encoding="utf-8"))}
+    assert sec_ids.issubset(set(_SECTION_SUMMARIES))
+    for sid in sec_ids:
+        entry = _SECTION_SUMMARIES[sid]
+        for key in ("hinglish", "hindi_script", "tenglish", "telugu_script"):
+            assert entry.get(key), f"Missing {key} summary for {sid}"
 
     stub = _StubAssistant()
     monkeypatch.setattr(ai_routes, "get_assistant", lambda: stub)
@@ -138,6 +155,7 @@ def test_multilingual_detection_expansion_and_reply_matching(monkeypatch):
     assert j_h["metadata"]["detected_language"] == "hinglish"
     assert "ANC-1.2" in j_h["answer_text"]
     assert "hafte" in j_h["answer_text"].lower()
+    assert "3rd ANC check-up is recommended" not in j_h["answer_text"]
 
     r_tenglish = client.post(
         "/v1/ask",
@@ -147,6 +165,7 @@ def test_multilingual_detection_expansion_and_reply_matching(monkeypatch):
     j_t = r_tenglish.json()
     assert j_t["metadata"]["detected_language"] == "tenglish"
     assert "varalu" in j_t["answer_text"].lower()
+    assert "3rd ANC check-up is recommended" not in j_t["answer_text"]
 
     r_te_danger = client.post(
         "/v1/ask",
@@ -157,6 +176,7 @@ def test_multilingual_detection_expansion_and_reply_matching(monkeypatch):
     assert j_td["escalate"] is True
     assert j_td["metadata"]["detected_language"] == "telugu_script"
     assert "వెంటనే చంద్రాపురి జిల్లా ఆసుపత్రికి" in j_td["answer_text"]
+    assert "Danger sign detected" not in j_td["answer_text"]
 
     r_hi_oos = client.post(
         "/v1/ask",

@@ -10,6 +10,8 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, Literal, Tuple
 
+from api.multilingual_sections import SECTION_SUMMARIES as _SECTION_SUMMARIES
+
 Lang = Literal["english", "hinglish", "hindi_script", "tenglish", "telugu_script"]
 
 _TELUGU_SCRIPT_RE = re.compile(r"[\u0C00-\u0C7F]")
@@ -18,27 +20,43 @@ _DEVANAGARI_RE = re.compile(r"[\u0900-\u097F]")
 # Unambiguous romanized Telugu words (avoid overlapping Hindi words like 'ki', 'ka', 'se').
 _TENGLISH_WORDS_RE = re.compile(
     r"\b("
-    r"lo|mariyu|enduku|entha|ela|epudu|eppudu|undi|unnayi|unna|"
-    r"vastunnayi|vastundi|vastondi|avutondi|avutundi|"
-    r"pillavadi|pilladu|pillalu|pilla|paapa|garbhini|"
-    r"raktasravam|raktam|jvaram|paalu|taagatledu|taagadam|"
-    r"chestaru|chestunnaru|cheyali|ivvali|ivvacchu|kavali|kaavali|"
-    r"ledu|ledhu|kadu|kaadu|oka|roju|rojulu|nela|nelalu|vaaram|varalu|"
-    r"chala|baaga|kadupu|noppi|thalatirugudu|vanthulu|virechanalu|"
-    r"pedda|chinna|aayasam|murcha|spruha|teeskoni|vellali|cheppandi"
+    r"lo|mariyu|enduku|entha|enni|ela|epudu|eppudu|emiti|emi|enti|em|"
+    r"undi|undhi|unnayi|unna|unte|untundi|untayi|"
+    r"vastunnayi|vastundi|vastondi|vasthundi|ostundi|avutondi|avutundi|"
+    r"vachindi|vachindhi|ochindi|ochindhi|vaste|vasthe|oste|osthe|"
+    r"pillavadi|pilladu|pillalu|pilla|paapa|papa|bidda|garbhini|garbini|"
+    r"thalli|talliki|talli|prasavam|baruvu|vayasu|samasya|"
+    r"raktasravam|rakthasravam|raktam|raktham|rakthaheenatha|jvaram|jwaram|"
+    r"paalu|taagatledu|thagatledu|taagadam|thagadam|tagadam|"
+    r"chestaru|chestunnaru|cheyali|cheyyali|cheyandi|cheste|chesthe|cheppandi|cheppu|"
+    r"ivvali|ivvandi|ivvacchu|veyali|veyyali|veyandi|kavali|kaavali|"
+    r"ledu|ledhu|lekapothe|kadu|kaadu|oka|okka|roju|rojulu|nela|nelalu|vaaram|varalu|"
+    r"chala|baaga|ekkuva|ekuva|takkuva|takuva|taruvata|tarvata|mundu|lopu|paina|kindha|"
+    r"gurinchi|kosam|tappakunda|tappanisari|nak|naku|naaku|meeku|meeru|nenu|aithe|ayithe|"
+    r"kadupu|noppi|thalatirugudu|thala|vanthulu|virechanalu|pedda|chinna|"
+    r"aayasam|murcha|moorcha|spruha|vaapu|vapu|daggu|jalubu|"
+    r"teeka|teekalu|mandulu|mandu|goli|golilu|"
+    r"teeskoni|teesukovali|tisukovali|vellali|chudali|choodandi|tinali|thagali|manchidi|vaddu"
     r")\b",
     re.IGNORECASE,
 )
 
-# Romanized Hindi words commonly used in Hinglish ASHA queries.
+# Romanized Hindi words commonly used in Hinglish ASHA queries (exclude standalone English words like 'me').
 _HINGLISH_WORDS_RE = re.compile(
     r"\b("
-    r"hai|hain|kya|kab|kaise|kitna|kitni|kitne|kaun|karu|kare|karein|karna|"
-    r"hota|hoti|hote|ho|ke|ki|ko|ka|me|mein|se|par|pe|nahi|nai|aur|aurat|"
-    r"mahila|garbhvati|bachcha|bachche|bachchi|navjat|doodh|bukhar|jhatke|"
-    r"khoon|ulti|dast|sujan|pet|saans|goli|dawai|jaanch|tika|teeka|tike|"
-    r"mahine|hafte|din|dino|saal|abhi|baad|beech|paas|bahut|bhi|didi|"
-    r"pila|pilayen|pilaye|batayein|raha|rahe|rahi|gaya|hui|hua"
+    r"hai|hain|kya|kab|kaise|kitna|kitni|kitne|kaun|kyon|kyu|"
+    r"karu|kare|karein|karna|karo|karenge|chahiye|chaiye|"
+    r"hota|hoti|hote|ho|hona|hogi|honge|"
+    r"ke|ki|ko|ka|mein|se|nahi|nai|nhi|mat|aur|aurat|mahila|garbhvati|garbh|"
+    r"bachcha|bachche|bachchi|baccha|bacche|bacchi|navjat|shishu|maa|doodh|"
+    r"bukhar|bukhaar|jhatke|khoon|ulti|dast|sujan|soojan|pet|saans|chakkar|sar|dard|kamjori|kamzori|"
+    r"goli|goliyaan|goliyan|dawai|dava|jaanch|pariksha|tika|teeka|tike|tikakaran|teekakaran|"
+    r"mahina|mahine|hafta|hafte|din|dino|saal|abhi|baad|pehle|beech|paas|bahut|bhi|didi|"
+    r"pila|pilayen|pilaye|pilana|khilana|bataye|batayein|batao|dikha|dikhaye|dikhayein|"
+    r"bhej|bhejna|bhejein|dena|dein|lena|lein|lagwaye|lagwayein|lagana|"
+    r"aata|aati|aate|aaya|aaye|aayi|raha|rahe|rahi|gaya|hui|hua|"
+    r"mujhe|mera|meri|mere|agar|toh|turant|jaldi|zyada|jyada|kam|tej|halka|"
+    r"bada|chota|chhota|mareez|mariz|beemar|bimar|bimari|khatra|khatre"
     r")\b",
     re.IGNORECASE,
 )
@@ -76,23 +94,53 @@ _TELUGU_CONCEPT_MAP: tuple[tuple[str, str], ...] = (
     ("నెలలు", "months"),
     ("వారాలు", "weeks"),
     ("రోజులు", "days"),
+    ("గుండె నొప్పి", "chest pain heart attack"),
+    ("కడుపు నొప్పి", "abdominal pain"),
+    ("తలతిరగడం", "dizziness"),
+    ("నీరసం", "lethargic weakness"),
+    ("టీకాలు", "vaccine vaccination"),
+    ("టీకా", "vaccine"),
+    ("ప్రసవం", "delivery"),
+    ("బరువు", "weight"),
+    ("రక్తహీనత", "anaemia"),
     # Romanized Tenglish clinical terms
     ("garbhini", "pregnant"),
+    ("garbini", "pregnant"),
     ("raktasravam", "bleeding"),
+    ("rakthasravam", "bleeding"),
     ("raktam", "bleeding blood"),
+    ("raktham", "bleeding blood"),
+    ("rakthaheenatha", "anaemia"),
     ("murcha", "convulsions fits"),
+    ("moorcha", "convulsions fits"),
     ("jvaram", "fever"),
+    ("jwaram", "fever"),
     ("aayasam", "fast breathing difficulty breathing"),
     ("taagatledu", "not drinking"),
+    ("thagatledu", "not drinking"),
     ("paalu taagatledu", "not breastfeeding"),
     ("pillavadi", "child baby"),
     ("pilladu", "child baby"),
     ("pillalu", "children"),
     ("bidda", "child baby"),
+    ("thalli", "mother"),
+    ("talli", "mother"),
+    ("prasavam", "delivery"),
+    ("baruvu", "weight"),
     ("vanthulu", "vomiting"),
     ("virechanalu", "diarrhoea"),
     ("vaapu", "swelling"),
+    ("vapu", "swelling"),
     ("spruha", "consciousness"),
+    ("heartattack", "chest pain heart attack"),
+    ("gunde noppi", "chest pain heart attack"),
+    ("kadupu noppi", "abdominal pain"),
+    ("thalatirugudu", "dizziness"),
+    ("daggu", "cough"),
+    ("teekalu", "vaccine vaccination"),
+    ("teeka", "vaccine"),
+    ("ekkuva", "high"),
+    ("takkuva", "low"),
     ("ledu", "no"),
     ("ledhu", "no"),
     ("mandulu", "medicine"),
@@ -108,45 +156,6 @@ _LANG_LABELS: Dict[Lang, str] = {
     "hindi_script": "Hindi (Devanagari)",
     "tenglish": "Telugu + English (Tenglish)",
     "telugu_script": "Telugu",
-}
-
-_SECTION_SUMMARIES: Dict[str, Dict[Lang, str]] = {
-    "ANC-1.1": {
-        "hinglish": "Pregnancy ka registration 12 hafte ke andar (jitna jaldi ho sake) karein aur EDD = LMP + 280 din calculate karein (ANC-1.1).",
-        "hindi_script": "गर्भावस्था का पंजीकरण 12 सप्ताह के भीतर (जितनी जल्दी हो सके) करें और EDD = LMP + 280 दिन से निकालें (ANC-1.1)।",
-        "tenglish": "Pregnancy registration 12 varala lopu (entha tvaraga aithe antha tvaraga) cheyandi mariyu EDD = LMP + 280 rojulu ga lekkagattandi (ANC-1.1).",
-        "telugu_script": "గర్భధారణ నమోదు 12 వారాల లోపు (వీలైనంత త్వరగా) చేయండి మరియు EDD = LMP + 280 రోజులుగా లెక్కించండి (ANC-1.1).",
-    },
-    "ANC-1.2": {
-        "hinglish": "Kam se kam 4 ANC check-up zaroori hain: 1st (12 hafte ke andar), 2nd (14–26 hafte), 3rd (28–34 hafte), 4th (36 hafte se term tak) (ANC-1.2).",
-        "hindi_script": "कम से कम 4 ANC जांच ज़रूरी हैं: 1ली (12 सप्ताह के अंदर), 2री (14–26 सप्ताह), 3री (28–34 सप्ताह), 4थी (36 सप्ताह से प्रसव तक) (ANC-1.2)।",
-        "tenglish": "Kanisam 4 ANC check-ups tappanisari: 1st (12 varala lopu), 2nd (14–26 varalu), 3rd (28–34 varalu), 4th (36 varala nundi delivery varaku) (ANC-1.2).",
-        "telugu_script": "కనీసం 4 ANC పరీక్షలు తప్పనిసరి: 1వ (12 వారాల లోపు), 2వ (14–26 వారాలు), 3వ (28–34 వారాలు), 4వ (36 వారాల నుండి ప్రసవం వరకు) (ANC-1.2).",
-    },
-    "ANC-1.3": {
-        "hinglish": "Har mahine ki 9 tarikh ko PMSMA par high-risk pregnant women (jaise HIV-positive, high BP, severe anaemia) ko doctor ke paas bhejna hai (ANC-1.3).",
-        "hindi_script": "हर महीने की 9 तारीख को PMSMA में उच्च जोखिम वाली गर्भवती महिलाओं (जैसे HIV पॉजिटिव, हाई BP, गंभीर एनीमिया) को डॉक्टर के पास भेजें (ANC-1.3)।",
-        "tenglish": "Prati nela 9va tedina PMSMA clinic ku high-risk garbhini mahilalanu (HIV-positive, high BP, severe anaemia lantivi) doctor daggara pampali (ANC-1.3).",
-        "telugu_script": "ప్రతి నెల 9వ తేదీన PMSMA వద్దకు high-risk గర్భిణీ మహిళలను (HIV-positive, high BP, తీవ్ర రక్తహీనత వంటివి) డాక్టర్ వద్దకు పంపాలి (ANC-1.3).",
-    },
-    "ANC-1.4": {
-        "hinglish": "Har ANC check-up mein ANM wajan, BP, haemoglobin (Hb), peshab mein protein aur sugar, aur pet ki jaanch (bachche ki growth) karti hai (ANC-1.4).",
-        "hindi_script": "हर ANC जांच में ANM वजन, BP, हीमोग्लोबिन (Hb), पेशाब में प्रोटीन व शुगर, और पेट की जांच (बच्चे की वृद्धि) करती हैं (ANC-1.4)।",
-        "tenglish": "Prati ANC check-up lo ANM weight, BP, haemoglobin (Hb), urine lo protein mariyu sugar, mariyu kadupu pariksha (baby growth kosam) chestaru (ANC-1.4).",
-        "telugu_script": "ప్రతి ANC పరీక్షలో ANM బరువు, BP, హిమోగ్లోబిన్ (Hb), మూత్రంలో ప్రోటీన్ మరియు షుగర్, అలాగే కడుపు పరీక్ష (బిడ్డ ఎదుగుదల కోసం) చేస్తారు (ANC-1.4).",
-    },
-    "IMM-2.6": {
-        "hinglish": "fIPV ke do doses (6 hafte aur 14 hafte) ke beech kam se kam 8 hafte (2 mahine) ka gap hona chahiye; teesra dose 9 mahine par MR-1 ke saath diya jata hai (IMM-2.6).",
-        "hindi_script": "fIPV की दो खुराकों (6 सप्ताह और 14 सप्ताह) के बीच कम से कम 8 सप्ताह का अंतर होना चाहिए; तीसरी खुराक 9 महीने पर MR-1 के साथ दी जाती है (IMM-2.6)।",
-        "tenglish": "fIPV rendu doses (6 varalu mariyu 14 varalu) madhya kanisam 8 varala gap undali; 3va dose 9 nelala vayasu lo MR-1 tho paatu istaru (IMM-2.6).",
-        "telugu_script": "fIPV రెండు మోతాదుల (6 వారాలు మరియు 14 వారాలు) మధ్య కనీసం 8 వారాల గ్యాప్ ఉండాలి; 3వ మోతాదు 9 నెలల వయస్సులో MR-1 తో పాటు ఇస్తారు (IMM-2.6).",
-    },
-    "HBNC-1.1": {
-        "hinglish": "Agar ghar par delivery hui to 7 HBNC visits (Din 1, 3, 7, 14, 21, 28, 42); hospital ya operation (caesarean) delivery mein maa ke ghar aane par Din 3, 7, 14, 21, 28, 42 par visits karein (HBNC-1.1).",
-        "hindi_script": "घर पर प्रसव होने पर 7 HBNC विज़िट (दिन 1, 3, 7, 14, 21, 28, 42); अस्पताल या ऑपरेशन (सीज़ेरियन) प्रसव में घर लौटने पर दिन 3, 7, 14, 21, 28, 42 पर विज़िट करें (HBNC-1.1)।",
-        "tenglish": "Intlo delivery aithe 7 HBNC visits (Day 1, 3, 7, 14, 21, 28, 42); hospital leda operation (caesarean) delivery aithe intiki vachina taruvata Day 3, 7, 14, 21, 28, 42 rojulalo visit cheyandi (HBNC-1.1).",
-        "telugu_script": "ఇంట్లో ప్రసవం అయితే 7 HBNC సందర్శనలు (రోజు 1, 3, 7, 14, 21, 28, 42); ఆసుపత్రి లేదా ఆపరేషన్ (సిజేరియన్) ప్రసవం అయితే ఇంటికి తిరిగి వచ్చిన తర్వాత రోజు 3, 7, 14, 21, 28, 42 తేదీల్లో సందర్శించండి (HBNC-1.1).",
-    },
 }
 
 _DOC_TOPIC_PREFIX: Dict[str, Dict[Lang, str]] = {
@@ -257,9 +266,12 @@ def localize_reply(result: Dict[str, Any], lang: Lang) -> Tuple[str, Dict[str, A
 
     cite_str = ", ".join(cited) if cited else "SCP-1.2"
 
+    top_id = cited[0] if cited else ""
+    sec_summary = _SECTION_SUMMARIES.get(top_id, {}).get(lang)
+
     # 1. Hard-coded danger escalation
     if escalate or category == "EMERGENCY_HANDLED_BY_DANGER_ENGINE":
-        detail = _extract_danger_body(english_answer)
+        detail = sec_summary if sec_summary else _extract_danger_body(english_answer)
         urgency = result.get("urgency")
         if urgency == "SAME_DAY_MO":
             templates = {
@@ -307,12 +319,14 @@ def localize_reply(result: Dict[str, Any], lang: Lang) -> Tuple[str, Dict[str, A
         }
         return templates[lang], meta
 
-    # 5. In-scope protocol answer: use verified section translation if available, else
-    #    prepend a localized protocol header followed by the exact grounded rule & numbers.
-    top_id = cited[0] if cited else ""
-    if top_id in _SECTION_SUMMARIES and lang in _SECTION_SUMMARIES[top_id]:
-        localized_lead = _SECTION_SUMMARIES[top_id][lang]
-        return f"{localized_lead}\n\n[{top_id}] {english_answer}", meta
+    # 5. In-scope protocol answer: return verified localized summary cleanly (full English remains in metadata)
+    if sec_summary:
+        parts = [sec_summary]
+        for extra_id in cited[1:]:
+            extra_summary = _SECTION_SUMMARIES.get(extra_id, {}).get(lang)
+            if extra_summary and extra_summary != sec_summary:
+                parts.append(extra_summary)
+        return "\n\n".join(parts), meta
 
     doc_prefix = top_id.split("-")[0] if "-" in top_id else ""
     topic_map = _DOC_TOPIC_PREFIX.get(doc_prefix)

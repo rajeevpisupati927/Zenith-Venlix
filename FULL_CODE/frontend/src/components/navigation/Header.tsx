@@ -110,7 +110,15 @@ export const Header: React.FC<HeaderProps> = ({
         >
           <Database size={12} />
           <span>
-            {isDevelopmentFixture ? 'Dev Fixtures' : isOfflineSqlite ? 'Offline SQLite' : 'Live API'}
+            {isDevelopmentFixture ? (
+              'Dev Fixtures'
+            ) : isOfflineSqlite ? (
+              <>
+                <span className="ss-hide-xs">Offline </span>SQLite
+              </>
+            ) : (
+              'Live API'
+            )}
           </span>
         </span>
 
@@ -121,7 +129,7 @@ export const Header: React.FC<HeaderProps> = ({
             title={syncBadge.title}
             style={{ textDecoration: 'none' }}
           >
-            <RefreshCw size={11} />
+            <RefreshCw size={11} className={syncing ? 'ss-spin' : undefined} />
             <span>{syncBadge.label}</span>
           </Link>
         )}
@@ -132,7 +140,7 @@ export const Header: React.FC<HeaderProps> = ({
           to={profilePath}
           aria-label={`Profile (${user.displayName})`}
           className="ss-btn ss-btn-secondary ss-btn-sm"
-          style={{ minWidth: 40, padding: '6px 10px', textDecoration: 'none' }}
+          style={{ minWidth: 36, minHeight: 36, padding: '6px 9px', textDecoration: 'none' }}
         >
           <User size={16} />
         </Link>

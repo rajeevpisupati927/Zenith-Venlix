@@ -124,9 +124,14 @@ public final class MultilingualHelper {
     ) {
         if ("english".equals(lang)) return englishAnswer;
         String citeStr = cited.isEmpty() ? "SCP-1.2" : String.join(", ", cited);
+        String topId = cited.isEmpty() ? "" : cited.get(0);
+        Map<String, String> secMap = sectionSummaries.get(topId);
+        String secSummary = (secMap != null) ? secMap.get(lang) : null;
 
         if (escalate || "EMERGENCY_HANDLED_BY_DANGER_ENGINE".equals(category)) {
-            String detail = extractDangerBody(englishAnswer);
+            String detail = (secSummary != null && !secSummary.isEmpty())
+                ? secSummary
+                : extractDangerBody(englishAnswer);
             if ("SAME_DAY_MO".equals(urgency)) {
                 switch (lang) {
                     case "hinglish":
@@ -191,10 +196,16 @@ public final class MultilingualHelper {
             }
         }
 
-        String topId = cited.isEmpty() ? "" : cited.get(0);
-        Map<String, String> secMap = sectionSummaries.get(topId);
-        if (secMap != null && secMap.containsKey(lang)) {
-            return secMap.get(lang) + "\n\n[" + topId + "] " + englishAnswer;
+        if (secSummary != null && !secSummary.isEmpty()) {
+            StringBuilder out = new StringBuilder(secSummary);
+            for (int i = 1; i < cited.size(); i++) {
+                Map<String, String> extraMap = sectionSummaries.get(cited.get(i));
+                String extraSummary = extraMap != null ? extraMap.get(lang) : null;
+                if (extraSummary != null && !extraSummary.isEmpty() && !extraSummary.equals(secSummary)) {
+                    out.append("\n\n").append(extraSummary);
+                }
+            }
+            return out.toString();
         }
         int dash = topId.indexOf('-');
         String docPrefix = dash > 0 ? topId.substring(0, dash) : "";

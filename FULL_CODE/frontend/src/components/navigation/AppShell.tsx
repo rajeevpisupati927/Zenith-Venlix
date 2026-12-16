@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Info } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
@@ -18,6 +18,15 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const { summary: syncSummary, syncing } = useSyncStatus();
   const isKeyboardOpen = useKeyboardOpen();
   const location = useLocation();
+  const isChatRoute = location.pathname.includes('/assistant');
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.documentElement.classList.toggle('ss-route-chat', isChatRoute);
+    return () => {
+      document.documentElement.classList.remove('ss-route-chat');
+    };
+  }, [isChatRoute]);
 
   if (!user) return null;
   const roleConfig = resolveRoleConfig(user.role);
@@ -27,7 +36,6 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     location.pathname.startsWith(item.path),
   );
   const pageTitle = activeNav?.label || 'MedShield';
-  const isChatRoute = location.pathname.includes('/assistant');
 
   return (
     <div className={`ss-shell${isChatRoute ? ' ss-shell--chat' : ''}`}>

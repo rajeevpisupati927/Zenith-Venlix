@@ -52,8 +52,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
               `ss-nav-link ${isActive ? 'ss-nav-link-active' : ''}`.trim()
             }
           >
-            <NavIcon iconKey={item.iconKey} size={18} />
-            <span>{item.label}</span>
+            {({ isActive }) => (
+              <>
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    color: !isActive && item.iconKey === 'ai' ? 'var(--ai-accent)' : 'currentColor',
+                  }}
+                >
+                  <NavIcon iconKey={item.iconKey} size={18} />
+                </span>
+                <span>{item.label}</span>
+              </>
+            )}
           </NavLink>
         ))}
       </nav>

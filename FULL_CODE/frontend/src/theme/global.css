@@ -47,7 +47,7 @@ p {
 }
 
 a {
-  color: var(--accent-primary);
+  color: var(--text-link);
   text-decoration: none;
 }
 
@@ -68,7 +68,7 @@ textarea {
   box-shadow: var(--focus-ring);
 }
 
-/* Reusable Surface Primitives (Hybrid Glass + Soft Neumorphism) */
+/* Reusable Card Surface (Crisp Healthcare Minimalism; selective glass on nav & overlays) */
 .ss-card {
   background: var(--bg-surface-elevated);
   border: 1px solid var(--border-subtle);
@@ -79,14 +79,6 @@ textarea {
     border-color var(--transition-smooth),
     box-shadow var(--transition-smooth),
     transform var(--transition-smooth);
-}
-
-@media (min-width: 921px) {
-  .ss-card {
-    background: var(--bg-glass);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-  }
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -202,12 +194,13 @@ textarea {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: var(--touch-min);
-  padding: 10px 18px;
-  border-radius: var(--radius-md);
+  min-height: 42px;
+  padding: 9px 16px;
+  border-radius: 10px;
   border: 1px solid transparent;
   font-weight: 600;
   font-size: 14px;
+  line-height: 1.25;
   cursor: pointer;
   transition:
     background-color var(--transition-fast),
@@ -219,7 +212,7 @@ textarea {
 }
 
 .ss-btn:active:not(:disabled) {
-  transform: scale(0.985);
+  transform: translateY(1px);
 }
 
 .ss-btn:disabled {
@@ -228,14 +221,16 @@ textarea {
 }
 
 .ss-btn-primary {
-  background: var(--accent-gradient);
-  color: var(--text-on-brand);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+  border-color: var(--btn-primary-border);
+  box-shadow: var(--btn-primary-shadow);
 }
 
-.ss-btn-primary:hover:not(:disabled) {
-  filter: brightness(1.06);
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.16);
+.ss-btn-primary:hover:not(:disabled),
+.ss-btn-primary:focus-visible:not(:disabled) {
+  background: var(--btn-primary-hover-bg);
+  box-shadow: var(--btn-primary-hover-glow);
 }
 
 .ss-btn-secondary {
@@ -412,9 +407,10 @@ textarea {
 
 .ss-nav-link-active {
   font-weight: 700;
-  color: var(--text-on-brand);
-  background: var(--accent-gradient);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.16);
+  color: var(--btn-primary-text);
+  background: var(--btn-primary-bg);
+  border: 1px solid var(--btn-primary-border);
+  box-shadow: var(--nav-active-glow);
 }
 
 .ss-nav-link-active:hover {
@@ -453,9 +449,10 @@ textarea {
 
 .ss-bottom-nav-link-active {
   font-weight: 700;
-  color: var(--text-on-brand);
-  background: var(--palette-ocean-blue);
-  border-color: var(--palette-cyan);
+  color: var(--btn-primary-text);
+  background: var(--btn-primary-bg);
+  border-color: var(--btn-primary-border);
+  box-shadow: var(--nav-active-glow);
 }
 
 .ss-bottom-nav-link:active {

@@ -19,15 +19,15 @@ export const StatCard: React.FC<StatCardProps> = ({
   onClick,
 }) => {
   const iconBgMap: Record<NonNullable<StatCardProps['highlight']>, string> = {
-    navy: 'var(--priority-1-bg)',
-    ocean: 'var(--priority-2-bg)',
+    navy: 'var(--btn-primary-bg)',
+    ocean: 'var(--palette-ocean-blue)',
     cyan: 'var(--accent-soft-bg)',
     neutral: 'var(--bg-surface-muted)',
   };
 
   const iconColorMap: Record<NonNullable<StatCardProps['highlight']>, string> = {
-    navy: 'var(--priority-1-text)',
-    ocean: 'var(--priority-2-text)',
+    navy: 'var(--btn-primary-text)',
+    ocean: '#ffffff',
     cyan: 'var(--text-heading)',
     neutral: 'var(--text-secondary)',
   };

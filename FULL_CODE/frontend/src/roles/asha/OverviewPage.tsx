@@ -75,7 +75,7 @@ export const OverviewPage: React.FC = () => {
       <Card
         padding={18}
         style={{
-          borderTop: '3px solid var(--brand-primary)',
+          borderTop: '3px solid var(--palette-deep-navy)',
           display: 'flex',
           flexDirection: 'column',
           gap: 12,
@@ -111,7 +111,7 @@ export const OverviewPage: React.FC = () => {
               size="sm"
               variant="secondary"
               onClick={() => navigate('/asha/assistant')}
-              leftIcon={<BotMessageSquare size={15} />}
+              leftIcon={<BotMessageSquare size={15} style={{ color: 'var(--ai-accent)' }} />}
             >
               AI Assistant
             </Button>

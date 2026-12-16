@@ -16,10 +16,13 @@
   --palette-light-cyan: #90e0ef;
   --palette-pale-cyan: #caf0f8;
 
-  /* Unified Brand Aliases */
-  --brand-primary: var(--palette-ocean-blue);
-  --brand-secondary: var(--palette-deep-navy);
-  --brand-accent: var(--palette-cyan);
+  /* Unified Brand Aliases — Strict 5-Colour Hierarchy */
+  --brand-primary: var(--palette-deep-navy);       /* #03045E Deep Twilight (Primary) */
+  --brand-secondary: var(--palette-pale-cyan);     /* #CAF0F8 Light Cyan (Supporting Surface) */
+  --brand-supporting: var(--palette-ocean-blue);   /* #0077B6 Bright Teal Blue (Supporting Accent) */
+  --brand-accent: var(--palette-ocean-blue);
+  --ai-accent: var(--palette-cyan);                /* #00B4D8 Turquoise Surf (AI Only) */
+  --ai-supporting: var(--palette-light-cyan);      /* #90E0EF Frosted Blue (AI Only) */
 
   /* Neutrals */
   --neutral-0: #ffffff;
@@ -65,33 +68,32 @@
 [data-theme='light'] {
   color-scheme: light;
 
-  --bg-canvas: var(--neutral-50);
+  --bg-canvas: #f8fbfd;
   --bg-canvas-gradient: linear-gradient(
     180deg,
-    var(--neutral-50) 0%,
-    rgba(202, 240, 248, 0.22) 60%,
-    var(--neutral-0) 100%
+    #f8fbfd 0%,
+    rgba(202, 240, 248, 0.24) 100%
   );
   --bg-surface: var(--neutral-0);
-  --bg-surface-elevated: rgba(255, 255, 255, 0.96);
-  --bg-surface-hover: var(--neutral-0);
-  --bg-surface-muted: var(--neutral-100);
-  --bg-glass: rgba(255, 255, 255, 0.92);
-  --bg-sidebar: rgba(255, 255, 255, 0.96);
-  --bg-header: rgba(255, 255, 255, 0.92);
+  --bg-surface-elevated: var(--neutral-0);
+  --bg-surface-hover: #fcfeff;
+  --bg-surface-muted: rgba(202, 240, 248, 0.3);
+  --bg-glass: rgba(255, 255, 255, 0.9);
+  --bg-sidebar: rgba(255, 255, 255, 0.94);
+  --bg-header: rgba(255, 255, 255, 0.9);
 
-  /* Clean subtle shadows (no colored glow) */
-  --shadow-card: 0 2px 10px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.04);
-  --shadow-card-hover: 0 6px 16px rgba(15, 23, 42, 0.08), 0 2px 4px rgba(15, 23, 42, 0.05);
-  --shadow-neu: 0 1px 3px rgba(15, 23, 42, 0.07);
-  --shadow-neu-inset: inset 0 1px 2px rgba(15, 23, 42, 0.06);
-  --shadow-modal: 0 16px 36px rgba(15, 23, 42, 0.16);
-  --shimmer-base: var(--neutral-100);
-  --shimmer-highlight: rgba(202, 240, 248, 0.45);
+  /* Clean subtle shadows + restrained navy interaction glow */
+  --shadow-card: 0 2px 8px rgba(15, 23, 42, 0.045), 0 1px 2px rgba(3, 4, 94, 0.04);
+  --shadow-card-hover: 0 6px 16px rgba(3, 4, 94, 0.09), 0 1px 3px rgba(15, 23, 42, 0.05);
+  --shadow-neu: 0 1px 3px rgba(15, 23, 42, 0.06);
+  --shadow-neu-inset: inset 0 1px 2px rgba(3, 4, 94, 0.05);
+  --shadow-modal: 0 16px 36px rgba(3, 4, 94, 0.16);
+  --shimmer-base: rgba(202, 240, 248, 0.28);
+  --shimmer-highlight: rgba(202, 240, 248, 0.6);
 
   /* Borders */
-  --border-subtle: rgba(15, 23, 42, 0.09);
-  --border-strong: rgba(0, 119, 182, 0.28);
+  --border-subtle: rgba(3, 4, 94, 0.1);
+  --border-strong: rgba(3, 4, 94, 0.24);
   --border-glass: rgba(255, 255, 255, 0.85);
 
   /* Text */
@@ -99,17 +101,25 @@
   --text-secondary: var(--neutral-600);
   --text-muted: var(--neutral-500);
   --text-heading: var(--palette-deep-navy);
+  --text-link: var(--palette-ocean-blue);
   --text-on-brand: var(--neutral-0);
   --text-on-pale: var(--palette-deep-navy);
 
-  /* Interactive & Brand Accents */
-  --accent-primary: var(--palette-ocean-blue);
-  --accent-primary-hover: var(--palette-deep-navy);
-  --accent-secondary: var(--palette-cyan);
-  --accent-soft-bg: var(--palette-pale-cyan);
-  --accent-soft-border: var(--palette-light-cyan);
-  --accent-gradient: linear-gradient(135deg, var(--palette-deep-navy) 0%, var(--palette-ocean-blue) 100%);
-  --accent-gradient-soft: linear-gradient(135deg, var(--palette-pale-cyan) 0%, rgba(144, 224, 239, 0.45) 100%);
+  /* Interactive & Brand Accents (General App: Deep Twilight + Light Cyan + Bright Teal) */
+  --accent-primary: var(--palette-deep-navy);
+  --accent-primary-hover: #05077a;
+  --accent-secondary: var(--palette-ocean-blue);
+  --accent-soft-bg: rgba(202, 240, 248, 0.58);
+  --accent-soft-border: rgba(0, 119, 182, 0.26);
+  --accent-gradient: var(--palette-deep-navy);
+  --accent-gradient-soft: rgba(202, 240, 248, 0.42);
+
+  /* AI-Specific Accents (#00B4D8 Turquoise Surf + #90E0EF Frosted Blue) */
+  --ai-surface: rgba(144, 224, 239, 0.2);
+  --ai-border: rgba(0, 180, 216, 0.45);
+  --ai-text: var(--palette-deep-navy);
+  --ai-badge-bg: rgba(0, 180, 216, 0.14);
+  --ai-badge-text: var(--palette-deep-navy);
 
   /* Semantic / Priority / Status (accessible Light Mode tokens) */
   --status-success-bg: #ecfdf5;
@@ -145,14 +155,21 @@
   --priority-3-border: var(--palette-light-cyan);
   --priority-3-surface: rgba(202, 240, 248, 0.45);
 
-  --focus-ring: 0 0 0 2px rgba(0, 119, 182, 0.32);
-  --btn-secondary-bg: rgba(202, 240, 248, 0.62);
-  --btn-secondary-hover: rgba(144, 224, 239, 0.62);
-  --btn-secondary-border: rgba(0, 119, 182, 0.36);
+  --focus-ring: 0 0 0 2px rgba(3, 4, 94, 0.25);
+  --btn-primary-bg: var(--palette-deep-navy);
+  --btn-primary-hover-bg: #06097d;
+  --btn-primary-border: var(--palette-deep-navy);
+  --btn-primary-text: var(--neutral-0);
+  --btn-primary-shadow: 0 1px 3px rgba(3, 4, 94, 0.16);
+  --btn-primary-hover-glow: 0 4px 12px rgba(3, 4, 94, 0.22);
+  --btn-secondary-bg: rgba(202, 240, 248, 0.44);
+  --btn-secondary-hover: rgba(202, 240, 248, 0.82);
+  --btn-secondary-border: rgba(3, 4, 94, 0.24);
   --btn-secondary-text: var(--palette-deep-navy);
-  --btn-ghost-bg: rgba(0, 119, 182, 0.08);
-  --btn-ghost-hover: rgba(0, 119, 182, 0.16);
+  --btn-ghost-bg: rgba(202, 240, 248, 0.34);
+  --btn-ghost-hover: rgba(202, 240, 248, 0.68);
   --btn-ghost-text: var(--palette-ocean-blue);
+  --nav-active-glow: 0 2px 10px rgba(3, 4, 94, 0.2);
   --logo-drop-shadow: drop-shadow(0 2px 6px rgba(15, 23, 42, 0.14));
   --logo-frame-bg: var(--neutral-0);
   --logo-frame-ring: rgba(15, 23, 42, 0.1);
@@ -190,16 +207,24 @@
   --text-secondary: #cbd5e1;
   --text-muted: #8e96a4;
   --text-heading: #f8fafc;
+  --text-link: var(--palette-pale-cyan);
   --text-on-brand: var(--neutral-0);
   --text-on-pale: var(--palette-deep-navy);
 
-  --accent-primary: var(--palette-cyan);
-  --accent-primary-hover: var(--palette-light-cyan);
-  --accent-secondary: var(--palette-light-cyan);
-  --accent-soft-bg: rgba(0, 119, 182, 0.18);
-  --accent-soft-border: rgba(0, 180, 216, 0.34);
-  --accent-gradient: linear-gradient(135deg, var(--palette-deep-navy) 0%, var(--palette-ocean-blue) 100%);
-  --accent-gradient-soft: rgba(0, 119, 182, 0.12);
+  --accent-primary: var(--palette-pale-cyan);
+  --accent-primary-hover: var(--neutral-0);
+  --accent-secondary: var(--palette-ocean-blue);
+  --accent-soft-bg: rgba(202, 240, 248, 0.1);
+  --accent-soft-border: rgba(202, 240, 248, 0.22);
+  --accent-gradient: var(--palette-deep-navy);
+  --accent-gradient-soft: rgba(3, 4, 94, 0.28);
+
+  /* AI-Specific Accents (#00B4D8 Turquoise Surf + #90E0EF Frosted Blue) */
+  --ai-surface: rgba(0, 180, 216, 0.08);
+  --ai-border: rgba(144, 224, 239, 0.34);
+  --ai-text: var(--palette-light-cyan);
+  --ai-badge-bg: rgba(0, 180, 216, 0.16);
+  --ai-badge-text: var(--palette-light-cyan);
 
   /* Semantic / Priority / Status (accessible Dark Mode tokens) */
   --status-success-bg: rgba(16, 185, 129, 0.16);
@@ -235,14 +260,21 @@
   --priority-3-border: rgba(144, 224, 239, 0.34);
   --priority-3-surface: rgba(144, 224, 239, 0.08);
 
-  --focus-ring: 0 0 0 2px rgba(0, 180, 216, 0.4);
-  --btn-secondary-bg: rgba(0, 119, 182, 0.24);
-  --btn-secondary-hover: rgba(0, 119, 182, 0.38);
-  --btn-secondary-border: rgba(0, 180, 216, 0.48);
+  --focus-ring: 0 0 0 2px rgba(0, 119, 182, 0.45);
+  --btn-primary-bg: var(--palette-deep-navy);
+  --btn-primary-hover-bg: #070a8a;
+  --btn-primary-border: rgba(0, 119, 182, 0.65);
+  --btn-primary-text: var(--neutral-0);
+  --btn-primary-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
+  --btn-primary-hover-glow: 0 0 0 1px rgba(0, 119, 182, 0.55), 0 4px 14px rgba(3, 4, 94, 0.52);
+  --btn-secondary-bg: #131318;
+  --btn-secondary-hover: rgba(3, 4, 94, 0.45);
+  --btn-secondary-border: rgba(202, 240, 248, 0.28);
   --btn-secondary-text: var(--palette-pale-cyan);
   --btn-ghost-bg: rgba(0, 119, 182, 0.14);
-  --btn-ghost-hover: rgba(0, 180, 216, 0.24);
-  --btn-ghost-text: var(--palette-light-cyan);
+  --btn-ghost-hover: rgba(0, 119, 182, 0.26);
+  --btn-ghost-text: var(--palette-pale-cyan);
+  --nav-active-glow: 0 0 0 1px rgba(0, 119, 182, 0.55), 0 2px 10px rgba(3, 4, 94, 0.45);
   --logo-drop-shadow: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.65));
   --logo-frame-bg: #111113;
   --logo-frame-ring: #2a2a30;

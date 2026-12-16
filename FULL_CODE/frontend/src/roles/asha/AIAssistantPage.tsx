@@ -56,11 +56,35 @@ export const AIAssistantPage: React.FC = () => {
 
   return (
     <div className="ss-page-stack">
-      {/* Compact Top Header + Progressive Integration Status */}
-      <Card padding={14} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      {/* Compact Top Header + Progressive Integration Status (AI-Accent Differentiated) */}
+      <Card
+        padding={14}
+        style={{
+          borderTop: '3px solid var(--ai-accent)',
+          background: 'var(--bg-surface-elevated)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 10,
+        }}
+      >
         <div className="ss-page-header" style={{ alignItems: 'center' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
-            <BotMessageSquare size={20} style={{ color: 'var(--accent-primary)', flexShrink: 0 }} />
+            <span
+              style={{
+                width: 38,
+                height: 38,
+                borderRadius: 10,
+                background: 'var(--ai-surface)',
+                border: '1px solid var(--ai-border)',
+                color: 'var(--ai-accent)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <BotMessageSquare size={19} />
+            </span>
             <div style={{ minWidth: 0 }}>
               <h2 style={{ fontSize: 18 }}>AI Health Assistant</h2>
               <p style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
@@ -71,19 +95,18 @@ export const AIAssistantPage: React.FC = () => {
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <span
-              className={
-                isPreviewMode || health?.status === 'pending_native_ai'
-                  ? 'ss-badge ss-badge-warning'
-                  : health?.status === 'ok'
-                    ? 'ss-badge ss-badge-success'
-                    : 'ss-badge ss-badge-info'
-              }
+              className="ss-badge"
+              style={{
+                background: 'var(--ai-badge-bg)',
+                color: 'var(--ai-badge-text)',
+                borderColor: 'var(--ai-border)',
+              }}
             >
               {isPreviewMode
-                ? 'UI Preview'
+                ? 'AI UI Preview'
                 : health?.status === 'pending_native_ai'
                   ? 'Native AI Pending'
-                  : `API: ${health?.status || 'checking'}`}
+                  : `AI Status: ${health?.status || 'checking'}`}
             </span>
 
             {messages.length > 0 && (
@@ -193,8 +216,22 @@ export const AIAssistantPage: React.FC = () => {
           )}
 
           {sending && (
-            <div style={{ maxWidth: 320 }}>
-              <LoadingSkeleton rows={1} height={56} />
+            <div
+              className="ss-neu-inset"
+              style={{
+                maxWidth: 320,
+                padding: '10px 12px',
+                background: 'var(--ai-surface)',
+                borderColor: 'var(--ai-border)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+              }}
+            >
+              <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--ai-text)' }}>
+                Checking protocol guidance...
+              </span>
+              <LoadingSkeleton rows={1} height={36} />
             </div>
           )}
 

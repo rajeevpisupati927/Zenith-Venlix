@@ -57,8 +57,9 @@ export const ThemeToggle: React.FC<{ compact?: boolean }> = ({ compact = false }
               cursor: 'pointer',
               fontSize: 13,
               fontWeight: 600,
-              background: active ? 'var(--accent-gradient)' : 'transparent',
-              color: active ? 'var(--text-on-brand)' : 'var(--text-secondary)',
+              background: active ? 'var(--btn-primary-bg)' : 'transparent',
+              color: active ? 'var(--btn-primary-text)' : 'var(--text-secondary)',
+              boxShadow: active ? 'var(--btn-primary-shadow)' : 'none',
               transition: 'all var(--transition-fast)',
             }}
           >

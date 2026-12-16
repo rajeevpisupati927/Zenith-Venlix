@@ -58,7 +58,7 @@ export const VisitCard: React.FC<VisitCardProps> = ({
               marginTop: 4,
               fontSize: 13.5,
               fontWeight: 700,
-              color: 'var(--accent-primary)',
+              color: 'var(--text-link)',
             }}
           >
             {visit.due_item}

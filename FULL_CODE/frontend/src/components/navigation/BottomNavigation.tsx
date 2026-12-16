@@ -22,18 +22,29 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = ({ roleConfig }
           }
           style={{ flex: 1, minWidth: 0 }}
         >
-          <NavIcon iconKey={item.iconKey} size={19} />
-          <span
-            style={{
-              lineHeight: 1.1,
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              maxWidth: '100%',
-            }}
-          >
-            {item.mobileLabel}
-          </span>
+          {({ isActive }) => (
+            <>
+              <span
+                style={{
+                  display: 'inline-flex',
+                  color: !isActive && item.iconKey === 'ai' ? 'var(--ai-accent)' : 'currentColor',
+                }}
+              >
+                <NavIcon iconKey={item.iconKey} size={19} />
+              </span>
+              <span
+                style={{
+                  lineHeight: 1.1,
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  maxWidth: '100%',
+                }}
+              >
+                {item.mobileLabel}
+              </span>
+            </>
+          )}
         </NavLink>
       ))}
     </nav>

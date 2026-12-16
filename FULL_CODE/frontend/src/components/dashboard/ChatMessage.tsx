@@ -30,11 +30,38 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, onInspectSect
           color: 'var(--text-muted)',
         }}
       >
-        {isUser ? <User size={13} /> : <Bot size={13} />}
-        <span>{isUser ? 'You (ASHA Worker)' : 'MedShield Assistant'}</span>
+        {isUser ? (
+          <User size={13} />
+        ) : (
+          <Bot size={13} style={{ color: 'var(--ai-accent)' }} />
+        )}
+        <span>{isUser ? 'You (ASHA Worker)' : 'MedShield AI Assistant'}</span>
+        {!isUser && !message.isPreviewOnly && (
+          <span
+            className="ss-badge"
+            style={{
+              padding: '2px 7px',
+              fontSize: 10.5,
+              background: 'var(--ai-badge-bg)',
+              color: 'var(--ai-badge-text)',
+              borderColor: 'var(--ai-border)',
+            }}
+          >
+            AI Guidance
+          </span>
+        )}
         {!isUser && message.isPreviewOnly && (
-          <span className="ss-badge ss-badge-p3" style={{ padding: '2px 7px', fontSize: 10.5 }}>
-            UI Preview Only
+          <span
+            className="ss-badge"
+            style={{
+              padding: '2px 7px',
+              fontSize: 10.5,
+              background: 'var(--ai-badge-bg)',
+              color: 'var(--ai-badge-text)',
+              borderColor: 'var(--ai-border)',
+            }}
+          >
+            AI UI Preview
           </span>
         )}
       </div>
@@ -43,10 +70,11 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, onInspectSect
         style={{
           maxWidth: 'min(680px, 92%)',
           padding: '12px 15px',
-          borderRadius: isUser ? '18px 18px 4px 18px' : '18px 18px 18px 4px',
-          background: isUser ? 'var(--accent-gradient)' : 'var(--bg-surface)',
-          color: isUser ? 'var(--text-on-brand)' : 'var(--text-primary)',
-          border: isUser ? 'none' : '1px solid var(--border-subtle)',
+          borderRadius: isUser ? '14px 14px 4px 14px' : '14px 14px 14px 4px',
+          background: isUser ? 'var(--btn-primary-bg)' : 'var(--bg-surface)',
+          color: isUser ? 'var(--btn-primary-text)' : 'var(--text-primary)',
+          border: isUser ? '1px solid var(--btn-primary-border)' : '1px solid var(--ai-border)',
+          borderLeft: isUser ? undefined : '3px solid var(--ai-accent)',
           boxShadow: 'var(--shadow-card)',
           display: 'flex',
           flexDirection: 'column',

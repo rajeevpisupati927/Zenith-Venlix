@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
  * Exact Java port of FULL_CODE/ai/normalize.py, FULL_CODE/ai/glossary.py, and table_to_sentences().
  */
 public final class AiNormalizer {
-    private static final Pattern NON_WORD_RE = Pattern.compile("[^\\w\\s/.\\-\\u0900-\\u097F\\u0C00-\\u0C7F]+", Pattern.UNICODE_CHARACTER_CLASS);
+    private static final Pattern NON_WORD_RE = Pattern.compile("[^\\p{L}\\p{N}\\p{M}_\\s/.\\-\\u0900-\\u097F\\u0C00-\\u0C7F]+");
     private static final Pattern VOWEL_FOLD_RE = Pattern.compile("\\bfeet\\b|(?<=[a-z])(aa|ee|oo)");
     private static final Pattern WS_RE = Pattern.compile("\\s+");
 

@@ -42,7 +42,7 @@ public final class ScopeClassifier {
         }
     }
 
-    private static final int RE_FLAGS = Pattern.UNICODE_CHARACTER_CLASS | Pattern.UNICODE_CASE;
+    private static final int RE_FLAGS = Pattern.UNICODE_CASE;
 
     private final DangerEngine dangerEngine;
     private final String redirectMsg;

@@ -41,7 +41,7 @@ public final class DangerEngine {
         public final List<DangerHit> hits = new ArrayList<>();
     }
 
-    private static final int RE_FLAGS = Pattern.UNICODE_CHARACTER_CLASS | Pattern.UNICODE_CASE;
+    private static final int RE_FLAGS = Pattern.UNICODE_CASE;
 
     private static final Pattern BP_RE = Pattern.compile("(\\d{2,3})\\s*/\\s*(\\d{2,3})", RE_FLAGS);
     private static final Pattern TEMP_F_RE = Pattern.compile("(\\d{2,3}(?:\\.\\d)?)\\s*(?:°\\s*)?(?:f\\b|degree\\b(?!\\s*(?:c|celsius)\\b))", RE_FLAGS);

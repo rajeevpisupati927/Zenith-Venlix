@@ -11,12 +11,20 @@ import {
   FormattedProtocolText,
   LoadingSkeleton,
   Modal,
+  VoiceReviewPanel,
+  VoiceTriggerButton,
+  useOfflineVoice,
 } from '../../components/common';
 import { ChatMessage } from '../../components/dashboard/ChatMessage';
 
 export const AIAssistantPage: React.FC = () => {
   const { messages, sending, error, health, isPreviewMode, sendMessage, clearHistory } = useAI();
   const [input, setInput] = useState('');
+  const voice = useOfflineVoice({
+    currentValue: input,
+    onInsertTranscript: (nextValue) => setInput(nextValue),
+    disabled: sending,
+  });
   const [sectionModal, setSectionModal] = useState<{
     sectionId: string;
     loading: boolean;
@@ -198,40 +206,66 @@ export const AIAssistantPage: React.FC = () => {
           <div ref={bottomRef} />
         </div>
 
-        {/* Input Form */}
-        <form
-          onSubmit={handleSend}
+        {/* Input Form + Offline Telugu Voice Review */}
+        <div
           style={{
             display: 'flex',
-            gap: 10,
+            flexDirection: 'column',
+            gap: 8,
             paddingTop: 12,
             borderTop: '1px solid var(--border-subtle)',
-            alignItems: 'center',
           }}
         >
-          <input
-            type="text"
-            className="ss-input"
-            placeholder={
-              isPreviewMode
-                ? 'Type a question to preview chat UI (no AI backend connected)...'
-                : 'Ask a protocol question (e.g. 3rd ANC kab hota hai?)...'
-            }
-            aria-label="Ask Swasthya Saathi AI Assistant"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            disabled={sending}
-            style={{ flex: 1 }}
+          <VoiceReviewPanel
+            status={voice.status}
+            livePartial={voice.livePartial}
+            draftTranscript={voice.draftTranscript}
+            errorMsg={voice.errorMsg}
+            onChangeDraft={voice.setDraftTranscript}
+            onConfirmInsert={voice.handleConfirmInsert}
+            onRetry={() => void voice.handleStart()}
+            onDiscard={voice.handleDiscard}
           />
-          <Button
-            type="submit"
-            disabled={!input.trim() || sending}
-            loading={sending}
-            leftIcon={<Send size={16} />}
+          <form
+            onSubmit={handleSend}
+            style={{
+              display: 'flex',
+              gap: 10,
+              alignItems: 'center',
+            }}
           >
-            Send
-          </Button>
-        </form>
+            <input
+              type="text"
+              className="ss-input"
+              placeholder={
+                isPreviewMode
+                  ? 'Type a question to preview chat UI (no AI backend connected)...'
+                  : 'Ask a protocol question (e.g. 3rd ANC kab hota hai?)...'
+              }
+              aria-label="Ask Swasthya Saathi AI Assistant"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              disabled={sending}
+              style={{ flex: 1, minWidth: 0 }}
+            />
+            <VoiceTriggerButton
+              compact
+              status={voice.status}
+              disabled={voice.disabled}
+              label="Telugu Voice Input"
+              onStart={() => void voice.handleStart()}
+              onStop={() => void voice.handleStop()}
+            />
+            <Button
+              type="submit"
+              disabled={!input.trim() || sending}
+              loading={sending}
+              leftIcon={<Send size={16} />}
+            >
+              Send
+            </Button>
+          </form>
+        </div>
       </Card>
 
       {/* Protocol Section Modal */}

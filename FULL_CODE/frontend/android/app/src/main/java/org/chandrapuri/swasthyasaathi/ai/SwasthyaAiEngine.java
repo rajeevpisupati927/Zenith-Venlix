@@ -195,7 +195,10 @@ public final class SwasthyaAiEngine {
                 initError = null;
                 Log.i(TAG, "SwasthyaAi initialized offline (" + orderedSecs.size() + " sections)");
             } catch (Throwable t) {
-                initError = t.getClass().getSimpleName() + ": " + t.getMessage();
+                Throwable root = (t.getCause() != null) ? t.getCause() : t;
+                initError = t == root
+                    ? (t.getClass().getSimpleName() + ": " + t.getMessage())
+                    : (t.getClass().getSimpleName() + " (" + root.getClass().getSimpleName() + ": " + root.getMessage() + ")");
                 initStage = "error";
                 initialized = false;
                 if (t instanceof OutOfMemoryError) {

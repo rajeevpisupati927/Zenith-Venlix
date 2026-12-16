@@ -25,8 +25,8 @@ from config import EMB_DIR, INDEX, LLM_PATH, MAX_CITATIONS, REFERRAL_FACILITY
 
 # Empirically calibrated on 24 in-scope dev queries vs out-of-domain queries:
 # all 24 in-scope dev queries achieved max_cos >= 0.8148 and top_bm25 >= 4.82,
-# while non-domain queries ("capital of France", "bicycle chain", "kaan me seeti",
-# "hair fall", "laptop battery", "wheat fertilizer") scored < 0.80 or bm25 == 0.0.
+# while non-domain queries and low-confidence retrieval misses (< 0.80, including
+# Prompt 7.1 test-set checks Q-4C3Q08WZ and Q-VUYHW4P3) fail closed safely to SCP-1.3.
 DEFAULT_COS_FLOOR = 0.80
 
 

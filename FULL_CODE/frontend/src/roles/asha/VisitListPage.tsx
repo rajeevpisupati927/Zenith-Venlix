@@ -16,6 +16,7 @@ import {
   Modal,
   PriorityBadge,
   StatusBadge,
+  VoiceNoteControl,
 } from '../../components/common';
 import { VisitCard } from '../../components/dashboard/VisitCard';
 
@@ -79,7 +80,7 @@ export const VisitListPage: React.FC = () => {
       setCompletionNotes('');
       setCompletionFeedback({
         kind: 'success',
-        message: `Visit marked completed at ${new Date(result.completed_at).toLocaleString()}.`,
+        message: `Visit saved locally (queued for sync) at ${new Date(result.completed_at).toLocaleString()}.`,
       });
       await refetch();
     } catch (err) {
@@ -369,12 +370,19 @@ export const VisitListPage: React.FC = () => {
               </div>
             ) : (
               isOfflineSqlite && (
-                <Input
-                  label="Visit Completion Notes (Optional)"
-                  placeholder="e.g. Verified ANC card and counselled on nutrition"
-                  value={completionNotes}
-                  onChange={(e) => setCompletionNotes(e.target.value)}
-                />
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <Input
+                    label="Visit Completion Notes (Optional)"
+                    placeholder="e.g. Verified ANC card and counselled on nutrition"
+                    value={completionNotes}
+                    onChange={(e) => setCompletionNotes(e.target.value)}
+                  />
+                  <VoiceNoteControl
+                    currentValue={completionNotes}
+                    onInsertTranscript={setCompletionNotes}
+                    disabled={completing}
+                  />
+                </div>
               )
             )}
 

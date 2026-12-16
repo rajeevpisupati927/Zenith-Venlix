@@ -184,6 +184,13 @@ async function openDatabaseInternal(): Promise<SqliteDatabase> {
 
   if (Capacitor.isNativePlatform()) {
     sqliteConn = sqliteConn ?? new SQLiteConnection(CapacitorSQLite);
+    const upgrades = SCHEMA_MIGRATIONS.filter((m) => m.version > 1).map((m) => ({
+      toVersion: m.version,
+      statements: m.statements,
+    }));
+    if (upgrades.length > 0) {
+      await sqliteConn.addUpgradeStatement(DB_NAME, upgrades);
+    }
     const consistency = await sqliteConn.checkConnectionsConsistency();
     const isConn = (await sqliteConn.isConnection(DB_NAME, false)).result;
     const nativeDb =

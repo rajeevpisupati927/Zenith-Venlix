@@ -331,3 +331,81 @@ export interface RefusalCardData {
   extra_fields?: Record<string, string | number | boolean | null>;
   isDevelopmentFixture?: boolean;
 }
+
+// ---- Stretch Goals: Follow-up Notes & Offline-First Sync Queue --------------
+
+export interface FollowupNoteOut {
+  note_id: string;
+  asha_id: string;
+  household_id: string;
+  member_id: string | null;
+  member_name?: string | null;
+  note_text: string;
+  note_language: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export type SyncOperationType =
+  | 'visit_completion'
+  | 'alert_status_update'
+  | 'followup_note';
+
+export type SyncOperationStatus =
+  | 'pending'
+  | 'syncing'
+  | 'synced'
+  | 'failed'
+  | 'conflict';
+
+export interface SyncQueueItemOut {
+  operation_id: string;
+  operation_type: SyncOperationType;
+  entity_key: string;
+  asha_id: string;
+  status: SyncOperationStatus;
+  retry_count: number;
+  next_retry_at: string | null;
+  last_error: string | null;
+  conflict_detail: string | null;
+  server_ack_id: string | null;
+  created_at: string;
+  updated_at: string;
+  synced_at: string | null;
+}
+
+export interface SyncStatusSummary {
+  pending: number;
+  syncing: number;
+  synced: number;
+  failed: number;
+  conflict: number;
+  totalActionable: number;
+  networkConnected: boolean;
+  networkType: string;
+  backendReachable: boolean | null;
+  lastSyncAttemptAt: string | null;
+  lastSuccessfulSyncAt: string | null;
+  lastError: string | null;
+}
+
+export interface SyncReceiptItem {
+  operation_id: string;
+  operation_type: SyncOperationType;
+  entity_key: string;
+  status: 'accepted' | 'duplicate' | 'conflict' | 'rejected';
+  server_ack_id?: string | null;
+  detail?: string | null;
+  server_state?: Record<string, unknown> | null;
+}
+
+export interface SyncBatchResponse {
+  server_time: string;
+  asha_id: string;
+  total_received: number;
+  accepted_count: number;
+  duplicate_count: number;
+  conflict_count: number;
+  rejected_count: number;
+  receipts: SyncReceiptItem[];
+}

@@ -7,11 +7,12 @@ Isolated cleanly under /v1/data so it never collides with Akhil's AI module endp
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
-from fastapi import APIRouter, HTTPException, Path as ApiPath, Query
+from fastapi import APIRouter, Header, HTTPException, Path as ApiPath, Query
 from pydantic import BaseModel, Field
 
+from api.sync_store import ServerSyncStore, SyncAuthError
 from data_engine.service import (
     AuthenticationError,
     InvalidFilterError,
@@ -283,3 +284,121 @@ def get_member(
     except ResourceNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return MemberDetailOut(**res)
+
+
+# ---- Stretch Goal Part 2: Idempotent Sync Queue API (/v1/data/sync/*) ----
+
+
+class SyncTokenOut(BaseModel):
+    access_token: str
+    token_type: str
+    expires_at: str
+    asha_id: str
+
+
+class SyncOperationIn(BaseModel):
+    operation_id: str = Field(..., min_length=4, max_length=128)
+    operation_type: Literal["visit_completion", "alert_status_update", "followup_note"]
+    entity_key: str = Field(..., min_length=2, max_length=160)
+    asha_id: str = Field(..., min_length=2, max_length=32)
+    created_at: Optional[str] = None
+    payload: Dict[str, Any] = Field(default_factory=dict)
+
+
+class SyncBatchIn(BaseModel):
+    operations: List[SyncOperationIn] = Field(..., max_length=200)
+
+
+class SyncReceiptOut(BaseModel):
+    operation_id: str
+    operation_type: str
+    entity_key: str
+    status: Literal["accepted", "duplicate", "conflict", "rejected"]
+    server_ack_id: Optional[str] = None
+    detail: Optional[str] = None
+    server_state: Optional[Dict[str, Any]] = None
+
+
+class SyncBatchOut(BaseModel):
+    server_time: str
+    asha_id: str
+    total_received: int
+    accepted_count: int
+    duplicate_count: int
+    conflict_count: int
+    rejected_count: int
+    receipts: List[SyncReceiptOut]
+
+
+class SyncServerSummaryOut(BaseModel):
+    asha_id: str
+    operations_count: int
+    visit_completions_count: int
+    alert_acknowledgements_count: int
+    followup_notes_count: int
+
+
+@lru_cache(maxsize=1)
+def get_sync_store() -> ServerSyncStore:
+    """Singleton persistent SQLite sync store (kept separate from data/ CSVs)."""
+    return ServerSyncStore()
+
+
+@router.post(
+    "/sync/token",
+    response_model=SyncTokenOut,
+    responses={401: {"model": ErrorDetail}},
+)
+def issue_sync_token(payload: AshaLoginRequest) -> SyncTokenOut:
+    svc = get_service()
+    try:
+        auth_res = svc.authenticate_asha(asha_id=payload.asha_id, asha_name=payload.asha_name)
+    except AuthenticationError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+    user = auth_res["user"]
+    tok = get_sync_store().issue_sync_token(asha_id=user["asha_id"], asha_name=user["display_name"])
+    return SyncTokenOut(**tok)
+
+
+@router.post(
+    "/sync",
+    response_model=SyncBatchOut,
+    responses={401: {"model": ErrorDetail}},
+)
+def sync_operations(
+    payload: SyncBatchIn,
+    authorization: Optional[str] = Header(None),
+) -> SyncBatchOut:
+    store = get_sync_store()
+    try:
+        claims = store.verify_sync_token(authorization)
+    except SyncAuthError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+
+    svc = get_service()
+    res = store.process_batch(
+        svc=svc,
+        token_asha_id=str(claims["sub"]),
+        operations=[op.model_dump() for op in payload.operations],
+    )
+    return SyncBatchOut(**res)
+
+
+@router.get(
+    "/sync/status",
+    response_model=SyncServerSummaryOut,
+    responses={401: {"model": ErrorDetail}, 403: {"model": ErrorDetail}},
+)
+def get_sync_status(
+    asha_id: str = Query(..., min_length=2, max_length=32),
+    authorization: Optional[str] = Header(None),
+) -> SyncServerSummaryOut:
+    store = get_sync_store()
+    try:
+        claims = store.verify_sync_token(authorization)
+    except SyncAuthError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+
+    if str(claims["sub"]) != asha_id.strip():
+        raise HTTPException(status_code=403, detail="Authenticated ASHA cannot query another ASHA's sync state.")
+    return SyncServerSummaryOut(**store.get_asha_sync_summary(asha_id.strip()))

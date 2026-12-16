@@ -4,6 +4,7 @@ import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { useDataMode } from '../../hooks/useDataMode';
 import { useOperationalDate } from '../../hooks/useOperationalDate';
+import { useSyncStatus } from '../../hooks/useSyncStatus';
 import { resolveRoleConfig } from '../../roles/roleRegistry';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
@@ -13,6 +14,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const { user, logout } = useAuth();
   const { isDevelopmentFixture, isOfflineSqlite } = useDataMode();
   const { operationalDate, isDevOverride } = useOperationalDate();
+  const { summary: syncSummary, syncing } = useSyncStatus();
   const location = useLocation();
 
   if (!user) return null;
@@ -41,6 +43,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           isOfflineSqlite={isOfflineSqlite}
           operationalDate={operationalDate}
           isDevDateOverride={isDevOverride}
+          syncSummary={syncSummary}
+          syncing={syncing}
           profilePath="/asha/profile"
         />
 

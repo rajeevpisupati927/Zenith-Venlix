@@ -9,6 +9,7 @@ import {
   AshaOut,
   DataHealthOut,
   EscalationAlertItem,
+  FollowupNoteOut,
   HouseholdDetailOut,
   HouseholdListOut,
   HouseholdMemberSummaryOut,
@@ -16,6 +17,7 @@ import {
   MemberDetailOut,
   MemberProfileOut,
   OfflinePackageStatusOut,
+  SyncOperationType,
   VisitCompletionResult,
   VisitItemOut,
   VisitListFilters,
@@ -86,14 +88,80 @@ function mapVisitRow(row: VisitJoinRow): VisitItemOut {
   };
 }
 
+const CREDENTIAL_KEY_RE = /(password|token|secret|pin|credential|auth_header)/i;
+
+function createOperationId(prefix: string): string {
+  const uuid =
+    typeof globalThis.crypto?.randomUUID === 'function'
+      ? globalThis.crypto.randomUUID()
+      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  return `OP-${prefix}-${uuid}`;
+}
+
+function sanitizeSyncPayload(payload: Record<string, unknown>): string {
+  const clean: Record<string, unknown> = {};
+  for (const [key, val] of Object.entries(payload)) {
+    if (CREDENTIAL_KEY_RE.test(key)) continue;
+    clean[key] = val;
+  }
+  return JSON.stringify(clean);
+}
+
+async function enqueueSyncOperationInTx(
+  db: SqliteDatabase,
+  params: {
+    prefix: string;
+    operationType: SyncOperationType;
+    entityKey: string;
+    ashaId: string;
+    payload: Record<string, unknown>;
+    createdAt: string;
+  },
+): Promise<string> {
+  const operationId = createOperationId(params.prefix);
+  const payloadJson = sanitizeSyncPayload(params.payload);
+  await db.run(
+    `INSERT INTO sync_queue (
+      operation_id, operation_type, entity_key, asha_id, payload_json,
+      status, retry_count, next_retry_at, last_error, conflict_detail,
+      server_ack_id, created_at, updated_at, synced_at
+    ) VALUES (?, ?, ?, ?, ?, 'pending', 0, NULL, NULL, NULL, NULL, ?, ?, NULL);`,
+    [
+      operationId,
+      params.operationType,
+      params.entityKey,
+      params.ashaId,
+      payloadJson,
+      params.createdAt,
+      params.createdAt,
+    ],
+  );
+  return operationId;
+}
+
 export class OfflineSqliteDataService {
   private readonly customDb?: SqliteDatabase;
   private readonly dateProvider: () => string;
   private recalcPromise: Promise<void> | null = null;
+  private readonly mutationListeners = new Set<() => void>();
 
   constructor(customDb?: SqliteDatabase, dateProvider: () => string = getOperationalDateIso) {
     this.customDb = customDb;
     this.dateProvider = dateProvider;
+  }
+
+  subscribeMutations(listener: () => void): () => void {
+    this.mutationListeners.add(listener);
+    return () => this.mutationListeners.delete(listener);
+  }
+
+  notifyMutations(): void {
+    this.mutationListeners.forEach((cb) => cb());
+  }
+
+  async resolveDb(): Promise<SqliteDatabase> {
+    const { db } = await this.getDb();
+    return db;
   }
 
   private getOperationalDate(): string {
@@ -297,7 +365,7 @@ export class OfflineSqliteDataService {
     const visitKey = `${memberId}::${dueItem}`;
     const notes = params.notes?.trim() || null;
 
-    return db.transaction(async () => {
+    const result = await db.transaction(async () => {
       const visitRows = await db.query<{ visit_key: string; asha_id: string }>(
         `SELECT visit_key, asha_id FROM visit WHERE visit_key = ?;`,
         [visitKey],
@@ -328,6 +396,24 @@ export class OfflineSqliteDataService {
         [completionId, visitKey, memberId, dueItem, ashaId, completedAt, notes],
       );
 
+      await enqueueSyncOperationInTx(db, {
+        prefix: 'VC',
+        operationType: 'visit_completion',
+        entityKey: visitKey,
+        ashaId,
+        createdAt: completedAt,
+        payload: {
+          completion_id: completionId,
+          visit_key: visitKey,
+          member_id: memberId,
+          due_item: dueItem,
+          asha_id: ashaId,
+          completed_at: completedAt,
+          notes,
+          client_updated_at: completedAt,
+        },
+      });
+
       return {
         completion_id: completionId,
         visit_key: visitKey,
@@ -338,6 +424,8 @@ export class OfflineSqliteDataService {
         notes,
       };
     });
+    this.notifyMutations();
+    return result;
   }
 
   async getHouseholds(params?: { ashaId?: string; village?: string }): Promise<HouseholdListOut> {
@@ -683,9 +771,167 @@ export class OfflineSqliteDataService {
           ashaId,
         ],
       );
+
+      await enqueueSyncOperationInTx(db, {
+        prefix: 'ALT',
+        operationType: 'alert_status_update',
+        entityKey: alert.id,
+        ashaId,
+        createdAt: updatedAt,
+        payload: {
+          alert_id: alert.id,
+          asha_id: ashaId,
+          member_id: alert.member_id ?? null,
+          household_id: alert.household_id ?? null,
+          status: nextStatus,
+          source_section: alert.source_section ?? null,
+          title: alert.title,
+          updated_at: updatedAt,
+          updated_by_asha_id: ashaId,
+          client_updated_at: updatedAt,
+        },
+      });
     });
 
+    this.notifyMutations();
     return { alert_id: alert.id, status: nextStatus, updated_at: updatedAt };
+  }
+
+  async addFollowupNote(params: {
+    ashaId: string;
+    householdId: string;
+    memberId?: string | null;
+    noteText: string;
+    noteLanguage?: string;
+  }): Promise<FollowupNoteOut> {
+    const { db } = await this.getDb();
+    const ashaId = params.ashaId.trim();
+    const householdId = params.householdId.trim();
+    const memberId = params.memberId?.trim() || null;
+    const noteText = params.noteText.trim();
+    const noteLanguage = (params.noteLanguage?.trim() || (/[\u0C00-\u0C7F]/.test(noteText) ? 'te' : 'en'));
+
+    if (!noteText) {
+      throw new Error('Follow-up note text must not be empty.');
+    }
+
+    const saved = await db.transaction(async () => {
+      const hhRows = await db.query<{ household_id: string; asha_id: string }>(
+        `SELECT household_id, asha_id FROM household WHERE household_id = ?;`,
+        [householdId],
+      );
+      if (hhRows.length === 0) {
+        throw new Error(`Household '${householdId}' does not exist in local SQLite.`);
+      }
+      if (hhRows[0].asha_id !== ashaId) {
+        throw new Error(`Household '${householdId}' is not assigned to ASHA ${ashaId}.`);
+      }
+
+      let memberName: string | null = null;
+      if (memberId) {
+        const memRows = await db.query<{ member_id: string; household_id: string; name: string }>(
+          `SELECT member_id, household_id, name FROM member WHERE member_id = ?;`,
+          [memberId],
+        );
+        if (memRows.length === 0) {
+          throw new Error(`Member '${memberId}' does not exist in local SQLite.`);
+        }
+        if (memRows[0].household_id !== householdId) {
+          throw new Error(`Member '${memberId}' does not belong to household ${householdId}.`);
+        }
+        memberName = memRows[0].name;
+      }
+
+      const now = new Date().toISOString();
+      const noteId = `FN-${householdId}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+
+      await db.run(
+        `INSERT INTO followup_note (
+          note_id, asha_id, household_id, member_id, note_text, note_language, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?);`,
+        [noteId, ashaId, householdId, memberId, noteText, noteLanguage, now, now],
+      );
+
+      await enqueueSyncOperationInTx(db, {
+        prefix: 'FN',
+        operationType: 'followup_note',
+        entityKey: noteId,
+        ashaId,
+        createdAt: now,
+        payload: {
+          note_id: noteId,
+          asha_id: ashaId,
+          household_id: householdId,
+          member_id: memberId,
+          note_text: noteText,
+          note_language: noteLanguage,
+          created_at: now,
+          updated_at: now,
+          client_updated_at: now,
+        },
+      });
+
+      return {
+        note_id: noteId,
+        asha_id: ashaId,
+        household_id: householdId,
+        member_id: memberId,
+        member_name: memberName,
+        note_text: noteText,
+        note_language: noteLanguage,
+        created_at: now,
+        updated_at: now,
+      };
+    });
+
+    this.notifyMutations();
+    return saved;
+  }
+
+  async getFollowupNotes(params: {
+    householdId: string;
+    memberId?: string;
+  }): Promise<FollowupNoteOut[]> {
+    const { db } = await this.getDb();
+    const householdId = params.householdId.trim();
+    const memberId = params.memberId?.trim();
+
+    const rows = await db.query<{
+      note_id: string;
+      asha_id: string;
+      household_id: string;
+      member_id: string | null;
+      member_name: string | null;
+      note_text: string;
+      note_language: string;
+      created_at: string;
+      updated_at: string;
+    }>(
+      memberId
+        ? `SELECT fn.*, m.name AS member_name
+           FROM followup_note fn
+           LEFT JOIN member m ON m.member_id = fn.member_id
+           WHERE fn.household_id = ? AND fn.member_id = ?
+           ORDER BY fn.created_at DESC;`
+        : `SELECT fn.*, m.name AS member_name
+           FROM followup_note fn
+           LEFT JOIN member m ON m.member_id = fn.member_id
+           WHERE fn.household_id = ?
+           ORDER BY fn.created_at DESC;`,
+      memberId ? [householdId, memberId] : [householdId],
+    );
+
+    return rows.map((r) => ({
+      note_id: r.note_id,
+      asha_id: r.asha_id,
+      household_id: r.household_id,
+      member_id: r.member_id ?? null,
+      member_name: r.member_name ?? null,
+      note_text: r.note_text,
+      note_language: r.note_language || 'en',
+      created_at: r.created_at,
+      updated_at: r.updated_at,
+    }));
   }
 }
 

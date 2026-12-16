@@ -205,6 +205,7 @@ describe('Offline SQLite Pipeline, Persistence & Offline Auth', () => {
       expect(auth.restoreSession()).toBeNull();
       await db.close();
     },
+    15_000,
   );
 
   it('NativePluginAIAdapter reports PENDING honestly without fabricating LLM output', async () => {

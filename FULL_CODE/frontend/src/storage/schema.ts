@@ -3,7 +3,7 @@
  * for Swasthya Saathi Phone-Only Offline Mode.
  */
 
-export const CURRENT_SCHEMA_VERSION = 2;
+export const CURRENT_SCHEMA_VERSION = 3;
 
 export interface SchemaMigration {
   version: number;
@@ -175,6 +175,44 @@ export const SCHEMA_MIGRATIONS: SchemaMigration[] = [
       `ALTER TABLE member ADD COLUMN raw_register_json TEXT;`,
       `ALTER TABLE data_package_metadata ADD COLUMN vis_markdown TEXT;`,
       `ALTER TABLE data_package_metadata ADD COLUMN last_evaluated_date TEXT;`,
+    ],
+  },
+  {
+    version: 3,
+    name: 'offline_notes_and_sync_queue',
+    statements: [
+      `CREATE TABLE IF NOT EXISTS followup_note (
+        note_id TEXT PRIMARY KEY,
+        asha_id TEXT NOT NULL,
+        household_id TEXT NOT NULL,
+        member_id TEXT,
+        note_text TEXT NOT NULL,
+        note_language TEXT NOT NULL DEFAULT 'en',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (asha_id) REFERENCES asha(asha_id),
+        FOREIGN KEY (household_id) REFERENCES household(household_id)
+      );`,
+      `CREATE INDEX IF NOT EXISTS idx_followup_note_hh ON followup_note(household_id, member_id);`,
+      `CREATE INDEX IF NOT EXISTS idx_followup_note_asha ON followup_note(asha_id, created_at);`,
+      `CREATE TABLE IF NOT EXISTS sync_queue (
+        operation_id TEXT PRIMARY KEY,
+        operation_type TEXT NOT NULL CHECK (operation_type IN ('visit_completion', 'alert_status_update', 'followup_note')),
+        entity_key TEXT NOT NULL,
+        asha_id TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('pending', 'syncing', 'synced', 'failed', 'conflict')),
+        retry_count INTEGER NOT NULL DEFAULT 0,
+        next_retry_at TEXT,
+        last_error TEXT,
+        conflict_detail TEXT,
+        server_ack_id TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        synced_at TEXT
+      );`,
+      `CREATE INDEX IF NOT EXISTS idx_sync_queue_status ON sync_queue(status, next_retry_at);`,
+      `CREATE INDEX IF NOT EXISTS idx_sync_queue_asha ON sync_queue(asha_id, status);`,
     ],
   },
 ];

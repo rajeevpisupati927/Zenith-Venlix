@@ -4,14 +4,19 @@ import {
   DataHealthOut,
   DataSourceMode,
   EscalationAlertItem,
+  FollowupNoteOut,
   HouseholdDetailOut,
   HouseholdListOut,
   MemberDetailOut,
   OfflinePackageStatusOut,
+  SyncQueueItemOut,
+  SyncStatusSummary,
   VisitCompletionResult,
   VisitListFilters,
   VisitListOut,
 } from '../../types/domain';
+import { offlineDataService } from '../../storage/offlineDataService';
+import type { SyncCycleOutcome } from '../../storage/syncEngine';
 import {
   API_CONFIG,
   getInitialDataSourceMode,
@@ -134,6 +139,56 @@ class DataService {
       return this.adapter.getMemberContextForAI(memberId);
     }
     return this.adapter.getMember(memberId);
+  }
+
+  subscribeLocalMutations(listener: () => void): () => void {
+    return offlineDataService.subscribeMutations(listener);
+  }
+
+  async addFollowupNote(params: {
+    ashaId: string;
+    householdId: string;
+    memberId?: string | null;
+    noteText: string;
+    noteLanguage?: string;
+  }): Promise<FollowupNoteOut> {
+    if (!this.adapter.addFollowupNote) {
+      throw new Error('Follow-up notes persistence requires offline SQLite mode.');
+    }
+    return this.adapter.addFollowupNote(params);
+  }
+
+  async getFollowupNotes(params: {
+    householdId: string;
+    memberId?: string;
+  }): Promise<FollowupNoteOut[]> {
+    if (!this.adapter.getFollowupNotes) return [];
+    return this.adapter.getFollowupNotes(params);
+  }
+
+  async getSyncSummary(ashaId?: string): Promise<SyncStatusSummary | null> {
+    if (!this.adapter.getSyncSummary) return null;
+    return this.adapter.getSyncSummary(ashaId);
+  }
+
+  async listSyncOperations(ashaId?: string, limit?: number): Promise<SyncQueueItemOut[]> {
+    if (!this.adapter.listSyncOperations) return [];
+    return this.adapter.listSyncOperations(ashaId, limit);
+  }
+
+  async dismissSyncOperation(operationId: string): Promise<void> {
+    if (!this.adapter.dismissSyncOperation) return;
+    return this.adapter.dismissSyncOperation(operationId);
+  }
+
+  async syncNow(params: {
+    ashaId: string;
+    ashaName: string;
+    baseUrl?: string;
+    force?: boolean;
+  }): Promise<SyncCycleOutcome | null> {
+    if (!this.adapter.syncNow) return null;
+    return this.adapter.syncNow(params);
   }
 }
 

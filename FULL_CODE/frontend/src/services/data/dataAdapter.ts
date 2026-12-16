@@ -4,10 +4,13 @@ import {
   DataHealthOut,
   DataSourceMode,
   EscalationAlertItem,
+  FollowupNoteOut,
   HouseholdDetailOut,
   HouseholdListOut,
   MemberDetailOut,
   OfflinePackageStatusOut,
+  SyncQueueItemOut,
+  SyncStatusSummary,
   VisitCompletionResult,
   VisitListFilters,
   VisitListOut,
@@ -27,6 +30,7 @@ import { DEV_ESCALATION_ALERTS } from '../../mocks/development/alertsAndRefusalD
 import { API_CONFIG } from '../api/apiConfig';
 import { ApiClientError, requestJson } from '../api/apiClient';
 import { offlineDataService } from '../../storage/offlineDataService';
+import { offlineSyncEngine, SyncCycleOutcome } from '../../storage/syncEngine';
 
 export interface DataAdapter {
   readonly sourceMode: DataSourceMode;
@@ -52,6 +56,26 @@ export interface DataAdapter {
     ashaId: string;
     nextStatus: AlertStatus;
   }): Promise<{ alert_id: string; status: AlertStatus; updated_at: string }>;
+  addFollowupNote?(params: {
+    ashaId: string;
+    householdId: string;
+    memberId?: string | null;
+    noteText: string;
+    noteLanguage?: string;
+  }): Promise<FollowupNoteOut>;
+  getFollowupNotes?(params: {
+    householdId: string;
+    memberId?: string;
+  }): Promise<FollowupNoteOut[]>;
+  getSyncSummary?(ashaId?: string): Promise<SyncStatusSummary>;
+  listSyncOperations?(ashaId?: string, limit?: number): Promise<SyncQueueItemOut[]>;
+  dismissSyncOperation?(operationId: string): Promise<void>;
+  syncNow?(params: {
+    ashaId: string;
+    ashaName: string;
+    baseUrl?: string;
+    force?: boolean;
+  }): Promise<SyncCycleOutcome>;
   getPackageStatus?(): Promise<OfflinePackageStatusOut>;
   getMemberContextForAI?(memberId: string): Promise<MemberDetailOut>;
 }
@@ -113,6 +137,44 @@ export class OfflineDataAdapter implements DataAdapter {
 
   getMemberContextForAI(memberId: string): Promise<MemberDetailOut> {
     return offlineDataService.getMemberContextForAI(memberId);
+  }
+
+  addFollowupNote(params: {
+    ashaId: string;
+    householdId: string;
+    memberId?: string | null;
+    noteText: string;
+    noteLanguage?: string;
+  }): Promise<FollowupNoteOut> {
+    return offlineDataService.addFollowupNote(params);
+  }
+
+  getFollowupNotes(params: {
+    householdId: string;
+    memberId?: string;
+  }): Promise<FollowupNoteOut[]> {
+    return offlineDataService.getFollowupNotes(params);
+  }
+
+  getSyncSummary(ashaId?: string): Promise<SyncStatusSummary> {
+    return offlineSyncEngine.getStatusSummary(ashaId);
+  }
+
+  listSyncOperations(ashaId?: string, limit?: number): Promise<SyncQueueItemOut[]> {
+    return offlineSyncEngine.listOperations(ashaId, undefined, limit);
+  }
+
+  dismissSyncOperation(operationId: string): Promise<void> {
+    return offlineSyncEngine.dismissConflictOrFailed(operationId);
+  }
+
+  syncNow(params: {
+    ashaId: string;
+    ashaName: string;
+    baseUrl?: string;
+    force?: boolean;
+  }): Promise<SyncCycleOutcome> {
+    return offlineSyncEngine.syncNow(params);
   }
 }
 

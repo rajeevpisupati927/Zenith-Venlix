@@ -1,20 +1,22 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Calendar, CheckCircle2, Home, MapPin, Stethoscope, User, Users } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { useDataMode } from '../../hooks/useDataMode';
 import { useHouseholdDetail, useMemberDetail } from '../../hooks/useHouseholds';
 import { dataService } from '../../services/data/dataService';
-import { MemberProfileOut } from '../../types/domain';
+import { FollowupNoteOut, MemberProfileOut } from '../../types/domain';
 import {
   Button,
   Card,
   EmptyState,
   ErrorState,
+  Input,
   LoadingSkeleton,
   Modal,
   PriorityBadge,
   StatusBadge,
+  VoiceNoteControl,
 } from '../../components/common';
 
 const MemberProfileBody: React.FC<{ member: MemberProfileOut }> = ({ member }) => {
@@ -174,6 +176,85 @@ export const HouseholdDetailsPage: React.FC = () => {
     error: memberError,
     refetch: refetchMember,
   } = useMemberDetail(selectedMemberId);
+
+  const [followupNotes, setFollowupNotes] = useState<FollowupNoteOut[]>([]);
+  const [householdNoteText, setHouseholdNoteText] = useState('');
+  const [savingHouseholdNote, setSavingHouseholdNote] = useState(false);
+  const [householdNoteFeedback, setHouseholdNoteFeedback] = useState<{
+    kind: 'success' | 'error';
+    message: string;
+  } | null>(null);
+  const [memberNoteText, setMemberNoteText] = useState('');
+  const [savingMemberNote, setSavingMemberNote] = useState(false);
+  const [memberNoteFeedback, setMemberNoteFeedback] = useState<{
+    kind: 'success' | 'error';
+    message: string;
+  } | null>(null);
+
+  const loadFollowupNotes = useCallback(async () => {
+    if (!isOfflineSqlite || !householdId) {
+      setFollowupNotes([]);
+      return;
+    }
+    try {
+      const notes = await dataService.getFollowupNotes({ householdId });
+      setFollowupNotes(notes);
+    } catch {
+      // Ignore transient load error
+    }
+  }, [isOfflineSqlite, householdId]);
+
+  useEffect(() => {
+    void loadFollowupNotes();
+  }, [loadFollowupNotes]);
+
+  const handleSaveFollowupNote = async (targetMemberId?: string | null) => {
+    if (!isOfflineSqlite || !user?.ashaId || !householdId) return;
+    const isMember = Boolean(targetMemberId);
+    const text = (isMember ? memberNoteText : householdNoteText).trim();
+    if (!text) return;
+
+    if (isMember) {
+      setSavingMemberNote(true);
+      setMemberNoteFeedback(null);
+    } else {
+      setSavingHouseholdNote(true);
+      setHouseholdNoteFeedback(null);
+    }
+
+    try {
+      await dataService.addFollowupNote({
+        ashaId: user.ashaId,
+        householdId,
+        memberId: targetMemberId ?? null,
+        noteText: text,
+      });
+      if (isMember) {
+        setMemberNoteText('');
+        setMemberNoteFeedback({
+          kind: 'success',
+          message: 'Follow-up note saved locally (queued for sync).',
+        });
+      } else {
+        setHouseholdNoteText('');
+        setHouseholdNoteFeedback({
+          kind: 'success',
+          message: 'Household follow-up note saved locally (queued for sync).',
+        });
+      }
+      await loadFollowupNotes();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to save follow-up note.';
+      if (isMember) {
+        setMemberNoteFeedback({ kind: 'error', message: msg });
+      } else {
+        setHouseholdNoteFeedback({ kind: 'error', message: msg });
+      }
+    } finally {
+      if (isMember) setSavingMemberNote(false);
+      else setSavingHouseholdNote(false);
+    }
+  };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -339,7 +420,11 @@ export const HouseholdDetailsPage: React.FC = () => {
                       <Button
                         size="sm"
                         variant="secondary"
-                        onClick={() => setSelectedMemberId(m.member_id)}
+                        onClick={() => {
+                          setMemberNoteText('');
+                          setMemberNoteFeedback(null);
+                          setSelectedMemberId(m.member_id);
+                        }}
                         leftIcon={<Stethoscope size={14} />}
                       >
                         Available Health Info
@@ -455,6 +540,76 @@ export const HouseholdDetailsPage: React.FC = () => {
                 })}
               </div>
             )}
+
+            {isOfflineSqlite && (
+              <div
+                className="ss-neu-inset"
+                style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}
+              >
+                <strong style={{ fontSize: 13.5, color: 'var(--text-heading)' }}>
+                  Household Follow-up Notes (Offline)
+                </strong>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                  <div style={{ flex: 1, minWidth: 210 }}>
+                    <Input
+                      placeholder="Type or dictate Telugu follow-up note..."
+                      aria-label="Household follow-up note"
+                      value={householdNoteText}
+                      onChange={(e) => setHouseholdNoteText(e.target.value)}
+                    />
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    loading={savingHouseholdNote}
+                    disabled={!householdNoteText.trim() || savingHouseholdNote}
+                    onClick={() => void handleSaveFollowupNote(null)}
+                  >
+                    Save Note
+                  </Button>
+                </div>
+                <VoiceNoteControl
+                  currentValue={householdNoteText}
+                  onInsertTranscript={setHouseholdNoteText}
+                  disabled={savingHouseholdNote}
+                />
+                {householdNoteFeedback && (
+                  <div
+                    role={householdNoteFeedback.kind === 'error' ? 'alert' : 'status'}
+                    style={{
+                      fontSize: 12.5,
+                      color:
+                        householdNoteFeedback.kind === 'error'
+                          ? 'var(--priority-1-text)'
+                          : 'var(--text-heading)',
+                    }}
+                  >
+                    {householdNoteFeedback.message}
+                  </div>
+                )}
+                {followupNotes.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    {followupNotes.slice(0, 5).map((n) => (
+                      <div
+                        key={n.note_id}
+                        style={{
+                          fontSize: 12.5,
+                          color: 'var(--text-secondary)',
+                          paddingTop: 6,
+                          borderTop: '1px solid var(--border-subtle)',
+                        }}
+                      >
+                        <div>{n.note_text}</div>
+                        <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
+                          {n.member_name ? `${n.member_name} · ` : 'Household · '}
+                          {new Date(n.created_at).toLocaleString()}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </Card>
         </>
       )}
@@ -480,7 +635,76 @@ export const HouseholdDetailsPage: React.FC = () => {
           />
         )}
         {!memberLoading && !memberError && memberDetail && (
-          <MemberProfileBody member={memberDetail.member} />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <MemberProfileBody member={memberDetail.member} />
+            {isOfflineSqlite && (
+              <div
+                className="ss-neu-inset"
+                style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}
+              >
+                <strong style={{ fontSize: 13.5, color: 'var(--text-heading)' }}>
+                  Member Follow-up Note
+                </strong>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                  <div style={{ flex: 1, minWidth: 200 }}>
+                    <Input
+                      placeholder="Add follow-up note for this member..."
+                      aria-label="Member follow-up note"
+                      value={memberNoteText}
+                      onChange={(e) => setMemberNoteText(e.target.value)}
+                    />
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    loading={savingMemberNote}
+                    disabled={!memberNoteText.trim() || savingMemberNote}
+                    onClick={() => void handleSaveFollowupNote(memberDetail.member.member_id)}
+                  >
+                    Save Note
+                  </Button>
+                </div>
+                <VoiceNoteControl
+                  currentValue={memberNoteText}
+                  onInsertTranscript={setMemberNoteText}
+                  disabled={savingMemberNote}
+                />
+                {memberNoteFeedback && (
+                  <div
+                    role={memberNoteFeedback.kind === 'error' ? 'alert' : 'status'}
+                    style={{
+                      fontSize: 12.5,
+                      color:
+                        memberNoteFeedback.kind === 'error'
+                          ? 'var(--priority-1-text)'
+                          : 'var(--text-heading)',
+                    }}
+                  >
+                    {memberNoteFeedback.message}
+                  </div>
+                )}
+                {followupNotes
+                  .filter((n) => n.member_id === memberDetail.member.member_id)
+                  .slice(0, 4)
+                  .map((n) => (
+                    <div
+                      key={n.note_id}
+                      style={{
+                        fontSize: 12.5,
+                        color: 'var(--text-secondary)',
+                        paddingTop: 6,
+                        borderTop: '1px solid var(--border-subtle)',
+                      }}
+                    >
+                      <div>{n.note_text}</div>
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
+                        {new Date(n.created_at).toLocaleString()}
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            )}
+          </div>
         )}
       </Modal>
     </div>

@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Database, LogOut, Palette, Shield, UserCheck } from 'lucide-react';
+import { Database, LogOut, Palette, RefreshCw, Shield, UserCheck } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { useDataMode } from '../../hooks/useDataMode';
 import { useOperationalDate } from '../../hooks/useOperationalDate';
+import { useSyncStatus } from '../../hooks/useSyncStatus';
 import {
   API_CONFIG,
   getAiApiBaseUrl,
@@ -20,6 +21,7 @@ export const ProfilePage: React.FC = () => {
   const { session, user, logout } = useAuth();
   const { mode, setMode, isDevRuntime, isOfflineSqlite } = useDataMode();
   const { operationalDate, isDevOverride } = useOperationalDate();
+  const { summary: syncSummary, syncing, triggerSync, refresh: refreshSync } = useSyncStatus();
   const { preference, resolvedTheme } = useTheme();
 
   const [healthStatus, setHealthStatus] = useState<{
@@ -31,6 +33,7 @@ export const ProfilePage: React.FC = () => {
   const [dataUrlInput, setDataUrlInput] = useState(() => getDataApiBaseUrl());
   const [aiUrlInput, setAiUrlInput] = useState(() => getAiApiBaseUrl());
   const [urlsSavedMsg, setUrlsSavedMsg] = useState<string | null>(null);
+  const [syncActionMsg, setSyncActionMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOfflineSqlite) {
@@ -242,16 +245,105 @@ export const ProfilePage: React.FC = () => {
             </div>
           </form>
         ) : (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              loading={healthStatus.checking}
-              onClick={() => void checkLiveDataHealth()}
-            >
-              Verify Local SQLite Health
-            </Button>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {isOfflineSqlite && syncSummary && (
+              <div
+                className="ss-neu-inset"
+                style={{
+                  padding: 12,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10,
+                  fontSize: 13,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                  <strong>Offline-First Sync Queue</strong>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                    Network: {syncSummary.networkConnected ? syncSummary.networkType : 'Offline'} ·{' '}
+                    Pending: {syncSummary.pending} · Failed: {syncSummary.failed} · Conflict:{' '}
+                    {syncSummary.conflict} · Synced: {syncSummary.synced}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                  <div style={{ flex: 1, minWidth: 210 }}>
+                    <Input
+                      label="Trusted Sync Backend URL"
+                      placeholder="http://192.168.x.x:8001"
+                      value={dataUrlInput}
+                      onChange={(e) => setDataUrlInput(e.target.value)}
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      setRuntimeApiUrls({ dataBaseUrl: dataUrlInput });
+                      setSyncActionMsg('Saved trusted sync URL.');
+                      void refreshSync();
+                    }}
+                  >
+                    Save URL
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    loading={syncing}
+                    leftIcon={<RefreshCw size={14} />}
+                    onClick={async () => {
+                      setRuntimeApiUrls({ dataBaseUrl: dataUrlInput });
+                      setSyncActionMsg(null);
+                      const out = await triggerSync(true);
+                      if (!out) return;
+                      if (out.batchResponse) {
+                        const b = out.batchResponse;
+                        setSyncActionMsg(
+                          `Sync finished: ${b.accepted_count} accepted, ${b.duplicate_count} duplicate, ${b.conflict_count} conflict, ${b.rejected_count} rejected.`,
+                        );
+                      } else if (out.summary.lastError) {
+                        setSyncActionMsg(out.summary.lastError);
+                      } else {
+                        setSyncActionMsg('No pending local updates to sync.');
+                      }
+                    }}
+                  >
+                    Sync Now
+                  </Button>
+                </div>
+                {syncSummary.lastSuccessfulSyncAt && (
+                  <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                    Last Synced: {new Date(syncSummary.lastSuccessfulSyncAt).toLocaleString()}
+                  </div>
+                )}
+                {(syncActionMsg || syncSummary.lastError) && (
+                  <div
+                    role="status"
+                    style={{
+                      fontSize: 12.5,
+                      color:
+                        syncSummary.conflict > 0 || syncSummary.failed > 0
+                          ? 'var(--priority-1-text)'
+                          : 'var(--text-secondary)',
+                    }}
+                  >
+                    {syncActionMsg || syncSummary.lastError}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                loading={healthStatus.checking}
+                onClick={() => void checkLiveDataHealth()}
+              >
+                Verify Local SQLite Health
+              </Button>
+            </div>
           </div>
         )}
 

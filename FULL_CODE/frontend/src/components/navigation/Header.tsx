@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Calendar, Database, User } from 'lucide-react';
-import { AuthUser } from '../../types/domain';
+import { Calendar, Database, RefreshCw, User } from 'lucide-react';
+import { AuthUser, SyncStatusSummary } from '../../types/domain';
 import { AppLogo, ThemeToggle } from '../common';
 
 interface HeaderProps {
@@ -11,6 +11,8 @@ interface HeaderProps {
   isOfflineSqlite?: boolean;
   operationalDate: string;
   isDevDateOverride?: boolean;
+  syncSummary?: SyncStatusSummary | null;
+  syncing?: boolean;
   profilePath: string;
 }
 
@@ -21,8 +23,42 @@ export const Header: React.FC<HeaderProps> = ({
   isOfflineSqlite = true,
   operationalDate,
   isDevDateOverride = false,
+  syncSummary = null,
+  syncing = false,
   profilePath,
 }) => {
+  const syncBadge = (() => {
+    if (!isOfflineSqlite || !syncSummary) return null;
+    if (syncing) {
+      return { className: 'ss-badge ss-badge-soft', label: 'Syncing...', title: 'Synchronizing queued records' };
+    }
+    if (syncSummary.conflict > 0) {
+      return {
+        className: 'ss-badge ss-badge-p1',
+        label: `${syncSummary.conflict} Conflict`,
+        title: syncSummary.lastError || 'Sync conflict requires review in Profile',
+      };
+    }
+    if (syncSummary.failed > 0) {
+      return {
+        className: 'ss-badge ss-badge-p1',
+        label: `${syncSummary.failed} Sync Err`,
+        title: syncSummary.lastError || 'Sync failed — saved locally, retry in Profile',
+      };
+    }
+    if (syncSummary.pending > 0) {
+      return {
+        className: 'ss-badge ss-badge-p3',
+        label: `${syncSummary.pending} Pending`,
+        title: 'Saved locally — waiting to sync with backend',
+      };
+    }
+    return {
+      className: 'ss-badge ss-badge-p2',
+      label: 'Synced',
+      title: 'All queued updates synced with trusted backend',
+    };
+  })();
   return (
     <header className="ss-header">
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
@@ -70,6 +106,18 @@ export const Header: React.FC<HeaderProps> = ({
             {isDevelopmentFixture ? 'Dev Fixtures' : isOfflineSqlite ? 'Offline SQLite' : 'Live API'}
           </span>
         </span>
+
+        {syncBadge && (
+          <Link
+            to={profilePath}
+            className={syncBadge.className}
+            title={syncBadge.title}
+            style={{ textDecoration: 'none' }}
+          >
+            <RefreshCw size={11} />
+            <span>{syncBadge.label}</span>
+          </Link>
+        )}
 
         <ThemeToggle compact />
 

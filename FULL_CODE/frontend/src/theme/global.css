@@ -239,25 +239,26 @@ textarea {
 }
 
 .ss-btn-secondary {
-  background: var(--bg-surface);
-  color: var(--text-heading);
-  border-color: var(--border-strong);
+  background: var(--btn-secondary-bg);
+  color: var(--btn-secondary-text);
+  border-color: var(--btn-secondary-border);
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
 }
 
 .ss-btn-secondary:hover:not(:disabled) {
-  background: var(--accent-soft-bg);
+  background: var(--btn-secondary-hover);
   border-color: var(--accent-primary);
 }
 
 .ss-btn-ghost {
-  background: transparent;
-  color: var(--text-secondary);
+  background: var(--btn-ghost-bg);
+  color: var(--btn-ghost-text);
+  border-color: transparent;
 }
 
 .ss-btn-ghost:hover:not(:disabled) {
-  background: var(--bg-surface-muted);
-  color: var(--text-primary);
+  background: var(--btn-ghost-hover);
+  color: var(--btn-secondary-text);
 }
 
 .ss-btn-sm {
@@ -429,23 +430,32 @@ textarea {
   gap: 3px;
   min-width: 52px;
   min-height: 48px;
-  padding: 4px 8px;
+  padding: 5px 8px;
   border-radius: 12px;
+  border: 1px solid transparent;
   text-decoration: none;
   font-size: 11px;
-  font-weight: 500;
-  color: var(--text-muted);
-  background: transparent;
+  font-weight: 600;
+  color: var(--btn-ghost-text);
+  background: var(--btn-ghost-bg);
   transition:
     background-color var(--transition-smooth),
+    border-color var(--transition-smooth),
     color var(--transition-smooth),
     transform var(--transition-fast);
 }
 
+.ss-bottom-nav-link:hover:not(.ss-bottom-nav-link-active) {
+  background: var(--btn-secondary-bg);
+  border-color: var(--btn-secondary-border);
+  text-decoration: none;
+}
+
 .ss-bottom-nav-link-active {
   font-weight: 700;
-  color: var(--accent-primary);
-  background: var(--accent-soft-bg);
+  color: var(--text-on-brand);
+  background: var(--palette-ocean-blue);
+  border-color: var(--palette-cyan);
 }
 
 .ss-bottom-nav-link:active {
@@ -608,13 +618,14 @@ textarea {
     right: 0;
     bottom: 0;
     min-height: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px));
-    padding: 6px 0 calc(6px + env(safe-area-inset-bottom, 0px));
-    background: var(--bg-sidebar);
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+    gap: 6px;
+    background: var(--bg-header);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
-    border-top: 1px solid var(--border-subtle);
+    border-top: 1px solid var(--btn-secondary-border);
     z-index: 40;
-    justify-content: space-around;
+    justify-content: space-between;
     align-items: center;
   }
 }

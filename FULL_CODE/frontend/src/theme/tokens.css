@@ -146,6 +146,13 @@
   --priority-3-surface: rgba(202, 240, 248, 0.45);
 
   --focus-ring: 0 0 0 2px rgba(0, 119, 182, 0.32);
+  --btn-secondary-bg: rgba(202, 240, 248, 0.62);
+  --btn-secondary-hover: rgba(144, 224, 239, 0.62);
+  --btn-secondary-border: rgba(0, 119, 182, 0.36);
+  --btn-secondary-text: var(--palette-deep-navy);
+  --btn-ghost-bg: rgba(0, 119, 182, 0.08);
+  --btn-ghost-hover: rgba(0, 119, 182, 0.16);
+  --btn-ghost-text: var(--palette-ocean-blue);
   --logo-drop-shadow: drop-shadow(0 2px 6px rgba(15, 23, 42, 0.14));
   --logo-frame-bg: var(--neutral-0);
   --logo-frame-ring: rgba(15, 23, 42, 0.1);
@@ -229,6 +236,13 @@
   --priority-3-surface: rgba(144, 224, 239, 0.08);
 
   --focus-ring: 0 0 0 2px rgba(0, 180, 216, 0.4);
+  --btn-secondary-bg: rgba(0, 119, 182, 0.24);
+  --btn-secondary-hover: rgba(0, 119, 182, 0.38);
+  --btn-secondary-border: rgba(0, 180, 216, 0.48);
+  --btn-secondary-text: var(--palette-pale-cyan);
+  --btn-ghost-bg: rgba(0, 119, 182, 0.14);
+  --btn-ghost-hover: rgba(0, 180, 216, 0.24);
+  --btn-ghost-text: var(--palette-light-cyan);
   --logo-drop-shadow: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.65));
   --logo-frame-bg: #111113;
   --logo-frame-ring: #2a2a30;

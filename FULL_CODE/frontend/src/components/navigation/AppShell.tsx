@@ -1,0 +1,77 @@
+import React from 'react';
+import { Info } from 'lucide-react';
+import { useLocation } from 'react-router-dom';
+import { useAuth } from '../../hooks/useAuth';
+import { useDataMode } from '../../hooks/useDataMode';
+import { resolveRoleConfig } from '../../roles/roleRegistry';
+import { Sidebar } from './Sidebar';
+import { Header } from './Header';
+import { BottomNavigation } from './BottomNavigation';
+
+export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user, logout } = useAuth();
+  const { isDevelopmentFixture } = useDataMode();
+  const location = useLocation();
+
+  if (!user) return null;
+  const roleConfig = resolveRoleConfig(user.role);
+  if (!roleConfig) return null;
+
+  const activeNav = roleConfig.navItems.find((item) =>
+    location.pathname.startsWith(item.path),
+  );
+  const pageTitle = activeNav?.label || 'Swasthya Saathi';
+
+  return (
+    <div className="ss-shell">
+      <Sidebar
+        roleConfig={roleConfig}
+        user={user}
+        onLogout={() => void logout()}
+        isDevelopmentFixture={isDevelopmentFixture}
+      />
+
+      <div className="ss-main-area">
+        <Header
+          title={pageTitle}
+          user={user}
+          isDevelopmentFixture={isDevelopmentFixture}
+          profilePath="/asha/profile"
+        />
+
+        <main className="ss-content">
+          {(isDevelopmentFixture || user.isDevelopmentPreview) && (
+            <div
+              role="note"
+              className="ss-neu-inset"
+              style={{
+                padding: '10px 14px',
+                marginBottom: 16,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                fontSize: 12.5,
+                color: 'var(--text-secondary)',
+                borderColor: 'var(--accent-soft-border)',
+                background: 'var(--accent-gradient-soft)',
+              }}
+            >
+              <Info size={16} style={{ flexShrink: 0, color: 'var(--text-heading)' }} />
+              <span>
+                <strong style={{ color: 'var(--text-heading)' }}>Development Mode:</strong>{' '}
+                {user.isDevelopmentPreview ? 'Preview session active (non-production auth). ' : ''}
+                {isDevelopmentFixture
+                  ? 'Displaying clearly labelled development fixtures where backend data/AI services are unavailable.'
+                  : 'Connected to live backend endpoints.'}
+              </span>
+            </div>
+          )}
+
+          {children}
+        </main>
+      </div>
+
+      <BottomNavigation roleConfig={roleConfig} />
+    </div>
+  );
+};

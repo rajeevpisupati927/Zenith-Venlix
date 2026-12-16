@@ -1,0 +1,233 @@
+import {
+  AshaListOut,
+  DataHealthOut,
+  DataSourceMode,
+  EscalationAlertItem,
+  HouseholdDetailOut,
+  HouseholdListOut,
+  MemberDetailOut,
+  VisitListFilters,
+  VisitListOut,
+} from '../../types/domain';
+import {
+  DEV_ASHAS,
+  DEV_HEALTH,
+  DEV_REFERENCE_DATE,
+} from '../../mocks/development/ashaData';
+import { DEV_VISIT_ITEMS } from '../../mocks/development/visitData';
+import {
+  DEV_HOUSEHOLDS,
+  getDevHouseholdDetail,
+  getDevMemberDetail,
+} from '../../mocks/development/householdData';
+import { DEV_ESCALATION_ALERTS } from '../../mocks/development/alertsAndRefusalData';
+import { API_CONFIG } from '../api/apiConfig';
+import { ApiClientError, requestJson } from '../api/apiClient';
+
+export interface DataAdapter {
+  readonly sourceMode: DataSourceMode;
+  getHealth(): Promise<DataHealthOut>;
+  getAshas(): Promise<AshaListOut>;
+  getVisitList(ashaId: string, filters?: VisitListFilters): Promise<VisitListOut>;
+  getHouseholds(params?: { ashaId?: string; village?: string }): Promise<HouseholdListOut>;
+  getHousehold(householdId: string): Promise<HouseholdDetailOut>;
+  getMember(memberId: string): Promise<MemberDetailOut>;
+  getEscalationAlerts(ashaId?: string): Promise<{
+    items: EscalationAlertItem[];
+    isBackendSupported: boolean;
+    note?: string;
+  }>;
+}
+
+/**
+ * Live HTTP adapter targeting Vidwan's FastAPI router (/v1/data/*).
+ * Never silently falls back to mock data on failure.
+ */
+export class HttpDataAdapter implements DataAdapter {
+  readonly sourceMode: DataSourceMode = 'live_api';
+  private readonly baseUrl: string;
+
+  constructor(baseUrl: string = API_CONFIG.dataBaseUrl) {
+    this.baseUrl = baseUrl.replace(/\/$/, '');
+  }
+
+  getHealth(): Promise<DataHealthOut> {
+    return requestJson<DataHealthOut>(`${this.baseUrl}/v1/data/health`);
+  }
+
+  getAshas(): Promise<AshaListOut> {
+    return requestJson<AshaListOut>(`${this.baseUrl}/v1/data/ashas`);
+  }
+
+  getVisitList(ashaId: string, filters?: VisitListFilters): Promise<VisitListOut> {
+    const query = new URLSearchParams({ asha_id: ashaId });
+    if (filters?.priority !== undefined) {
+      query.set('priority', String(filters.priority));
+    }
+    if (filters?.status) {
+      query.set('status', filters.status);
+    }
+    if (filters?.village) {
+      query.set('village', filters.village);
+    }
+    return requestJson<VisitListOut>(`${this.baseUrl}/v1/data/visit-list?${query.toString()}`);
+  }
+
+  getHouseholds(params?: { ashaId?: string; village?: string }): Promise<HouseholdListOut> {
+    const query = new URLSearchParams();
+    if (params?.ashaId) query.set('asha_id', params.ashaId);
+    if (params?.village) query.set('village', params.village);
+    const qs = query.toString();
+    return requestJson<HouseholdListOut>(
+      `${this.baseUrl}/v1/data/households${qs ? `?${qs}` : ''}`,
+    );
+  }
+
+  getHousehold(householdId: string): Promise<HouseholdDetailOut> {
+    return requestJson<HouseholdDetailOut>(
+      `${this.baseUrl}/v1/data/households/${encodeURIComponent(householdId)}`,
+    );
+  }
+
+  getMember(memberId: string): Promise<MemberDetailOut> {
+    return requestJson<MemberDetailOut>(
+      `${this.baseUrl}/v1/data/members/${encodeURIComponent(memberId)}`,
+    );
+  }
+
+  async getEscalationAlerts(): Promise<{
+    items: EscalationAlertItem[];
+    isBackendSupported: boolean;
+    note?: string;
+  }> {
+    // No dedicated /v1/data/alerts or escalation persistence endpoint exists in the backend yet.
+    return {
+      items: [],
+      isBackendSupported: false,
+      note: 'Dedicated backend escalation alerts endpoint is not yet implemented. Danger-sign escalations come from the AI service (/v1/ask) once connected.',
+    };
+  }
+}
+
+/**
+ * Development-only mock adapter using clearly marked fixtures.
+ * Only used in DEV mode when backend API is unavailable or dev_mock is chosen.
+ */
+export class DevMockDataAdapter implements DataAdapter {
+  readonly sourceMode: DataSourceMode = 'dev_mock';
+
+  private ensureDev(): void {
+    if (!API_CONFIG.isDevRuntime) {
+      throw new ApiClientError('Development mock data adapter is disabled in production.', {
+        status: 403,
+      });
+    }
+  }
+
+  async getHealth(): Promise<DataHealthOut> {
+    this.ensureDev();
+    return DEV_HEALTH;
+  }
+
+  async getAshas(): Promise<AshaListOut> {
+    this.ensureDev();
+    return {
+      reference_date: DEV_REFERENCE_DATE,
+      total: DEV_ASHAS.length,
+      ashas: DEV_ASHAS,
+    };
+  }
+
+  async getVisitList(ashaId: string, filters?: VisitListFilters): Promise<VisitListOut> {
+    this.ensureDev();
+    await new Promise((r) => globalThis.setTimeout(r, 140));
+
+    const asha = DEV_ASHAS.find((a) => a.asha_id === ashaId);
+    if (!asha) {
+      throw new ApiClientError(`Unknown asha_id: '${ashaId}'`, { status: 404 });
+    }
+
+    const filtered = DEV_VISIT_ITEMS.filter((item) => {
+      if (item.asha_id !== ashaId) return false;
+      if (filters?.priority !== undefined && item.priority !== filters.priority) return false;
+      if (filters?.status && item.status !== filters.status) return false;
+      if (filters?.village && item.village !== filters.village) return false;
+      return true;
+    }).sort((a, b) => a.priority - b.priority || a.village.localeCompare(b.village));
+
+    const uniqueMembers = new Set(filtered.map((i) => i.member_id)).size;
+
+    return {
+      reference_date: DEV_REFERENCE_DATE,
+      asha,
+      filters: {
+        priority: filters?.priority ?? null,
+        status: filters?.status ?? null,
+        village: filters?.village ?? null,
+      },
+      total_items: filtered.length,
+      unique_members_due: uniqueMembers,
+      summary_by_priority: {
+        '1': filtered.filter((i) => i.priority === 1).length,
+        '2': filtered.filter((i) => i.priority === 2).length,
+        '3': filtered.filter((i) => i.priority === 3).length,
+      },
+      summary_by_status: {
+        overdue: filtered.filter((i) => i.status === 'overdue').length,
+        due_today: filtered.filter((i) => i.status === 'due_today').length,
+        due_this_week: filtered.filter((i) => i.status === 'due_this_week').length,
+      },
+      items: filtered,
+    };
+  }
+
+  async getHouseholds(params?: { ashaId?: string; village?: string }): Promise<HouseholdListOut> {
+    this.ensureDev();
+    await new Promise((r) => globalThis.setTimeout(r, 120));
+
+    const rows = DEV_HOUSEHOLDS.filter((hh) => {
+      if (params?.ashaId && hh.asha_id !== params.ashaId) return false;
+      if (params?.village && hh.village !== params.village) return false;
+      return true;
+    });
+
+    return {
+      reference_date: DEV_REFERENCE_DATE,
+      total: rows.length,
+      households: rows,
+    };
+  }
+
+  async getHousehold(householdId: string): Promise<HouseholdDetailOut> {
+    this.ensureDev();
+    await new Promise((r) => globalThis.setTimeout(r, 120));
+    const detail = getDevHouseholdDetail(householdId);
+    if (!detail) {
+      throw new ApiClientError(`Unknown household_id: '${householdId}'`, { status: 404 });
+    }
+    return detail;
+  }
+
+  async getMember(memberId: string): Promise<MemberDetailOut> {
+    this.ensureDev();
+    await new Promise((r) => globalThis.setTimeout(r, 100));
+    const detail = getDevMemberDetail(memberId);
+    if (!detail) {
+      throw new ApiClientError(`Unknown member_id: '${memberId}'`, { status: 404 });
+    }
+    return detail;
+  }
+
+  async getEscalationAlerts(): Promise<{
+    items: EscalationAlertItem[];
+    isBackendSupported: boolean;
+    note?: string;
+  }> {
+    this.ensureDev();
+    return {
+      items: DEV_ESCALATION_ALERTS,
+      isBackendSupported: false,
+      note: 'Showing clearly marked development preview fixtures. Backend escalation endpoint is pending.',
+    };
+  }
+}

@@ -1,10 +1,11 @@
 # Synthetic hackathon data and downloaded models must never be committed
-data/
+/data/
 models/
 .env
 .venv/
 venv/
 node_modules/
+dist/
 __pycache__/
 *.pyc
 .pytest_cache/

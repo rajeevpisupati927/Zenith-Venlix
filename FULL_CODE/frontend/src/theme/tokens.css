@@ -1,0 +1,183 @@
+/* ==========================================================================
+   Swasthya Saathi Design System Tokens
+   Strict 5-Color Brand Palette + Neutral Whites, Greys & Accessible Text
+   - Deep Navy:  #03045E
+   - Ocean Blue: #0077B6
+   - Cyan:       #00B4D8
+   - Light Cyan: #90E0EF
+   - Pale Cyan:  #CAF0F8
+   ========================================================================== */
+
+:root {
+  /* Core Brand Palette (immutable tokens) */
+  --palette-deep-navy: #03045e;
+  --palette-ocean-blue: #0077b6;
+  --palette-cyan: #00b4d8;
+  --palette-light-cyan: #90e0ef;
+  --palette-pale-cyan: #caf0f8;
+
+  /* Neutrals */
+  --neutral-0: #ffffff;
+  --neutral-50: #f6fafc;
+  --neutral-100: #eef5f8;
+  --neutral-200: #dbe7ee;
+  --neutral-300: #cbd5e1;
+  --neutral-400: #94a3b8;
+  --neutral-500: #64748b;
+  --neutral-600: #475569;
+  --neutral-700: #334155;
+  --neutral-800: #1e293b;
+  --neutral-900: #0f172a;
+  --neutral-950: #090e1a;
+
+  /* Typography */
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', Arial, sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, Consolas, monospace;
+
+  /* Radii */
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 24px;
+  --radius-pill: 9999px;
+
+  /* Spacing & Layout */
+  --sidebar-width: 264px;
+  --header-height: 64px;
+  --bottom-nav-height: 68px;
+  --touch-min: 44px;
+
+  /* Transitions */
+  --transition-fast: 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --transition-theme: 200ms ease;
+}
+
+/* --------------------------------------------------------------------------
+   LIGHT THEME
+   -------------------------------------------------------------------------- */
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+
+  --bg-canvas: var(--neutral-50);
+  --bg-canvas-gradient: linear-gradient(
+    145deg,
+    var(--neutral-50) 0%,
+    rgba(202, 240, 248, 0.42) 55%,
+    var(--neutral-0) 100%
+  );
+  --bg-surface: var(--neutral-0);
+  --bg-surface-elevated: rgba(255, 255, 255, 0.9);
+  --bg-surface-muted: var(--neutral-100);
+  --bg-glass: rgba(255, 255, 255, 0.82);
+  --bg-sidebar: rgba(255, 255, 255, 0.92);
+  --bg-header: rgba(255, 255, 255, 0.86);
+
+  /* Neumorphic + Glassmorphic subtle shadows (kept lightweight for Android) */
+  --shadow-card: 0 4px 16px rgba(3, 4, 94, 0.06), 0 1px 3px rgba(15, 23, 42, 0.05);
+  --shadow-neu: 4px 4px 12px rgba(3, 4, 94, 0.06), -3px -3px 10px rgba(255, 255, 255, 0.95);
+  --shadow-neu-inset: inset 2px 2px 6px rgba(3, 4, 94, 0.07), inset -2px -2px 6px rgba(255, 255, 255, 0.9);
+  --shadow-modal: 0 16px 40px rgba(3, 4, 94, 0.14);
+
+  /* Borders */
+  --border-subtle: rgba(0, 119, 182, 0.14);
+  --border-strong: rgba(0, 119, 182, 0.28);
+  --border-glass: rgba(255, 255, 255, 0.85);
+
+  /* Text */
+  --text-primary: var(--neutral-900);
+  --text-secondary: var(--neutral-600);
+  --text-muted: var(--neutral-500);
+  --text-heading: var(--palette-deep-navy);
+  --text-on-brand: var(--neutral-0);
+  --text-on-pale: var(--palette-deep-navy);
+
+  /* Interactive & Brand Accents */
+  --accent-primary: var(--palette-ocean-blue);
+  --accent-primary-hover: var(--palette-deep-navy);
+  --accent-secondary: var(--palette-cyan);
+  --accent-soft-bg: var(--palette-pale-cyan);
+  --accent-soft-border: var(--palette-light-cyan);
+  --accent-gradient: linear-gradient(135deg, var(--palette-deep-navy) 0%, var(--palette-ocean-blue) 100%);
+  --accent-gradient-soft: linear-gradient(135deg, var(--palette-pale-cyan) 0%, rgba(144, 224, 239, 0.45) 100%);
+
+  /* Semantic / Priority / Status (strictly within palette + neutrals) */
+  --priority-1-bg: var(--palette-deep-navy);
+  --priority-1-text: var(--neutral-0);
+  --priority-1-border: var(--palette-deep-navy);
+  --priority-1-surface: rgba(3, 4, 94, 0.06);
+
+  --priority-2-bg: var(--palette-ocean-blue);
+  --priority-2-text: var(--neutral-0);
+  --priority-2-border: var(--palette-ocean-blue);
+  --priority-2-surface: rgba(0, 119, 182, 0.08);
+
+  --priority-3-bg: var(--palette-pale-cyan);
+  --priority-3-text: var(--palette-deep-navy);
+  --priority-3-border: var(--palette-light-cyan);
+  --priority-3-surface: rgba(202, 240, 248, 0.45);
+
+  --focus-ring: 0 0 0 3px rgba(0, 180, 216, 0.35);
+}
+
+/* --------------------------------------------------------------------------
+   DARK THEME
+   -------------------------------------------------------------------------- */
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg-canvas: var(--neutral-950);
+  --bg-canvas-gradient: linear-gradient(
+    145deg,
+    var(--neutral-950) 0%,
+    #0d1629 55%,
+    #0a1222 100%
+  );
+  --bg-surface: #121b2e;
+  --bg-surface-elevated: rgba(22, 33, 56, 0.92);
+  --bg-surface-muted: #19243b;
+  --bg-glass: rgba(18, 27, 46, 0.84);
+  --bg-sidebar: rgba(13, 20, 36, 0.94);
+  --bg-header: rgba(13, 20, 36, 0.88);
+
+  --shadow-card: 0 6px 20px rgba(0, 0, 0, 0.36), 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-neu: 4px 4px 12px rgba(0, 0, 0, 0.35), -2px -2px 8px rgba(144, 224, 239, 0.04);
+  --shadow-neu-inset: inset 2px 2px 6px rgba(0, 0, 0, 0.45), inset -1px -1px 4px rgba(144, 224, 239, 0.05);
+  --shadow-modal: 0 20px 48px rgba(0, 0, 0, 0.55);
+
+  --border-subtle: rgba(144, 224, 239, 0.14);
+  --border-strong: rgba(0, 180, 216, 0.35);
+  --border-glass: rgba(144, 224, 239, 0.14);
+
+  --text-primary: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --text-heading: var(--palette-pale-cyan);
+  --text-on-brand: var(--neutral-0);
+  --text-on-pale: var(--palette-deep-navy);
+
+  --accent-primary: var(--palette-cyan);
+  --accent-primary-hover: var(--palette-light-cyan);
+  --accent-secondary: var(--palette-light-cyan);
+  --accent-soft-bg: rgba(0, 119, 182, 0.24);
+  --accent-soft-border: rgba(0, 180, 216, 0.42);
+  --accent-gradient: linear-gradient(135deg, var(--palette-ocean-blue) 0%, var(--palette-cyan) 100%);
+  --accent-gradient-soft: linear-gradient(135deg, rgba(3, 4, 94, 0.45) 0%, rgba(0, 119, 182, 0.26) 100%);
+
+  --priority-1-bg: var(--palette-pale-cyan);
+  --priority-1-text: var(--palette-deep-navy);
+  --priority-1-border: var(--palette-cyan);
+  --priority-1-surface: rgba(0, 180, 216, 0.12);
+
+  --priority-2-bg: var(--palette-ocean-blue);
+  --priority-2-text: var(--neutral-0);
+  --priority-2-border: var(--palette-cyan);
+  --priority-2-surface: rgba(0, 119, 182, 0.16);
+
+  --priority-3-bg: rgba(144, 224, 239, 0.16);
+  --priority-3-text: var(--palette-pale-cyan);
+  --priority-3-border: rgba(144, 224, 239, 0.34);
+  --priority-3-surface: rgba(144, 224, 239, 0.08);
+
+  --focus-ring: 0 0 0 3px rgba(144, 224, 239, 0.35);
+}

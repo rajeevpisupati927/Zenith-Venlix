@@ -21,10 +21,21 @@ export interface AIAdapter {
  */
 export class HttpAIAdapter implements AIAdapter {
   readonly sourceMode: DataSourceMode = 'live_api';
-  private readonly baseUrl: string;
+  private readonly explicitBaseUrl?: string;
 
-  constructor(baseUrl: string = API_CONFIG.aiBaseUrl) {
-    this.baseUrl = baseUrl.replace(/\/$/, '');
+  constructor(baseUrl?: string) {
+    this.explicitBaseUrl = baseUrl ? baseUrl.replace(/\/$/, '') : undefined;
+  }
+
+  private get baseUrl(): string {
+    const base = (this.explicitBaseUrl ?? API_CONFIG.aiBaseUrl).replace(/\/$/, '');
+    if (!base) {
+      throw new ApiClientError(
+        'Local AI API URL is not configured. Configure your laptop LAN IP or emulator host in Profile & Settings.',
+        { isNetworkError: true },
+      );
+    }
+    return base;
   }
 
   getHealth(): Promise<AIHealthOut> {

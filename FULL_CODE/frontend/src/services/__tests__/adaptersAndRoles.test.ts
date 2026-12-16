@@ -5,7 +5,7 @@ import {
   HttpAuthAdapter,
   PendingBackendAuthAdapter,
 } from '../auth/authAdapter';
-import { getInitialDataSourceMode } from '../api/apiConfig';
+import { getInitialDataSourceMode, getDataApiBaseUrl, getAiApiBaseUrl, setRuntimeApiUrls } from '../api/apiConfig';
 import { DevMockDataAdapter } from '../data/dataAdapter';
 import { DevPreviewAIAdapter } from '../ai/aiAdapter';
 import { AuthServiceError } from '../../types/domain';
@@ -119,6 +119,35 @@ describe('HttpAuthAdapter & Live Integration Defaults', () => {
         rememberMe: false,
       }),
     ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
+  });
+
+  it('persists and resolves runtime LAN API base URLs without hardcoding localhost', () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('window', {
+      location: { hostname: 'localhost' },
+      localStorage: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          store.set(k, v);
+        },
+        removeItem: (k: string) => {
+          store.delete(k);
+        },
+      },
+    });
+
+    setRuntimeApiUrls({
+      dataBaseUrl: 'http://192.168.1.42:8001/',
+      aiBaseUrl: 'http://192.168.1.42:8000/',
+    });
+    expect(getDataApiBaseUrl()).toBe('http://192.168.1.42:8001');
+    expect(getAiApiBaseUrl()).toBe('http://192.168.1.42:8000');
+
+    setRuntimeApiUrls({ dataBaseUrl: '', aiBaseUrl: '' });
+    expect(getDataApiBaseUrl()).toBe('http://127.0.0.1:8001');
+    expect(getAiApiBaseUrl()).toBe('http://127.0.0.1:8000');
+
+    vi.unstubAllGlobals();
   });
 });
 

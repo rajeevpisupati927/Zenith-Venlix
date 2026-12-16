@@ -45,10 +45,21 @@ export interface DataAdapter {
  */
 export class HttpDataAdapter implements DataAdapter {
   readonly sourceMode: DataSourceMode = 'live_api';
-  private readonly baseUrl: string;
+  private readonly explicitBaseUrl?: string;
 
-  constructor(baseUrl: string = API_CONFIG.dataBaseUrl) {
-    this.baseUrl = baseUrl.replace(/\/$/, '');
+  constructor(baseUrl?: string) {
+    this.explicitBaseUrl = baseUrl ? baseUrl.replace(/\/$/, '') : undefined;
+  }
+
+  private get baseUrl(): string {
+    const base = (this.explicitBaseUrl ?? API_CONFIG.dataBaseUrl).replace(/\/$/, '');
+    if (!base) {
+      throw new ApiClientError(
+        'Local Data API URL is not configured. Configure your laptop LAN IP or emulator host in Profile & Settings.',
+        { isNetworkError: true },
+      );
+    }
+    return base;
   }
 
   getHealth(): Promise<DataHealthOut> {

@@ -4,6 +4,7 @@ import {
   AlertCircle,
   ArrowRight,
   HelpCircle,
+  Server,
   ShieldCheck,
   User,
   UserCheck,
@@ -13,6 +14,11 @@ import { useAuth } from '../hooks/useAuth';
 import { resolveRoleConfig } from '../roles/roleRegistry';
 import { AuthServiceError } from '../types/domain';
 import { DevAuthPreviewOutcome } from '../services/auth/authAdapter';
+import {
+  getAiApiBaseUrl,
+  getDataApiBaseUrl,
+  setRuntimeApiUrls,
+} from '../services/api/apiConfig';
 import { AppLogo, Button, Card, Input, Modal, PasswordInput, ThemeToggle } from '../components/common';
 
 export const LoginPage: React.FC = () => {
@@ -35,6 +41,11 @@ export const LoginPage: React.FC = () => {
   const [forgotResult, setForgotResult] = useState<string | null>(null);
   const [forgotLoading, setForgotLoading] = useState(false);
   const { requestPasswordReset } = useAuth();
+
+  const [serverOpen, setServerOpen] = useState(false);
+  const [dataServerInput, setDataServerInput] = useState(() => getDataApiBaseUrl());
+  const [aiServerInput, setAiServerInput] = useState(() => getAiApiBaseUrl());
+  const [serverSavedNote, setServerSavedNote] = useState<string | null>(null);
 
   const validate = (): boolean => {
     const errors: { identifier?: string; password?: string } = {};
@@ -144,7 +155,7 @@ export const LoginPage: React.FC = () => {
       <div
         style={{
           position: 'fixed',
-          top: 16,
+          top: 'calc(16px + env(safe-area-inset-top, 0px))',
           right: 16,
           zIndex: 20,
         }}
@@ -370,10 +381,90 @@ export const LoginPage: React.FC = () => {
           )}
         </Card>
 
-        <p style={{ fontSize: 12, color: 'var(--text-muted)', textAlign: 'center' }}>
-          Clinician-assisting workflow only. Always follow ANM / Medical Officer guidance.
-        </p>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
+          <button
+            type="button"
+            onClick={() => {
+              setDataServerInput(getDataApiBaseUrl());
+              setAiServerInput(getAiApiBaseUrl());
+              setServerSavedNote(null);
+              setServerOpen(true);
+            }}
+            style={{
+              background: 'transparent',
+              border: 'none',
+              color: 'var(--accent-primary)',
+              fontSize: 12.5,
+              fontWeight: 600,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '4px 8px',
+            }}
+          >
+            <Server size={13} />
+            <span>
+              Configure Local Server ({getDataApiBaseUrl() || 'Not configured'})
+            </span>
+          </button>
+          <p style={{ fontSize: 12, color: 'var(--text-muted)', textAlign: 'center' }}>
+            Clinician-assisting workflow only. Always follow ANM / Medical Officer guidance.
+          </p>
+        </div>
       </div>
+
+      {/* Local Server URL Modal */}
+      <Modal
+        open={serverOpen}
+        onClose={() => setServerOpen(false)}
+        title="Local Backend Server Configuration"
+        subtitle="Connect this app to your local Chandrapuri Block backend on the same Wi-Fi/LAN or emulator."
+        footer={
+          <Button variant="secondary" onClick={() => setServerOpen(false)}>
+            Close
+          </Button>
+        }
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            setRuntimeApiUrls({
+              dataBaseUrl: dataServerInput,
+              aiBaseUrl: aiServerInput,
+            });
+            setAuthError(null);
+            setServerSavedNote('Local server URLs saved on this device.');
+          }}
+          style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
+        >
+          <Input
+            label="Data Engine API URL (/v1/data/*)"
+            placeholder="e.g. http://192.168.1.10:8001 or http://10.0.2.2:8001"
+            value={dataServerInput}
+            onChange={(e) => setDataServerInput(e.target.value)}
+            leftIcon={<Server size={16} />}
+            helperText="Emulator host: http://10.0.2.2:8001 · Physical phone: laptop LAN IP"
+          />
+          <Input
+            label="AI Service API URL (/v1/ask)"
+            placeholder="e.g. http://192.168.1.10:8000 or http://10.0.2.2:8000"
+            value={aiServerInput}
+            onChange={(e) => setAiServerInput(e.target.value)}
+            leftIcon={<Server size={16} />}
+          />
+          {serverSavedNote && (
+            <div
+              className="ss-neu-inset"
+              style={{ padding: 10, fontSize: 13, color: 'var(--text-heading)' }}
+              role="status"
+            >
+              {serverSavedNote}
+            </div>
+          )}
+          <Button type="submit">Save Server URLs</Button>
+        </form>
+      </Modal>
 
       {/* Sign-In Help / Password Recovery Modal */}
       <Modal

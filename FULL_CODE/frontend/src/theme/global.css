@@ -304,7 +304,7 @@ textarea {
 }
 
 .ss-header {
-  height: var(--header-height);
+  min-height: calc(var(--header-height) + env(safe-area-inset-top, 0px));
   position: sticky;
   top: 0;
   z-index: 25;
@@ -316,7 +316,7 @@ textarea {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 0 20px;
+  padding: env(safe-area-inset-top, 0px) 20px 0;
 }
 
 .ss-content {
@@ -344,11 +344,11 @@ textarea {
   }
 
   .ss-content {
-    padding: 16px 14px calc(var(--bottom-nav-height) + 20px);
+    padding: 16px 14px calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 20px);
   }
 
   .ss-header {
-    padding: 0 14px;
+    padding: env(safe-area-inset-top, 0px) 14px 0;
   }
 
   .ss-bottom-nav {
@@ -357,8 +357,8 @@ textarea {
     left: 0;
     right: 0;
     bottom: 0;
-    height: var(--bottom-nav-height);
-    padding-bottom: env(safe-area-inset-bottom, 0px);
+    min-height: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px));
+    padding: 6px 0 calc(6px + env(safe-area-inset-bottom, 0px));
     background: var(--bg-sidebar);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);

@@ -2,10 +2,15 @@ import React, { useState } from 'react';
 import { Database, LogOut, Palette, Shield, UserCheck } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { useDataMode } from '../../hooks/useDataMode';
-import { API_CONFIG } from '../../services/api/apiConfig';
+import {
+  API_CONFIG,
+  getAiApiBaseUrl,
+  getDataApiBaseUrl,
+  setRuntimeApiUrls,
+} from '../../services/api/apiConfig';
 import { dataService } from '../../services/data/dataService';
 import { DataHealthOut } from '../../types/domain';
-import { Button, Card, ThemeToggle } from '../../components/common';
+import { Button, Card, Input, ThemeToggle } from '../../components/common';
 import { useTheme } from '../../theme/ThemeProvider';
 
 export const ProfilePage: React.FC = () => {
@@ -18,6 +23,9 @@ export const ProfilePage: React.FC = () => {
     result?: DataHealthOut;
     error?: string;
   }>({ checking: false });
+  const [dataUrlInput, setDataUrlInput] = useState(() => getDataApiBaseUrl());
+  const [aiUrlInput, setAiUrlInput] = useState(() => getAiApiBaseUrl());
+  const [urlsSavedMsg, setUrlsSavedMsg] = useState<string | null>(null);
 
   const checkLiveDataHealth = async () => {
     setHealthStatus({ checking: true });
@@ -118,11 +126,56 @@ export const ProfilePage: React.FC = () => {
           <div>
             <h3 style={{ fontSize: 17 }}>Backend Data & AI Integration</h3>
             <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-              Data Engine Base URL: <code style={{ fontFamily: 'var(--font-mono)' }}>{API_CONFIG.dataBaseUrl}</code> · AI
-              Base URL: <code style={{ fontFamily: 'var(--font-mono)' }}>{API_CONFIG.aiBaseUrl}</code>
+              Data Engine Base URL:{' '}
+              <code style={{ fontFamily: 'var(--font-mono)' }}>
+                {API_CONFIG.dataBaseUrl || 'Not configured'}
+              </code>{' '}
+              · AI Base URL:{' '}
+              <code style={{ fontFamily: 'var(--font-mono)' }}>
+                {API_CONFIG.aiBaseUrl || 'Not configured'}
+              </code>
             </p>
           </div>
         </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            setRuntimeApiUrls({ dataBaseUrl: dataUrlInput, aiBaseUrl: aiUrlInput });
+            setUrlsSavedMsg('Saved local backend URLs for this device.');
+          }}
+          style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}
+        >
+          <Input
+            label="Data Engine Base URL"
+            placeholder="http://192.168.x.x:8001"
+            value={dataUrlInput}
+            onChange={(e) => setDataUrlInput(e.target.value)}
+          />
+          <Input
+            label="AI Service Base URL"
+            placeholder="http://192.168.x.x:8000"
+            value={aiUrlInput}
+            onChange={(e) => setAiUrlInput(e.target.value)}
+          />
+          <div style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <Button type="submit" size="sm" variant="secondary">
+              Save Server URLs
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              loading={healthStatus.checking}
+              onClick={() => void checkLiveDataHealth()}
+            >
+              Test Data Health Endpoint
+            </Button>
+            {urlsSavedMsg && (
+              <span style={{ fontSize: 12.5, color: 'var(--text-heading)' }}>{urlsSavedMsg}</span>
+            )}
+          </div>
+        </form>
 
         {isDevRuntime && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -139,14 +192,6 @@ export const ProfilePage: React.FC = () => {
               onClick={() => setMode('live_api')}
             >
               Use Live Backend APIs
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              loading={healthStatus.checking}
-              onClick={() => void checkLiveDataHealth()}
-            >
-              Test Data Health Endpoint
             </Button>
           </div>
         )}

@@ -63,10 +63,21 @@ function clearSession(): void {
  */
 export class HttpAuthAdapter implements AuthAdapter {
   readonly mode = 'backend_api' as const;
-  private readonly baseUrl: string;
+  private readonly explicitBaseUrl?: string;
 
-  constructor(baseUrl: string = API_CONFIG.dataBaseUrl) {
-    this.baseUrl = baseUrl.replace(/\/$/, '');
+  constructor(baseUrl?: string) {
+    this.explicitBaseUrl = baseUrl ? baseUrl.replace(/\/$/, '') : undefined;
+  }
+
+  private getBaseUrl(): string {
+    const base = (this.explicitBaseUrl ?? API_CONFIG.dataBaseUrl).replace(/\/$/, '');
+    if (!base) {
+      throw new AuthServiceError(
+        'NOT_CONFIGURED',
+        'Local backend server URL is not configured. Tap "Configure Local Server" below to enter your laptop LAN IP (e.g. http://192.168.x.x:8001) or emulator address (http://10.0.2.2:8001).',
+      );
+    }
+    return base;
   }
 
   async login(credentials: LoginCredentials): Promise<AuthSession> {
@@ -77,7 +88,7 @@ export class HttpAuthAdapter implements AuthAdapter {
     }
 
     try {
-      const res = await requestJson<AshaLoginOut>(`${this.baseUrl}/v1/data/auth/login`, {
+      const res = await requestJson<AshaLoginOut>(`${this.getBaseUrl()}/v1/data/auth/login`, {
         method: 'POST',
         body: { asha_id: ashaId, asha_name: ashaName },
       });

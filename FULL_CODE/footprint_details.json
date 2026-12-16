@@ -4,13 +4,13 @@
     "multilingual-e5-small ONNX (model.onnx)"
   ],
   "model_size_mb": 933.4,
-  "peak_ram_mb": 1527.4,
-  "median_latency_ms_cpu": 2184.55,
+  "peak_ram_mb": 1454.7,
+  "median_latency_ms_cpu": 2313.13,
   "offline": true,
   "n_test_questions": 200,
-  "p95_latency_ms_cpu": 4137.84,
-  "mean_latency_ms_cpu": 1784.71,
-  "load_time_ms": 3526.4,
+  "p95_latency_ms_cpu": 4342.82,
+  "mean_latency_ms_cpu": 1897.68,
+  "load_time_ms": 3066.2,
   "model_file_sizes_mb": {
     "llm_gguf": 468.64,
     "e5_onnx": 448.43,

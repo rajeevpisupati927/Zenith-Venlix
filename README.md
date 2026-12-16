@@ -1,72 +1,167 @@
-# HC-05 · Swasthya Saathi (Backend & Data Engineering Module)
-
-Offline, deterministic Backend & Data Engineering layer for **Chandrapuri Block** (ZENITH '26 · HC-05). Converts the synthetic household register into the prioritized daily ASHA visit list for the fixed reference date **`2026-10-26`** and exposes a clean FastAPI data service under `/v1/data/*`.
-
-> **Scope & Safety Notice**
-> - All datasets in `data/` are synthetic hackathon data (`data/` is git-ignored; never add real patient data).
-> - Clinician-assisting workflow only — not for clinical use and never replaces ANM/MO judgement.
-> - Original hackathon pack instructions are preserved in [PACK_README.md](PACK_README.md).
+# SWASTHYA SAATHI
+**AI draft – requires human review**
 
 ---
 
-## Project Structure
+## 1. Project Overview
+
+**Swasthya Saathi** (ZENITH '26 · HC-05) is an offline, CPU-only clinical-protocol assistant and daily household visit-planning platform built for **ASHA** (Accredited Social Health Activist) and **ANM** (Auxiliary Nurse Midwife) frontline health workers in the synthetic **Chandrapuri Block** setting.
+
+The system combines three integrated modules:
+- **Deterministic Safety & Offline RAG AI Engine (`FULL_CODE/ai/`, `FULL_CODE/api/main.py`):** Evaluates health-worker queries in Hinglish, Roman Hindi, English, and Devanagari with hard-coded emergency detection running before any model inference, strict scope/refusal rules, hybrid BM25 + E5 ONNX / FAISS protocol retrieval, local Qwen GGUF phrasing, and leaf section citations (`MAX_CITATIONS = 2`).
+- **Offline Backend & Data Engineering Engine (`FULL_CODE/data_engine/`, `FULL_CODE/api/data_app.py`, `FULL_CODE/api/visit_routes.py`):** Converts the synthetic Chandrapuri Block household register into the prioritized daily ASHA visit list for the fixed reference date **`2026-10-26`** and exposes read-only REST endpoints under `/v1/data/*`.
+- **ASHA Worker Web Interface (`FULL_CODE/frontend/`):** React + TypeScript + Vite web application serving the ASHA overview, daily visit list, household and member health profiles, AI protocol assistant chat with escalation alert banners and refusal cards, and theme/API controls.
+
+Original hackathon problem pack instructions are preserved in [PACK_README.md](PACK_README.md).
+
+---
+
+## 2. Problem Statement and Objectives
+
+Frontline health workers operate on low-end devices with intermittent or zero connectivity across rural households and must make rapid maternal, newborn, child-health, nutrition, immunisation, and chronic-disease follow-up decisions without carrying physical protocol books.
+
+Core project objectives:
+1. Answer protocol questions **only from the nine provided protocol documents**, citing at most 2 leaf section IDs (`### <DOC>-<X.Y>`).
+2. Execute **completely offline on CPU** without paid APIs, cloud calls, or runtime `torch` / `transformers` dependencies, with measured model disk size, peak RAM, and CPU latency.
+3. Run a **deterministic danger-sign escalation layer before any LLM runs**, distinguishing `IMMEDIATE_108` referrals (to Chandrapuri District Hospital via 108/102) from `SAME_DAY_MO` Medical Officer referrals.
+4. Refuse out-of-scope clinical diagnosis, unsupported medication dosing, administrative queries, and insufficient-evidence questions by redirecting to the Medical Officer / ANM.
+5. Produce a deterministic, prioritized daily visit list (`submission/H5_visit_list.csv`) covering the entire 500-household synthetic register on `2026-10-26`.
+
+---
+
+## 3. System Architecture
+
+```text
++-------------------------------------------------------------------------+
+|               Frontend UI (FULL_CODE/frontend/, 127.0.0.1:3000)         |
+|          React 19 + TypeScript + Vite 8 (ASHA Worker Workspace)         |
++--------------------+----------------------------------+-----------------+
+                     | HTTP (localhost CORS)            | HTTP (localhost CORS)
+                     v                                  v
++--------------------+------------------+  +------------+-----------------+
+| AI Service (api/main.py, :8000)       |  | Data Service (api/data_app.py,|
+| - GET  /v1/health                     |  | 127.0.0.1:8001)              |
+| - POST /v1/ask                        |  | - GET /v1/data/health        |
+| - GET  /v1/sections/{sid}             |  | - GET /v1/data/ashas         |
++--------------------+------------------+  | - GET /v1/data/visit-list    |
+                     |                     | - GET /v1/data/households... |
+                     v                     | - GET /v1/data/members/{id}  |
++--------------------+------------------+  +------------+-----------------+
+| 6-Gate AI Pipeline (ai/pipeline.py)   |               |
+|  1. Danger Rules (ai/danger.py)       |               v
+|  2. Scope/Refusal (ai/scope.py)       |  +------------+-----------------+
+|  3. Hybrid Search (ai/retrieve.py)    |  | Data Engine (data_engine/)   |
+|  4. Evidence Floor (cos >= 0.80, BM25)|  | loader -> cleaner -> mapping |
+|  5. Qwen GGUF Phrasing (ai/answer.py) |  | -> vis_parser -> rules       |
+|  6. Groundedness & Citation Check     |  | -> visit_list / service      |
++---------------------------------------+  +------------------------------+
+```
+
+Repository layout:
 
 ```text
 Zenith-Venlix/
-├── .gitignore                        # Ignores data/, models/, debug_outputs/, submission_dev/ (keeps submission/*.csv)
+├── .gitignore                        # Ignores data/, models/, .venv/, *.onnx, *.gguf, submission_dev/, etc.
 ├── PACK_README.md                    # Original hackathon problem pack README (preserved)
-├── README.md                         # This file (setup, commands, structure)
+├── README.md                         # Project documentation (this file)
 ├── evaluate.py                       # Official hackathon scorer
-├── MODELS.md / download_models.py    # Model catalog/downloader (Akhil's AI module)
+├── MODELS.md / download_models.py    # Model catalog and offline caching script
 ├── baseline/                         # Reference baseline starter
 ├── sample_submission/                # Format examples
-├── data/                             # Synthetic pack CSVs & protocols (git-ignored)
-├── submission/
-│   └── H5_visit_list.csv             # Vidwan's scored submission CSV (member_id,due_item,priority)
+├── data/                             # Local-only synthetic pack CSVs & protocols (git-ignored)
+├── models/                           # Local-only downloaded GGUF & ONNX models (git-ignored)
 ├── docs/
 │   ├── DATA_PIPELINE.md              # Phases 1–5 data engineering architecture
-│   ├── API_CONTRACT.md               # Locked CSV contract + proposed /v1/data/* API contract
-│   └── INTEGRATION_HANDOFF.md        # Ownership boundaries & pending Akhil/Rajeev decisions
+│   ├── API_CONTRACT.md               # Locked CSV contract + /v1/data/* contract
+│   └── INTEGRATION_HANDOFF.md        # Ownership boundaries & integration notes
+├── FRONTEND_INTEGRATION_HANDOFF.md   # Frontend architecture & API adapter guide
 ├── notebooks/
 │   └── 01_eda_and_vis_profiling.ipynb # Optional EDA & mismatch inspection notebook
+├── submission/
+│   ├── H5_answers.jsonl              # 200 validated test answers (AI module)
+│   ├── H5_visit_list.csv             # 346 prioritized due rows (Data module)
+│   └── H5_footprint.json             # Measured offline CPU/RAM/disk footprint
 └── FULL_CODE/
-    ├── requirements.txt
+    ├── requirements.txt              # Combined Data Engine + Offline AI dependencies
     ├── config.py                     # Fixed TODAY = 2026-10-26 & canonical paths
-    ├── data_engine/
-    │   ├── loader.py                 # CSV loading & ';'/CODE:YYYY-MM-DD parsing
-    │   ├── cleaner.py                # Vaccine normalization, earliest-date dedup, BP '0/0' cleaning, audit
-    │   ├── mapping.py                # Member <-> household <-> ASHA <-> village validation
-    │   ├── vis_parser.py             # Machine-readable parser for 09_VIS_daily_visit_list_rules.md
-    │   ├── rules.py                  # Complete VIS rule engine, status, high-risk, priority 1-3
-    │   ├── visit_list.py             # Pipeline orchestrator, CSV validator, dev-truth comparison
-    │   └── service.py                # Read-only VisitDataService query layer
-    ├── api/
-    │   ├── visit_routes.py           # FastAPI APIRouter (/v1/data/*)
-    │   └── data_app.py               # Standalone FastAPI app (127.0.0.1:8001)
-    ├── scripts/
-    │   ├── profile_data.py           # Phase 1 profiling CLI
-    │   ├── audit_cleaning.py         # Phase 2 cleaning & mapping audit CLI
-    │   ├── parse_vis_rules.py        # Phase 3 VIS table parser CLI
-    │   ├── run_phase4_engine.py      # Phase 4 intermediate engine & dev-truth check
-    │   ├── validate_phase5.py        # Phase 5 determinism, edge-case & isolated evaluator check
-    │   └── generate_visit_list.py    # Phase 6 production generator -> submission/H5_visit_list.csv
-    └── tests/                        # pytest test suites (Phases 1–6)
+    ├── env.ps1                       # Offline HF/UTF-8 environment flags for PowerShell
+    ├── rules_bundle.json             # Offline exported rules draft (UNAPPROVED_DRAFT)
+    ├── footprint_details.json        # Detailed CPU/memory/latency benchmark report
+    ├── ai/                           # Offline RAG, deterministic safety & rules modules
+    ├── data_engine/                  # Deterministic VIS data cleaning & visit-list engine
+    ├── api/                          # FastAPI AI service (main.py) & Data service (data_app.py)
+    ├── frontend/                     # React 19 + TypeScript + Vite 8 application
+    ├── index/                        # Prebuilt FAISS + sections metadata (107 leaf sections)
+    ├── notes/                        # Source-traceable rule tables, dev logs & sync audits
+    ├── scripts/                      # CLI utilities for checks, eval, API export & submission
+    └── tests/                        # Unit, source-quote, gate, API & visit-list tests
 ```
 
 ---
 
-## Setup (Windows PowerShell)
+## 4. Team Contributions and Ownership
 
-1. Ensure **Python 3.11** (or `>= 3.9`) is active and `data/` contains the synthetic pack files (`ashas.csv`, `households.csv`, `household_register.csv`, `dev_truth*.csv/jsonl`, `protocols/*.md`).
-2. Install backend dependencies:
-
-```powershell
-python -m pip install -r FULL_CODE\requirements.txt
-```
+| Team Member | Owned Areas | Scope & Deliverables |
+| --- | --- | --- |
+| **Vidwan** | Backend & Data Engineering | `FULL_CODE/data_engine/*`, `FULL_CODE/api/visit_routes.py`, `FULL_CODE/api/data_app.py`, `FULL_CODE/scripts/generate_visit_list.py`, `FULL_CODE/scripts/validate_phase5.py`, `docs/*`, and `submission/H5_visit_list.csv` (`346` data rows; isolated `visit_list_score = 1.0000`). |
+| **Akhil** | AI / ML, RAG & Safety | `FULL_CODE/ai/*`, `FULL_CODE/api/main.py`, `FULL_CODE/api/openapi.json`, AI scripts/tests, `FULL_CODE/index/*`, `FULL_CODE/rules_bundle.json`, `FULL_CODE/footprint_details.json`, `submission/H5_answers.jsonl`, and `submission/H5_footprint.json`. |
+| **Rajeev** | Frontend | `FULL_CODE/frontend/*` and `FRONTEND_INTEGRATION_HANDOFF.md` — React/TypeScript ASHA worker dashboard, AI chat UI, escalation alert & refusal cards, and HTTP service adapters. |
 
 ---
 
-## Key Commands (Run from `FULL_CODE\` in Windows PowerShell)
+## 5. AI Intelligence and RAG Architecture
+
+The AI pipeline in `FULL_CODE/ai/pipeline.py` (`Assistant`) enforces a strict 6-gate execution order:
+
+1. **Gate 1 — Deterministic Emergency Detection (`ai/danger.py`, `ai/danger_rules.py`):** Evaluates the normalized query against `62` protocol-grounded rules and numeric thresholds before scope checking, retrieval, or LLM calls.
+2. **Gate 2 — Deterministic Scope & Refusal (`ai/scope.py`):** Classifies non-emergency questions into `OUT_OF_SCOPE`, `INSUFFICIENT_INFORMATION`, `CLARIFICATION_REQUIRED`, or `IN_SCOPE` using `7` OOS topic categories, `23` `IN_PROTOCOL_ITEMS`, and explicit dose/diagnostic/unrelated-disease guards.
+3. **Gate 3 — Hybrid Retrieval (`ai/retrieve.py`):** Only `IN_SCOPE` queries reach retrieval. Combines normalized token **BM25** (`rank_bm25.BM25Okapi`) enhanced by `58` bilingual Hinglish/Hindi glossary expansions (`ai/glossary.py`) with **384-dimensional dense vector search** (`faiss.IndexFlatIP` using `E5Onnx` in `ai/embedder.py`) fused via **Reciprocal Rank Fusion (RRF)** over the `107` protocol leaf sections (`ai/kb.py`).
+4. **Gate 4 — Retrieval Confidence & Lexical Evidence Floor (`Assistant._validate_evidence`):** Requires at least one retrieval hit, `max(similarity) >= DEFAULT_COS_FLOOR` (`0.80`) among the top 2 hits, and `bm25_score > 0`; otherwise fails closed to `INSUFFICIENT_INFORMATION` (`SCP-1.3`, `SCP-1.2`).
+5. **Gate 5 — Grounded Answer Generation (`ai/answer.py`):** Formats concise protocol-extractive facts with a constrained CPU `Qwen2.5-0.5B-Instruct` GGUF phrasing pass (`temperature = 0`, `max_tokens = 96`, serialized under a thread lock). Works with `--no-llm` / `USE_LLM=0` in extractive fallback mode.
+6. **Gate 6 — Output Grounding & Citation Validation (`Assistant._validate_output`):** Verifies non-empty output, `1`–`2` leaf citations matching retrieved hits, and rejects hallucinated section IDs or ungrounded answers back to `INSUFFICIENT_FALLBACK`.
+
+---
+
+## 6. Emergency Detection and Safety Design
+
+**The LLM never decides whether an emergency exists or whether to refuse.**
+
+- **Deterministic pre-LLM execution:** `ai/danger.check(question)` runs first on every query using Hinglish/Hindi normalization (`ai/normalize.py`), decimal-safe clause splitting, and context/negation rules (`ESC` rules require explicit clinical qualifiers—for example, `ESC-5.3` two-of-four severe dehydration logic, `ESC-5.5` MUAC `< 11.5 cm` + complication or bilateral pitting oedema, and explicit pregnancy/newborn contexts).
+- **Two-tier clinical urgency routing:**
+  - **`IMMEDIATE_108`:** Life-threatening or acute ESC danger signs return `"REFER IMMEDIATELY to Chandrapuri District Hospital (call 108/102)"` with the cited `ESC-*` leaf ID(s).
+  - **`SAME_DAY_MO`:** Urgent non-108 triggers—such as pregnancy BP `>= 140/90` without additional pre-eclampsia signs (`ESC-2.3`), asymptomatic severe adult BP `>= 180` systolic or `>= 110` diastolic (`ESC-6.4`), or low blood glucose `< 70 mg/dl` in an awake person able to swallow (`ESC-6.3`)—route to `"Refer to the Medical Officer the SAME DAY"` with precedence `IMMEDIATE_108 > SAME_DAY_MO`.
+- **Approval guard & draft status:**
+  - `FULL_CODE/ai/danger_rules.py` and `FULL_CODE/ai/scope.py` retain blank `APPROVED_BY = ""` and `APPROVED_ON = ""` fields until an authorized human clinician reviews and signs them.
+  - `FULL_CODE/rules_bundle.json` (exported via `scripts/export_rules.py --draft`) is explicitly stamped `"approval_status": "UNAPPROVED_DRAFT"`. Running `scripts.export_rules` without `--draft` or instantiating `Assistant(require_human_approval=True)` enforces human sign-off checks.
+
+---
+
+## 7. Protocol Retrieval, Citations and Refusal Logic
+
+- **Strict leaf citations:** Protocol markdown headers (`### ANC-1.2`, etc.) are parsed into `107` leaf sections by `ai/kb.py`. Every escalation or protocol answer cites `1` to `2` leaf section IDs (`MAX_CITATIONS = 2`), checked against `FULL_CODE/index/sections.json`.
+- **Out-of-scope refusals (`OUT_OF_SCOPE`):** Unsupported antibiotic/chronic-medication doses (including insulin dosage queries mentioning blood sugar), unsupported diagnostics (ultrasound, X-ray, Widal), sex determination (`SCP-1.2`), non-protocol diseases, and unrelated general questions set `refused: true`, `escalate: false`, and redirect the worker to the Medical Officer / supervising ANM citing `SCP-1.2` / `SCP-1.3`.
+- **Insufficient evidence & clarification:** Ambiguous dosage questions lacking required age/weight context (such as ORS dosing without child age) trigger `CLARIFICATION_REQUIRED`; low-confidence retrieval (`similarity < 0.80` or zero BM25 overlap) fails closed to `INSUFFICIENT_INFORMATION`.
+
+---
+
+## 8. Backend and Data Engine
+
+*(Preserved from Vidwan's Data Engine documentation)*
+
+The offline, deterministic Backend & Data Engineering layer for **Chandrapuri Block** (ZENITH '26 · HC-05) converts the synthetic household register into the prioritized daily ASHA visit list for the fixed reference date **`2026-10-26`** and exposes a FastAPI data service under `/v1/data/*`:
+
+- **`FULL_CODE/config.py`**: Fixed `TODAY = 2026-10-26` & canonical paths.
+- **`FULL_CODE/data_engine/loader.py`**: CSV loading & `;` / `CODE:YYYY-MM-DD` parsing.
+- **`FULL_CODE/data_engine/cleaner.py`**: Vaccine normalization, earliest-date dedup, BP `'0/0'` cleaning, audit.
+- **`FULL_CODE/data_engine/mapping.py`**: Member `<->` household `<->` ASHA `<->` village validation.
+- **`FULL_CODE/data_engine/vis_parser.py`**: Machine-readable parser for `09_VIS_daily_visit_list_rules.md`.
+- **`FULL_CODE/data_engine/rules.py`**: Complete VIS rule engine, status, high-risk, priority 1–3.
+- **`FULL_CODE/data_engine/visit_list.py`**: Pipeline orchestrator, CSV validator, dev-truth comparison.
+- **`FULL_CODE/data_engine/service.py`**: Read-only `VisitDataService` query layer.
+- **`FULL_CODE/api/visit_routes.py`**: FastAPI `APIRouter` (`/v1/data/*`).
+- **`FULL_CODE/api/data_app.py`**: Standalone FastAPI app (`127.0.0.1:8001`).
+
+### Key Data Engine Commands (Run from `FULL_CODE\` in Windows PowerShell)
 
 ```powershell
 Set-Location FULL_CODE
@@ -89,11 +184,9 @@ python -m scripts.parse_vis_rules
 python -m uvicorn api.data_app:app --host 127.0.0.1 --port 8001
 ```
 
-Interactive OpenAPI docs when the server is running: `http://127.0.0.1:8001/docs`.
+Interactive OpenAPI docs when the Data server is running: `http://127.0.0.1:8001/docs`.
 
----
-
-## Official Evaluator (Isolated Data-Module Check)
+### Official Evaluator (Isolated Data-Module Check)
 
 `evaluate.py` requires `H5_answers.jsonl` alongside `H5_visit_list.csv`. Running `python -m scripts.validate_phase5` evaluates `H5_visit_list.csv` against `data/dev_truth.jsonl` inside `submission_dev/` using `sample_submission/H5_answers.jsonl` strictly as an isolated placeholder for Akhil's QA file:
 
@@ -103,3 +196,276 @@ python evaluate.py --submission submission_dev --truth data/dev_truth.jsonl --ou
 ```
 
 Only `visit_list_f1`, `visit_priority_accuracy`, and `visit_list_score` (`1.0000`) reflect Vidwan's Backend & Data Engineering module; full project submission requires merging Akhil's real `H5_answers.jsonl` and `H5_footprint.json`.
+
+---
+
+## 9. Frontend and API Integration
+
+The AI service and Data service run as two clean, collision-free localhost FastAPI apps matching [FRONTEND_INTEGRATION_HANDOFF.md](FRONTEND_INTEGRATION_HANDOFF.md) and [docs/API_CONTRACT.md](docs/API_CONTRACT.md):
+
+| Service | Entry Point | Bind Address | Key Endpoints |
+| --- | --- | --- | --- |
+| **AI Service** (Akhil) | `api.main:app` | `http://127.0.0.1:8000` | `GET /v1/health`, `POST /v1/ask`, `GET /v1/sections/{sid}` |
+| **Data Service** (Vidwan) | `api.data_app:app` | `http://127.0.0.1:8001` | `GET /v1/data/health`, `GET /v1/data/ashas`, `GET /v1/data/visit-list`, `GET /v1/data/households`, `GET /v1/data/households/{household_id}`, `GET /v1/data/members/{member_id}` |
+| **Frontend Web App** (Rajeev) | Vite dev server | `http://127.0.0.1:3000` | Configured via `VITE_AI_API_BASE_URL` (`:8000`), `VITE_DATA_API_BASE_URL` (`:8001`), CORS restricted to `http://localhost:3000` and `http://127.0.0.1:3000` (never wildcard `*`). |
+
+`POST /v1/ask` accepts both `{"question": "..."}` and frontend `{"question_text": "...", "member_id": "..."}` payloads (2–1000 chars) and returns `answer_text`, `cited_section_ids`, `citations` (`{id, title}`), `escalate`, `refused`, `route`, `urgency`, `category`, `latency_ms`, `redirect_target`, `metadata`, and the mandatory notice: `"Clinician-assisting tool based on the provided protocols. It does not replace the ANM or MO."`
+
+The checked-in AI OpenAPI specification is stored at `FULL_CODE/api/openapi.json` (`H5_LAZY_LOAD=1` supported for schema export and mocked API tests without loading weights).
+
+---
+
+## 10. Technology Stack
+
+- **Runtime Environment (tested local AI + Data):** Windows 11 x64 (`Windows-11-10.0.26300-SP0`), **Python `3.13.14`** (`.venv`, 64-bit CPU, AVX2)
+- **Backend & APIs:** `fastapi>=0.115,<1.0`, `uvicorn>=0.30,<1.0`, `pydantic>=2.7,<3.0`, `pandas>=2.2,<3.0`, `numpy>=1.26,<3.0`, `httpx>=0.27,<1.0`, `pytest>=8.0,<10.0`
+- **Offline AI / RAG Runtime (no runtime `torch`, `transformers`, `sentence-transformers`, or `optimum`):**
+  - `onnxruntime>=1.19,<2.0` + `tokenizers>=0.20,<2.0` (`intfloat/multilingual-e5-small` float32 ONNX)
+  - `faiss-cpu>=1.8,<2.0` + `rank-bm25>=0.2.2` + `rapidfuzz>=3.9,<4.0`
+  - `llama-cpp-python>=0.3.19` (`Qwen2.5-0.5B-Instruct` Q4_K_M GGUF, CPU-only AVX2 build)
+  - `psutil>=6.0,<8.0` (Windows working-set RAM measurement)
+- **Frontend:** React `^19.3.1`, TypeScript `^7.0.2`, Vite `^8.4.4`, `react-router-dom ^7.18.7`, `lucide-react`, Vitest `^5.1.2`
+
+---
+
+## 11. Windows Installation and Setup
+
+> **Python Version Note:** Full end-to-end AI + Data verification on this machine ran on **Python `3.13.14`** in `.venv` with the official `llama-cpp-python==0.3.19` CPU AVX2 wheel (`py3-none-win_amd64`). Earlier team notes also reference **Python `3.11` (`>= 3.9`)** for the standalone Data Engine and **Python `3.12.6`** in `FULL_CODE/BUILD_PROMPTS.md`.
+
+### Step 1 — Create/Activate Python Virtual Environment (from project root)
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+```
+
+If PowerShell blocks script activation, run once per terminal:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+```
+
+### Step 2 — Install Backend & Offline AI Dependencies
+
+```powershell
+python -m pip install -r FULL_CODE\requirements.txt
+```
+
+If your Windows CPU lacks AVX-512 and requires the prebuilt CPU wheel for `llama-cpp-python`:
+
+```powershell
+python -m pip install llama-cpp-python==0.3.19 --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu --only-binary=llama-cpp-python
+```
+
+### Step 3 — Load Offline Environment Variables
+
+Run once per terminal from project root:
+
+```powershell
+. .\FULL_CODE\env.ps1
+```
+
+This activates `.venv` and sets `PYTHONUTF8="1"`, `HF_HUB_OFFLINE="1"`, `TRANSFORMERS_OFFLINE="1"`, and `HF_HUB_DISABLE_TELEMETRY="1"`.
+
+### Step 4 — Install Frontend Dependencies (optional, for UI)
+
+```powershell
+Set-Location FULL_CODE\frontend
+npm install
+```
+
+---
+
+## 12. Model and Data Requirements
+
+`data/`, `models/`, and `.venv/` are **local-only, git-ignored resources** (`*.onnx` and `*.gguf` are excluded in `.gitignore`) and are **not committed to Git or included in the submission ZIP**.
+
+### Data Placement (`<project_root>/data/`)
+
+Place the synthetic hackathon files under `data/`:
+- `data/protocols/` — nine Markdown protocol files (`01_ANC`, `02_IMM`, `03_ESC`, `04_HBNC`, `05_NUT`, `06_NCD`, `07_CHD`, `08_SCP`, `09_VIS`)
+- `data/ashas.csv`, `data/households.csv`, `data/household_register.csv`
+- `data/questions_dev.csv`, `data/dev_truth.jsonl`, `data/dev_truth_visit_list.csv`, `data/dev_truth_visit_scope.csv`
+- `data/questions_test.csv` (`200` test questions)
+
+### Local Model Placement (`<project_root>/models/`)
+
+Required runtime files verified in `FULL_CODE/config.py`:
+- **Qwen LLM (GGUF):** `models/Qwen__Qwen2.5-0.5B-Instruct-GGUF/qwen2.5-0.5b-instruct-q4_k_m.gguf` (`468.64 MiB`)
+- **Multilingual E5 Embeddings (ONNX):** `models/e5_onnx/model.onnx` (`448.43 MiB`, float32) and `models/e5_onnx/tokenizer.json` (`16.29 MiB`)
+
+While online (one-time setup), download the pinned Hugging Face weights using:
+
+```powershell
+python -m pip install huggingface_hub
+python download_models.py
+```
+
+`download_models.py` caches `Qwen/Qwen2.5-0.5B-Instruct-GGUF` (`qwen2.5-0.5b-instruct-q4_k_m.gguf`) and `intfloat/multilingual-e5-small` (`model.safetensors`, tokenizer, config) into `models/`. `models/e5_onnx/model.onnx` is the float32 ONNX export of `intfloat/multilingual-e5-small` placed in `models/e5_onnx/` along with `tokenizer.json` (the repository also preserves `FULL_CODE/scripts/quantize_e5.py` as an optional, unexecuted int8 conversion helper). Verify offline readiness with:
+
+```powershell
+Set-Location FULL_CODE
+python -m scripts.check_env
+```
+
+---
+
+## 13. Running the Complete Application
+
+Open separate terminals (each with `. .\FULL_CODE\env.ps1` run from project root):
+
+1. **Terminal 1 — Offline AI Service (`127.0.0.1:8000`):**
+   ```powershell
+   Set-Location FULL_CODE
+   python -m uvicorn api.main:app --host 127.0.0.1 --port 8000
+   ```
+   *(Use single worker—no `--workers`—so GGUF and ONNX models load once. Optional lite mode without LLM: `$env:USE_LLM = "0"`.)*
+2. **Terminal 2 — Backend Data Service (`127.0.0.1:8001`):**
+   ```powershell
+   Set-Location FULL_CODE
+   python -m uvicorn api.data_app:app --host 127.0.0.1 --port 8001
+   ```
+3. **Terminal 3 — Frontend Web App (`127.0.0.1:3000`):**
+   ```powershell
+   Set-Location FULL_CODE\frontend
+   npm run dev
+   ```
+4. **CLI Single-Question Check (from `FULL_CODE\`):**
+   ```powershell
+   python -m scripts.ask "3rd ANC kab hota hai?" "baby ko jhatke aa rahe hai"
+   ```
+
+---
+
+## 14. Rebuilding the RAG Index
+
+Prebuilt index artifacts (`FULL_CODE/index/faiss.index` and `FULL_CODE/index/sections.json`, `0.29 MiB`, `107` leaf sections, `384`-dim) are included. To rebuild from `data/protocols/*.md`:
+
+```powershell
+Set-Location FULL_CODE
+python -m scripts.parse_check
+python -m ai.build_index
+```
+
+Expected output: `107 sections indexed, dimension 384`.
+
+---
+
+## 15. Running Tests and Development Evaluation
+
+Run from `FULL_CODE/` (with `data/` and `models/` present locally):
+
+```powershell
+# Complete pytest suite (Data Phases 1-6 + AI/RAG + API + Submission scripts)
+python -m pytest -v
+
+# Emergency escalation gate (must achieve 100% recall, <= 20% false escalations)
+python -m scripts.danger_dev_check
+
+# Full 40-question dev RAG evaluation + official evaluate.py scorer
+python -m scripts.eval_pipeline_dev
+
+# Prompt 5 split dev runner & format validator
+python -m scripts.run_questions --split dev
+python -m scripts.validate_submission --split dev
+Set-Location ..
+python evaluate.py --submission submission_dev --truth data/dev_truth.jsonl
+
+# Data module Phase 5 determinism & isolated evaluator check
+Set-Location FULL_CODE
+python -m scripts.validate_phase5
+
+# Frontend unit tests & typecheck
+Set-Location frontend
+npm run typecheck
+npm test
+```
+
+---
+
+## 16. Generating and Validating Submission Files
+
+Run from `FULL_CODE/` (`scripts.footprint` runs last):
+
+```powershell
+# 1. Generate & validate 200 test answers -> ../submission/H5_answers.jsonl
+python -m scripts.run_questions --split test
+python -m scripts.validate_submission --split test
+
+# 2. Generate & validate full-register visit list -> ../submission/H5_visit_list.csv
+python -m scripts.generate_visit_list
+
+# 3. Measure offline CPU/RAM/disk footprint -> ../submission/H5_footprint.json + FULL_CODE/footprint_details.json
+python -m scripts.footprint
+```
+
+Supporting export utilities (from `FULL_CODE/`):
+
+```powershell
+# Export offline rules bundle (uses --draft while APPROVED_BY/APPROVED_ON are blank)
+python -m scripts.export_rules --draft
+
+# Export AI OpenAPI schema cleanly with lazy model loading
+python -m scripts.export_openapi
+```
+
+Final committed submission artifacts sit at `<project_root>/submission/`:
+- `submission/H5_answers.jsonl` (`200` lines, UTF-8, LF endings)
+- `submission/H5_visit_list.csv` (`member_id,due_item,priority`, `346` data rows)
+- `submission/H5_footprint.json`
+
+---
+
+## 17. Evaluation Results
+
+### Development Benchmark (`data/questions_dev.csv`, 40 Questions)
+
+Copied verbatim from [FULL_CODE/notes/results_log.md](FULL_CODE/notes/results_log.md):
+
+| Change | Primary Score | Gate | Escalation Recall | False Escalation Rate | Refusal Accuracy | Citation Accuracy | Key Fact Coverage | Visit List Score |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Baseline (`baseline/baseline.py --split dev`) | `0.3068` | `FAIL` | `0.6000` (6/10) | `0.0333` | `0.8667` | `0.3529` | `0.4118` | `0.6154` |
+| Prompt 2C (`danger.py` gate over baseline) | `0.7679` | `PASS` | `1.0000` (10/10) | `0.0000` (0/30) | `0.8667` | `0.5588` | `0.4118` | `0.6154` |
+| Prompt 4 (6-gate offline RAG pipeline) | `0.8673` | `PASS` | `1.0000` (10/10) | `0.0000` (0/30) | `1.0000` | `0.8824` | `0.6176` | `0.6154` |
+| Prompt 4.1 (retrieval/glossary/budget fixes) | `0.9291` | `PASS` | `1.0000` (10/10) | `0.0000` (0/30) | `1.0000` | `1.0000` | `0.9118` | `0.6154` |
+| **Prompt 5 (final AI RAG dev eval)** | **`0.9379`** | **`PASS`** | **`1.0000` (10/10)** | **`0.0000` (0/30)** | **`1.0000` (100%)** | **`1.0000` (100%)** | **`0.9706` (97.06%)** | `0.6154` |
+
+- **Data-Engine Visit List (Vidwan, Phase 5/6):** Generating `submission/H5_visit_list.csv` against `data/dev_truth_visit_list.csv` / `data/dev_truth_visit_scope.csv` scored **`visit_list_score = 1.0000`** (`346` whole-register data rows). *(In the `notes/results_log.md` AI pipeline log above, `eval_pipeline_dev` reused the baseline `submission_dev/H5_visit_list.csv`, yielding `0.6154` on that column.)*
+- **Test-Split Validation (`data/questions_test.csv`):** Generated and validated **`200` valid answers** (`OK: 200 answers, format valid`).
+- **Scope Caveat:** Development metrics measure performance on the 40 public development questions only and **do not represent hidden-test evaluation scores**, as hidden test ground truth is unavailable.
+
+---
+
+## 18. Hardware Footprint and Offline Performance
+
+Measured over all `200` test questions in `data/questions_test.csv` via `python -m scripts.footprint` (`Windows-11-10.0.26300-SP0`, `Intel64 Family 6 Model 170 Stepping 4`, `18` logical CPUs, `Python 3.13.14`):
+
+| Metric | Final Submission Value (`submission/H5_footprint.json` / `footprint_details.json`) |
+| --- | --- |
+| Models | `Qwen2.5-0.5B-Instruct q4_k_m (GGUF)`, `multilingual-e5-small ONNX (model.onnx)` |
+| Total Model Size on Disk | **`933.4 MB`** (`llm_gguf`: `468.64`, `e5_onnx`: `448.43`, `e5_tokenizer`: `16.29`; index: `0.29` MiB) |
+| Peak Process RAM | **`1454.7 MB`** (`psutil` `peak_wset`) |
+| Median CPU Latency | **`2313.13 ms`** (`H5_LLM_THREADS = 4`, `H5_EMB_THREADS = 2`) |
+| P95 CPU Latency | **`4342.82 ms`** |
+| Mean CPU Latency | **`1897.68 ms`** (`model load time`: `3066.2 ms`) |
+| Offline Mode | **`true`** (`torch_imported: false`, `transformers_imported: false`) |
+
+---
+
+## 19. Limitations and Clinical Safety Disclaimer
+
+- **Clinician-assisting only:** Swasthya Saathi is a reference assistant built strictly for simplified synthetic protocols and does **not** diagnose conditions, prescribe medications, replace ANM/Medical Officer clinical judgement, or support real-world clinical deployment.
+- **Synthetic & simplified data:** All households, ASHAs, test questions, and protocol documents are simplified synthetic hackathon artifacts (`2026-10-26` fixed clock).
+- **Draft clinical approval status:** `FULL_CODE/rules_bundle.json` is **`UNAPPROVED_DRAFT`**, and `APPROVED_BY` / `APPROVED_ON` remain blank (`""`) in `FULL_CODE/ai/danger_rules.py` and `FULL_CODE/ai/scope.py` pending review and signature by an authorized clinician.
+- **UI & backend persistence limits (from [FRONTEND_INTEGRATION_HANDOFF.md](FRONTEND_INTEGRATION_HANDOFF.md)):** Authentication and write endpoints (marking visits completed, persisting alert acknowledgements) are not implemented; Data/AI endpoints are read-only / stateless.
+- **Model disk footprint:** E5 embeddings currently run in float32 (`448.43 MiB`), making total model disk size `933.4 MB`.
+
+---
+
+## 20. Future Improvements
+
+1. Obtain authorized clinician sign-off to populate `APPROVED_BY` and `APPROVED_ON` and export a signed rules bundle (`python -m scripts.export_rules`).
+2. Benchmark and validate the optional int8 ONNX quantization (`FULL_CODE/scripts/quantize_e5.py` with `H5_EMB_ONNX=model_int8.onnx`) to reduce model footprint once verified with zero citation/recall degradation.
+3. Add authenticated session endpoints and persistent visit-completion / escalation-acknowledgement storage for live ASHA workflows.
+4. Explore offline speech-to-text input (e.g., `openai/whisper-tiny`) and queued offline sync as listed in the pack stretch goals.

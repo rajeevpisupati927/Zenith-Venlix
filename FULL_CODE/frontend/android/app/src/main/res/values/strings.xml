@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Swasthya Saathi</string>
-    <string name="title_activity_main">Swasthya Saathi</string>
+    <string name="app_name">MedShield</string>
+    <string name="title_activity_main">MedShield</string>
     <string name="package_name">org.chandrapuri.swasthyasaathi</string>
     <string name="custom_url_scheme">org.chandrapuri.swasthyasaathi</string>
 </resources>

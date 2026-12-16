@@ -24,7 +24,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const activeNav = roleConfig.navItems.find((item) =>
     location.pathname.startsWith(item.path),
   );
-  const pageTitle = activeNav?.label || 'Swasthya Saathi';
+  const pageTitle = activeNav?.label || 'MedShield';
 
   return (
     <div className="ss-shell">

@@ -34,7 +34,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <AppLogo size={42} />
         <div style={{ minWidth: 0 }}>
           <div style={{ fontWeight: 800, fontSize: 16, color: 'var(--text-heading)' }}>
-            Swasthya Saathi
+            MedShield
           </div>
           <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
             {roleConfig.displayName} Portal

@@ -11,7 +11,7 @@ export const AppLogo: React.FC<AppLogoProps> = ({
   size = 40,
   className = '',
   framed = false,
-  alt = 'Swasthya Saathi logo',
+  alt = 'MedShield logo',
 }) => {
   const img = (
     <img

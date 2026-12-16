@@ -216,7 +216,7 @@ export const LoginPage: React.FC = () => {
           <div style={{ display: 'inline-flex', justifyContent: 'center', marginBottom: 12 }}>
             <AppLogo size={74} framed />
           </div>
-          <h1 style={{ fontSize: 28, letterSpacing: '-0.02em' }}>Swasthya Saathi</h1>
+          <h1 style={{ fontSize: 28, letterSpacing: '-0.02em' }}>MedShield</h1>
           <p style={{ fontSize: 14, color: 'var(--text-secondary)', marginTop: 4 }}>
             Frontline Community Healthcare Companion · Chandrapuri Block
           </p>

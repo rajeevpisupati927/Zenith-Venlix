@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'org.chandrapuri.swasthyasaathi',
-  appName: 'Swasthya Saathi',
+  appName: 'MedShield',
   webDir: 'dist',
   server: {
     androidScheme: 'https',

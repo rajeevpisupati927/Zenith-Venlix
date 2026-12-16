@@ -1,6 +1,7 @@
 import React from 'react';
 import { AlertTriangle, BookOpen, Bot, User } from 'lucide-react';
 import { ChatMessageItem } from '../../types/domain';
+import { renderInlineMarkdown } from '../common';
 import { RefusalCard } from '../alerts/RefusalCard';
 
 interface ChatMessageProps {
@@ -72,7 +73,9 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, onInspectSect
           </div>
         )}
 
-        <p style={{ fontSize: 14.5, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{message.text}</p>
+        <p style={{ fontSize: 14.5, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>
+          {isUser ? message.text : renderInlineMarkdown(message.text, message.id)}
+        </p>
 
         {!isUser && message.refused && (
           <RefusalCard

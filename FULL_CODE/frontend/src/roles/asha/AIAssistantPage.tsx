@@ -8,6 +8,7 @@ import {
   Card,
   EmptyState,
   ErrorState,
+  FormattedProtocolText,
   LoadingSkeleton,
   Modal,
 } from '../../components/common';
@@ -239,11 +240,30 @@ export const AIAssistantPage: React.FC = () => {
           <ErrorState title="Unable to load section" message={sectionModal.error} />
         )}
         {sectionModal && !sectionModal.loading && sectionModal.data && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {sectionModal.data.title && <strong>{sectionModal.data.title}</strong>}
-            <p style={{ fontSize: 14, color: 'var(--text-secondary)', whiteSpace: 'pre-wrap' }}>
-              {sectionModal.data.content}
-            </p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {(sectionModal.data.title || sectionModal.data.document) && (
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 4,
+                  paddingBottom: 8,
+                  borderBottom: '1px solid var(--border-subtle)',
+                }}
+              >
+                {sectionModal.data.title && (
+                  <strong style={{ fontSize: 15.5, color: 'var(--text-heading)' }}>
+                    {sectionModal.data.title}
+                  </strong>
+                )}
+                {sectionModal.data.document && (
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                    Source: {sectionModal.data.document.replace(/_/g, ' ')}
+                  </span>
+                )}
+              </div>
+            )}
+            <FormattedProtocolText content={sectionModal.data.content} />
           </div>
         )}
       </Modal>

@@ -252,8 +252,8 @@ export const FormattedProtocolText: React.FC<FormattedProtocolTextProps> = ({ co
           style={{
             margin: 0,
             padding: '8px 12px',
-            borderLeft: '3px solid var(--brand-primary, #0ea5e9)',
-            background: 'var(--bg-surface-muted, rgba(148, 163, 184, 0.08))',
+            borderLeft: '3px solid var(--accent-primary)',
+            background: 'var(--bg-surface-muted)',
             borderRadius: '0 8px 8px 0',
             fontSize: 13.5,
             lineHeight: 1.5,

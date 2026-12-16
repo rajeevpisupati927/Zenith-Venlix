@@ -321,9 +321,11 @@ export const ProfilePage: React.FC = () => {
                     role="status"
                     style={{
                       fontSize: 12.5,
+                      fontWeight:
+                        syncSummary.conflict > 0 || syncSummary.failed > 0 ? 600 : 400,
                       color:
                         syncSummary.conflict > 0 || syncSummary.failed > 0
-                          ? 'var(--priority-1-text)'
+                          ? 'var(--text-heading)'
                           : 'var(--text-secondary)',
                     }}
                   >

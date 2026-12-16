@@ -48,21 +48,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <NavLink
             key={item.id}
             to={item.path}
-            style={({ isActive }) => ({
-              display: 'flex',
-              alignItems: 'center',
-              gap: 11,
-              padding: '10px 13px',
-              minHeight: 44,
-              borderRadius: 12,
-              fontWeight: isActive ? 700 : 500,
-              fontSize: 14,
-              textDecoration: 'none',
-              color: isActive ? 'var(--text-on-brand)' : 'var(--text-secondary)',
-              background: isActive ? 'var(--accent-gradient)' : 'transparent',
-              boxShadow: isActive ? '0 4px 12px rgba(0, 119, 182, 0.22)' : 'none',
-              transition: 'all var(--transition-fast)',
-            })}
+            className={({ isActive }) =>
+              `ss-nav-link ${isActive ? 'ss-nav-link-active' : ''}`.trim()
+            }
           >
             <NavIcon iconKey={item.iconKey} size={18} />
             <span>{item.label}</span>

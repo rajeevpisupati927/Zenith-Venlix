@@ -241,7 +241,14 @@ export const VoiceNoteControl: React.FC<VoiceNoteControlProps> = ({
       {errorMsg && (
         <div
           role="alert"
-          style={{ fontSize: 12, color: 'var(--priority-1-text)' }}
+          className="ss-neu-inset"
+          style={{
+            padding: '8px 10px',
+            fontSize: 12.5,
+            color: 'var(--text-heading)',
+            borderColor: 'var(--priority-1-border)',
+            background: 'var(--priority-1-surface)',
+          }}
         >
           {errorMsg}
         </div>

@@ -31,7 +31,7 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, onInspectSect
         }}
       >
         {isUser ? <User size={13} /> : <Bot size={13} />}
-        <span>{isUser ? 'You (ASHA Worker)' : 'Swasthya Saathi Assistant'}</span>
+        <span>{isUser ? 'You (ASHA Worker)' : 'MedShield Assistant'}</span>
         {!isUser && message.isPreviewOnly && (
           <span className="ss-badge ss-badge-p3" style={{ padding: '2px 7px', fontSize: 10.5 }}>
             UI Preview Only
@@ -73,11 +73,7 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, onInspectSect
           </div>
         )}
 
-        <p style={{ fontSize: 14.5, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>
-          {isUser ? message.text : renderInlineMarkdown(message.text, message.id)}
-        </p>
-
-        {!isUser && message.refused && (
+        {!isUser && message.refused ? (
           <RefusalCard
             data={{
               id: message.id,
@@ -91,6 +87,10 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, onInspectSect
               isDevelopmentFixture: message.isPreviewOnly,
             }}
           />
+        ) : (
+          <p style={{ fontSize: 14.5, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>
+            {isUser ? message.text : renderInlineMarkdown(message.text, message.id)}
+          </p>
         )}
 
         {!isUser && message.cited_section_ids && message.cited_section_ids.length > 0 && (

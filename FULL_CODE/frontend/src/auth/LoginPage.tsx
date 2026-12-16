@@ -195,7 +195,7 @@ export const LoginPage: React.FC = () => {
         flexDirection: 'column',
         justifyContent: 'center',
         alignItems: 'center',
-        padding: '24px 16px',
+        padding: 'calc(68px + env(safe-area-inset-top, 0px)) 16px 24px',
         position: 'relative',
       }}
     >

@@ -36,7 +36,7 @@ export const VisitCard: React.FC<VisitCardProps> = ({
       >
         <div style={{ minWidth: 0, flex: 1 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <h3 style={{ fontSize: 16 }}>{visit.member_name}</h3>
+            <h3 style={{ fontSize: 16, overflowWrap: 'anywhere' }}>{visit.member_name}</h3>
             <span
               style={{
                 fontFamily: 'var(--font-mono)',

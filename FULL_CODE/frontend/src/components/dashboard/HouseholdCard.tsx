@@ -24,7 +24,7 @@ export const HouseholdCard: React.FC<HouseholdCardProps> = ({ household, onOpen 
           flexWrap: 'wrap',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
           <span
             style={{
               width: 38,
@@ -40,8 +40,8 @@ export const HouseholdCard: React.FC<HouseholdCardProps> = ({ household, onOpen 
           >
             <Home size={18} />
           </span>
-          <div>
-            <h3 style={{ fontSize: 16 }}>
+          <div style={{ minWidth: 0 }}>
+            <h3 style={{ fontSize: 16, overflowWrap: 'anywhere' }}>
               House {household.house_no} · {household.head_name}
             </h3>
             <div

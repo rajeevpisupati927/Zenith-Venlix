@@ -105,8 +105,8 @@ export const AIAssistantPage: React.FC = () => {
           display: 'flex',
           flexDirection: 'column',
           gap: 16,
-          minHeight: '58vh',
-          maxHeight: '72vh',
+          minHeight: 'clamp(360px, 56dvh, 580px)',
+          maxHeight: '72dvh',
         }}
       >
         <div
@@ -215,7 +215,7 @@ export const AIAssistantPage: React.FC = () => {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             disabled={sending}
-            style={{ flex: 1 }}
+            style={{ flex: 1, minWidth: 0 }}
           />
           <Button
             type="submit"

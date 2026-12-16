@@ -17,23 +17,9 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = ({ roleConfig }
         <NavLink
           key={item.id}
           to={item.path}
-          style={({ isActive }) => ({
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 3,
-            minWidth: 54,
-            minHeight: 48,
-            padding: '4px 8px',
-            borderRadius: 12,
-            textDecoration: 'none',
-            fontSize: 11,
-            fontWeight: isActive ? 700 : 500,
-            color: isActive ? 'var(--accent-primary)' : 'var(--text-muted)',
-            background: isActive ? 'var(--accent-soft-bg)' : 'transparent',
-            transition: 'all var(--transition-fast)',
-          })}
+          className={({ isActive }) =>
+            `ss-bottom-nav-link ${isActive ? 'ss-bottom-nav-link-active' : ''}`.trim()
+          }
         >
           <NavIcon iconKey={item.iconKey} size={19} />
           <span>{item.mobileLabel}</span>

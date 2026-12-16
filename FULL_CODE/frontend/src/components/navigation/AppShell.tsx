@@ -48,7 +48,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           profilePath="/asha/profile"
         />
 
-        <main className="ss-content">
+        <main className="ss-content ss-page-enter">
           {(isDevelopmentFixture || user.isDevelopmentPreview) && (
             <div
               role="note"

@@ -205,6 +205,7 @@ export const HouseholdDetailsPage: React.FC = () => {
   }, [isOfflineSqlite, householdId]);
 
   useEffect(() => {
+    setCompletionError(null);
     void loadFollowupNotes();
   }, [loadFollowupNotes]);
 
@@ -576,12 +577,19 @@ export const HouseholdDetailsPage: React.FC = () => {
                 {householdNoteFeedback && (
                   <div
                     role={householdNoteFeedback.kind === 'error' ? 'alert' : 'status'}
+                    className={householdNoteFeedback.kind === 'error' ? 'ss-neu-inset' : undefined}
                     style={{
                       fontSize: 12.5,
-                      color:
+                      padding: householdNoteFeedback.kind === 'error' ? '8px 10px' : 0,
+                      borderColor:
                         householdNoteFeedback.kind === 'error'
-                          ? 'var(--priority-1-text)'
-                          : 'var(--text-heading)',
+                          ? 'var(--priority-1-border)'
+                          : undefined,
+                      background:
+                        householdNoteFeedback.kind === 'error'
+                          ? 'var(--priority-1-surface)'
+                          : undefined,
+                      color: 'var(--text-heading)',
                     }}
                   >
                     {householdNoteFeedback.message}
@@ -617,7 +625,11 @@ export const HouseholdDetailsPage: React.FC = () => {
       {/* Member Health Info Modal */}
       <Modal
         open={Boolean(selectedMemberId)}
-        onClose={() => setSelectedMemberId(null)}
+        onClose={() => {
+          setSelectedMemberId(null);
+          setMemberNoteText('');
+          setMemberNoteFeedback(null);
+        }}
         title={memberDetail ? memberDetail.member.name : 'Member Health Information'}
         subtitle={
           memberDetail
@@ -672,12 +684,19 @@ export const HouseholdDetailsPage: React.FC = () => {
                 {memberNoteFeedback && (
                   <div
                     role={memberNoteFeedback.kind === 'error' ? 'alert' : 'status'}
+                    className={memberNoteFeedback.kind === 'error' ? 'ss-neu-inset' : undefined}
                     style={{
                       fontSize: 12.5,
-                      color:
+                      padding: memberNoteFeedback.kind === 'error' ? '8px 10px' : 0,
+                      borderColor:
                         memberNoteFeedback.kind === 'error'
-                          ? 'var(--priority-1-text)'
-                          : 'var(--text-heading)',
+                          ? 'var(--priority-1-border)'
+                          : undefined,
+                      background:
+                        memberNoteFeedback.kind === 'error'
+                          ? 'var(--priority-1-surface)'
+                          : undefined,
+                      color: 'var(--text-heading)',
                     }}
                   >
                     {memberNoteFeedback.message}

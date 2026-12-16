@@ -6,7 +6,7 @@ import { useDataMode } from '../../hooks/useDataMode';
 import { dataService } from '../../services/data/dataService';
 import { DEV_REFUSAL_EXAMPLES } from '../../mocks/development/alertsAndRefusalData';
 import { AlertStatus, EscalationAlertItem } from '../../types/domain';
-import { Card, EmptyState, ErrorState, LoadingSkeleton } from '../../components/common';
+import { Card, EmptyState, ErrorState, ExpandableSection, LoadingSkeleton } from '../../components/common';
 import { AlertCard } from '../../components/alerts/AlertCard';
 import { RefusalCard } from '../../components/alerts/RefusalCard';
 
@@ -83,22 +83,14 @@ export const AlertsPage: React.FC = () => {
     statusFilter === 'all' ? alerts : alerts.filter((a) => a.status === statusFilter);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      {/* Section 1: Escalation Alerts */}
+    <div className="ss-page-stack">
+      {/* Top Section: Escalation Alerts Header */}
       <Card padding={16} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-            flexWrap: 'wrap',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <AlertTriangle size={20} style={{ color: 'var(--text-heading)' }} />
+        <div className="ss-page-header">
+          <div className="ss-section-title-group">
+            <AlertTriangle size={20} style={{ color: 'var(--status-error-text)', flexShrink: 0 }} />
             <div>
-              <h2 style={{ fontSize: 18 }}>Escalation Alerts</h2>
+              <h2 style={{ fontSize: 19 }}>Escalation Alerts</h2>
               <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 2 }}>
                 {note || 'Danger-sign referrals and escalation notifications.'}
               </p>
@@ -147,19 +139,14 @@ export const AlertsPage: React.FC = () => {
         </div>
       )}
 
-      {/* Section 2: Refusal Cards */}
-      <Card padding={16} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <ShieldBan size={20} style={{ color: 'var(--accent-primary)' }} />
-          <div>
-            <h2 style={{ fontSize: 18 }}>Out-of-Scope Refusal Cards</h2>
-            <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 2 }}>
-              Displays backend refusal / redirect metadata when an inquiry falls outside protocol
-              scope. No refusal rules are computed on the frontend.
-            </p>
-          </div>
-        </div>
-
+      {/* Expandable Section: Out-of-Scope Refusal Cards */}
+      <ExpandableSection
+        variant="card"
+        title="Out-of-Scope Refusal Cards"
+        subtitle="Redirect guidance rendered when a query falls outside ASHA protocol scope"
+        icon={<ShieldBan size={18} />}
+        defaultExpanded={isDevelopmentFixture}
+      >
         {isDevelopmentFixture ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {DEV_REFUSAL_EXAMPLES.map((refusal) => (
@@ -172,7 +159,7 @@ export const AlertsPage: React.FC = () => {
             description="When POST /v1/ask returns refused: true, the assistant renders a RefusalCard directly in the conversation."
           />
         )}
-      </Card>
+      </ExpandableSection>
     </div>
   );
 };

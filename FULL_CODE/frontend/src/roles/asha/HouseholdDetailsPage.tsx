@@ -1,6 +1,18 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Calendar, CheckCircle2, Home, MapPin, Stethoscope, User, Users } from 'lucide-react';
+import {
+  ArrowLeft,
+  Calendar,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Home,
+  MapPin,
+  MessageSquarePlus,
+  Stethoscope,
+  User,
+  Users,
+} from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { useDataMode } from '../../hooks/useDataMode';
 import { useHouseholdDetail, useMemberDetail } from '../../hooks/useHouseholds';
@@ -11,6 +23,7 @@ import {
   Card,
   EmptyState,
   ErrorState,
+  ExpandableSection,
   Input,
   LoadingSkeleton,
   Modal,
@@ -168,6 +181,8 @@ export const HouseholdDetailsPage: React.FC = () => {
   const { isOfflineSqlite } = useDataMode();
   const { data, loading, error, refetch } = useHouseholdDetail(householdId);
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
+  const [expandedMembers, setExpandedMembers] = useState<Record<string, boolean>>({});
+  const [expandedDueItems, setExpandedDueItems] = useState<Record<string, boolean>>({});
   const [completingKey, setCompletingKey] = useState<string | null>(null);
   const [completionError, setCompletionError] = useState<string | null>(null);
   const {
@@ -369,70 +384,131 @@ export const HouseholdDetailsPage: React.FC = () => {
               />
             ) : (
               <div className="ss-grid ss-grid-2">
-                {data.members.map((m) => (
-                  <div
-                    key={m.member_id}
-                    className="ss-neu-inset"
-                    style={{
-                      padding: 14,
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 10,
-                    }}
-                  >
+                {data.members.map((m) => {
+                  const isExpanded = Boolean(expandedMembers[m.member_id]);
+                  return (
                     <div
+                      key={m.member_id}
+                      className="ss-neu-inset"
                       style={{
+                        padding: 14,
                         display: 'flex',
-                        alignItems: 'flex-start',
-                        justifyContent: 'space-between',
-                        gap: 8,
-                        flexWrap: 'wrap',
+                        flexDirection: 'column',
+                        gap: 10,
                       }}
                     >
-                      <div>
-                        <strong style={{ fontSize: 15 }}>{m.name}</strong>
-                        <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-                          {m.relation} · {m.sex} · {m.dob ? `DOB ${m.dob}` : 'DOB N/A'}
+                      {/* Level 1: Member Summary */}
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'flex-start',
+                          justifyContent: 'space-between',
+                          gap: 8,
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <strong style={{ fontSize: 15, overflowWrap: 'anywhere' }}>
+                            {m.name}
+                          </strong>
+                          <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+                            {m.relation} · {m.sex}
+                            {m.due_items_count > 0
+                              ? ` · ${m.due_items_count} due`
+                              : ''}
+                          </div>
+                        </div>
+                        {m.highest_priority ? (
+                          <PriorityBadge priority={m.highest_priority} />
+                        ) : (
+                          <span className="ss-badge ss-badge-success">No Due Items</span>
+                        )}
+                      </div>
+
+                      {/* Level 2: Expandable Member Metadata */}
+                      <div
+                        className="ss-disclosure-panel"
+                        data-open={isExpanded ? 'true' : 'false'}
+                        aria-hidden={!isExpanded}
+                      >
+                        <div className="ss-disclosure-inner">
+                          <div
+                            style={{
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: 8,
+                              paddingTop: 6,
+                              borderTop: '1px solid var(--border-subtle)',
+                            }}
+                          >
+                            <div className="ss-kv-grid">
+                              <div>
+                                <div className="ss-kv-label">Member ID</div>
+                                <div className="ss-kv-value" style={{ fontFamily: 'var(--font-mono)' }}>
+                                  {m.member_id}
+                                </div>
+                              </div>
+                              <div>
+                                <div className="ss-kv-label">Date of Birth</div>
+                                <div className="ss-kv-value">{m.dob || 'Not recorded'}</div>
+                              </div>
+                            </div>
+                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                              {m.pregnant === 'Y' && (
+                                <span className="ss-badge ss-badge-info">Pregnant</span>
+                              )}
+                              {m.ncd_condition && (
+                                <span className="ss-badge ss-badge-warning">
+                                  NCD: {m.ncd_condition}
+                                </span>
+                              )}
+                            </div>
+                          </div>
                         </div>
                       </div>
-                      {m.highest_priority ? (
-                        <PriorityBadge priority={m.highest_priority} />
-                      ) : (
-                        <span className="ss-badge ss-badge-neutral">No Due Items</span>
-                      )}
-                    </div>
 
-                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                      <span className="ss-badge ss-badge-neutral" style={{ fontFamily: 'var(--font-mono)' }}>
-                        {m.member_id}
-                      </span>
-                      {m.pregnant === 'Y' && <span className="ss-badge ss-badge-soft">Pregnant</span>}
-                      {m.ncd_condition && (
-                        <span className="ss-badge ss-badge-soft">NCD: {m.ncd_condition}</span>
-                      )}
-                      {m.due_items_count > 0 && (
-                        <span className="ss-badge ss-badge-p2">
-                          {m.due_items_count} due item{m.due_items_count === 1 ? '' : 's'}
-                        </span>
-                      )}
-                    </div>
-
-                    <div>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => {
-                          setMemberNoteText('');
-                          setMemberNoteFeedback(null);
-                          setSelectedMemberId(m.member_id);
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 8,
+                          flexWrap: 'wrap',
                         }}
-                        leftIcon={<Stethoscope size={14} />}
                       >
-                        Available Health Info
-                      </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          aria-expanded={isExpanded}
+                          onClick={() =>
+                            setExpandedMembers((prev) => ({
+                              ...prev,
+                              [m.member_id]: !prev[m.member_id],
+                            }))
+                          }
+                          rightIcon={
+                            isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />
+                          }
+                        >
+                          {isExpanded ? 'Hide Details' : 'View Details'}
+                        </Button>
+
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            setMemberNoteText('');
+                            setMemberNoteFeedback(null);
+                            setSelectedMemberId(m.member_id);
+                          }}
+                          leftIcon={<Stethoscope size={14} />}
+                        >
+                          Health Record
+                        </Button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </Card>
@@ -459,6 +535,7 @@ export const HouseholdDetailsPage: React.FC = () => {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {data.due_items.map((item) => {
                   const key = `${item.member_id}-${item.due_item}`;
+                  const isItemExpanded = Boolean(expandedDueItems[key]);
                   return (
                     <div
                       key={key}
@@ -466,45 +543,122 @@ export const HouseholdDetailsPage: React.FC = () => {
                       style={{
                         padding: 12,
                         display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 10,
-                        flexWrap: 'wrap',
+                        flexDirection: 'column',
+                        gap: 8,
                       }}
                     >
-                      <div>
-                        <div style={{ fontWeight: 700, fontSize: 14 }}>
-                          {item.member_name} — {item.due_item}
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 10,
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div style={{ fontWeight: 700, fontSize: 14, overflowWrap: 'anywhere' }}>
+                            {item.member_name} — {item.due_item}
+                          </div>
+                          <div
+                            style={{
+                              fontSize: 12.5,
+                              color: 'var(--text-secondary)',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 8,
+                              marginTop: 3,
+                              flexWrap: 'wrap',
+                            }}
+                          >
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                              <Calendar size={13} />
+                              {item.due_date || 'Date not recorded'}
+                            </span>
+                          </div>
                         </div>
-                        <div
-                          style={{
-                            fontSize: 12.5,
-                            color: 'var(--text-secondary)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 8,
-                            marginTop: 3,
-                            flexWrap: 'wrap',
-                          }}
-                        >
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                            <Calendar size={13} />
-                            {item.due_date || 'Date not recorded'}
-                          </span>
-                          <span>· {item.source_section}</span>
-                          {item.completed_at && (
-                            <span>· Completed {new Date(item.completed_at).toLocaleString()}</span>
+
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                          <PriorityBadge priority={item.priority} highRisk={item.is_high_risk} />
+                          {item.completed_at ? (
+                            <span className="ss-badge ss-badge-success">
+                              <CheckCircle2 size={12} /> Completed
+                            </span>
+                          ) : (
+                            <StatusBadge status={item.status} />
                           )}
                         </div>
                       </div>
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                        <PriorityBadge priority={item.priority} highRisk={item.is_high_risk} />
-                        <StatusBadge status={item.status} />
-                        {item.completed_at ? (
-                          <span className="ss-badge ss-badge-p2">
-                            <CheckCircle2 size={12} /> Completed
-                          </span>
-                        ) : (
+
+                      <div
+                        className="ss-disclosure-panel"
+                        data-open={isItemExpanded ? 'true' : 'false'}
+                        aria-hidden={!isItemExpanded}
+                      >
+                        <div className="ss-disclosure-inner">
+                          <div
+                            style={{
+                              paddingTop: 8,
+                              borderTop: '1px solid var(--border-subtle)',
+                            }}
+                          >
+                            <div className="ss-kv-grid">
+                              <div>
+                                <div className="ss-kv-label">Member ID</div>
+                                <div className="ss-kv-value" style={{ fontFamily: 'var(--font-mono)' }}>
+                                  {item.member_id}
+                                </div>
+                              </div>
+                              <div>
+                                <div className="ss-kv-label">Protocol Section</div>
+                                <div className="ss-kv-value">{item.source_section}</div>
+                              </div>
+                              <div>
+                                <div className="ss-kv-label">Rule ID</div>
+                                <div className="ss-kv-value" style={{ fontFamily: 'var(--font-mono)' }}>
+                                  {item.rule_id}
+                                </div>
+                              </div>
+                              {item.completed_at && (
+                                <div>
+                                  <div className="ss-kv-label">Completed At</div>
+                                  <div className="ss-kv-value">
+                                    {new Date(item.completed_at).toLocaleString()}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 8,
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          aria-expanded={isItemExpanded}
+                          onClick={() =>
+                            setExpandedDueItems((prev) => ({
+                              ...prev,
+                              [key]: !prev[key],
+                            }))
+                          }
+                          rightIcon={
+                            isItemExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />
+                          }
+                        >
+                          {isItemExpanded ? 'Hide Details' : 'View Details'}
+                        </Button>
+
+                        {!item.completed_at &&
                           isOfflineSqlite &&
                           user?.ashaId === item.asha_id && (
                             <Button
@@ -533,8 +687,7 @@ export const HouseholdDetailsPage: React.FC = () => {
                             >
                               Complete
                             </Button>
-                          )
-                        )}
+                          )}
                       </div>
                     </div>
                   );
@@ -543,80 +696,88 @@ export const HouseholdDetailsPage: React.FC = () => {
             )}
 
             {isOfflineSqlite && (
-              <div
-                className="ss-neu-inset"
-                style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}
+              <ExpandableSection
+                title="Household Follow-up Notes (Offline)"
+                subtitle="Record typed or Telugu voice follow-up notes"
+                icon={<MessageSquarePlus size={16} />}
+                badge={
+                  followupNotes.length > 0 ? (
+                    <span className="ss-badge ss-badge-info">{followupNotes.length}</span>
+                  ) : undefined
+                }
               >
-                <strong style={{ fontSize: 13.5, color: 'var(--text-heading)' }}>
-                  Household Follow-up Notes (Offline)
-                </strong>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-                  <div style={{ flex: 1, minWidth: 210 }}>
-                    <Input
-                      placeholder="Type or dictate Telugu follow-up note..."
-                      aria-label="Household follow-up note"
-                      value={householdNoteText}
-                      onChange={(e) => setHouseholdNoteText(e.target.value)}
-                    />
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                    <div style={{ flex: 1, minWidth: 200 }}>
+                      <Input
+                        placeholder="Type or dictate Telugu follow-up note..."
+                        aria-label="Household follow-up note"
+                        value={householdNoteText}
+                        onChange={(e) => setHouseholdNoteText(e.target.value)}
+                      />
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      loading={savingHouseholdNote}
+                      disabled={!householdNoteText.trim() || savingHouseholdNote}
+                      onClick={() => void handleSaveFollowupNote(null)}
+                    >
+                      Save Note
+                    </Button>
                   </div>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    loading={savingHouseholdNote}
-                    disabled={!householdNoteText.trim() || savingHouseholdNote}
-                    onClick={() => void handleSaveFollowupNote(null)}
-                  >
-                    Save Note
-                  </Button>
-                </div>
-                <VoiceNoteControl
-                  currentValue={householdNoteText}
-                  onInsertTranscript={setHouseholdNoteText}
-                  disabled={savingHouseholdNote}
-                />
-                {householdNoteFeedback && (
-                  <div
-                    role={householdNoteFeedback.kind === 'error' ? 'alert' : 'status'}
-                    className={householdNoteFeedback.kind === 'error' ? 'ss-neu-inset' : undefined}
-                    style={{
-                      fontSize: 12.5,
-                      padding: householdNoteFeedback.kind === 'error' ? '8px 10px' : 0,
-                      borderColor:
-                        householdNoteFeedback.kind === 'error'
-                          ? 'var(--priority-1-border)'
-                          : undefined,
-                      background:
-                        householdNoteFeedback.kind === 'error'
-                          ? 'var(--priority-1-surface)'
-                          : undefined,
-                      color: 'var(--text-heading)',
-                    }}
-                  >
-                    {householdNoteFeedback.message}
-                  </div>
-                )}
-                {followupNotes.length > 0 && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    {followupNotes.slice(0, 5).map((n) => (
-                      <div
-                        key={n.note_id}
-                        style={{
-                          fontSize: 12.5,
-                          color: 'var(--text-secondary)',
-                          paddingTop: 6,
-                          borderTop: '1px solid var(--border-subtle)',
-                        }}
-                      >
-                        <div>{n.note_text}</div>
-                        <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
-                          {n.member_name ? `${n.member_name} · ` : 'Household · '}
-                          {new Date(n.created_at).toLocaleString()}
+                  <VoiceNoteControl
+                    currentValue={householdNoteText}
+                    onInsertTranscript={setHouseholdNoteText}
+                    disabled={savingHouseholdNote}
+                  />
+                  {householdNoteFeedback && (
+                    <div
+                      role={householdNoteFeedback.kind === 'error' ? 'alert' : 'status'}
+                      className={householdNoteFeedback.kind === 'error' ? 'ss-neu-inset' : undefined}
+                      style={{
+                        fontSize: 12.5,
+                        padding: householdNoteFeedback.kind === 'error' ? '8px 10px' : 0,
+                        borderColor:
+                          householdNoteFeedback.kind === 'error'
+                            ? 'var(--status-error-border)'
+                            : undefined,
+                        background:
+                          householdNoteFeedback.kind === 'error'
+                            ? 'var(--status-error-bg)'
+                            : undefined,
+                        color:
+                          householdNoteFeedback.kind === 'error'
+                            ? 'var(--status-error-text)'
+                            : 'var(--status-success-text)',
+                      }}
+                    >
+                      {householdNoteFeedback.message}
+                    </div>
+                  )}
+                  {followupNotes.length > 0 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      {followupNotes.slice(0, 5).map((n) => (
+                        <div
+                          key={n.note_id}
+                          style={{
+                            fontSize: 12.5,
+                            color: 'var(--text-secondary)',
+                            paddingTop: 6,
+                            borderTop: '1px solid var(--border-subtle)',
+                          }}
+                        >
+                          <div>{n.note_text}</div>
+                          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
+                            {n.member_name ? `${n.member_name} · ` : 'Household · '}
+                            {new Date(n.created_at).toLocaleString()}
+                          </div>
                         </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </ExpandableSection>
             )}
           </Card>
         </>
@@ -690,13 +851,16 @@ export const HouseholdDetailsPage: React.FC = () => {
                       padding: memberNoteFeedback.kind === 'error' ? '8px 10px' : 0,
                       borderColor:
                         memberNoteFeedback.kind === 'error'
-                          ? 'var(--priority-1-border)'
+                          ? 'var(--status-error-border)'
                           : undefined,
                       background:
                         memberNoteFeedback.kind === 'error'
-                          ? 'var(--priority-1-surface)'
+                          ? 'var(--status-error-bg)'
                           : undefined,
-                      color: 'var(--text-heading)',
+                      color:
+                        memberNoteFeedback.kind === 'error'
+                          ? 'var(--status-error-text)'
+                          : 'var(--status-success-text)',
                     }}
                   >
                     {memberNoteFeedback.message}

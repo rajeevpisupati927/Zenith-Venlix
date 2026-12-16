@@ -1,7 +1,7 @@
-import React from 'react';
-import { ChevronRight, Home, MapPin, Users } from 'lucide-react';
+import React, { useId, useState } from 'react';
+import { ChevronDown, ChevronRight, ChevronUp, Home, MapPin, Users } from 'lucide-react';
 import { HouseholdSummaryOut } from '../../types/domain';
-import { Card, PriorityBadge } from '../common';
+import { Button, Card, PriorityBadge } from '../common';
 
 interface HouseholdCardProps {
   household: HouseholdSummaryOut;
@@ -9,12 +9,16 @@ interface HouseholdCardProps {
 }
 
 export const HouseholdCard: React.FC<HouseholdCardProps> = ({ household, onOpen }) => {
+  const [expanded, setExpanded] = useState(false);
+  const detailsId = useId();
+
   return (
     <Card
       interactive
       padding={16}
-      style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+      style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
     >
+      {/* Level 1 — Summary View */}
       <div
         style={{
           display: 'flex',
@@ -46,13 +50,17 @@ export const HouseholdCard: React.FC<HouseholdCardProps> = ({ household, onOpen 
             </h3>
             <div
               style={{
-                fontFamily: 'var(--font-mono)',
-                fontSize: 12,
-                color: 'var(--text-muted)',
+                fontSize: 12.5,
+                color: 'var(--text-secondary)',
                 marginTop: 2,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                flexWrap: 'wrap',
               }}
             >
-              {household.household_id}
+              <MapPin size={13} />
+              <span>{household.village}</span>
             </div>
           </div>
         </div>
@@ -60,49 +68,89 @@ export const HouseholdCard: React.FC<HouseholdCardProps> = ({ household, onOpen 
         {household.highest_priority ? (
           <PriorityBadge priority={household.highest_priority} />
         ) : (
-          <span className="ss-badge ss-badge-neutral">No Pending Visits</span>
+          <span className="ss-badge ss-badge-success">Up to Date</span>
         )}
+      </div>
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 13 }}>
+        <span className="ss-badge ss-badge-neutral">
+          <Users size={13} />
+          {household.members_count} members
+        </span>
+        <span
+          className={
+            (household.due_items_count ?? 0) > 0 ? 'ss-badge ss-badge-warning' : 'ss-badge ss-badge-neutral'
+          }
+        >
+          {household.due_items_count ?? 0} due item{(household.due_items_count ?? 0) === 1 ? '' : 's'}
+        </span>
+      </div>
+
+      {/* Level 2 — Expanded Detail View */}
+      <div
+        id={detailsId}
+        className="ss-disclosure-panel"
+        data-open={expanded ? 'true' : 'false'}
+        aria-hidden={!expanded}
+      >
+        <div className="ss-disclosure-inner">
+          <div className="ss-neu-inset" style={{ padding: 12 }}>
+            <div className="ss-kv-grid">
+              <div>
+                <div className="ss-kv-label">Household ID</div>
+                <div className="ss-kv-value" style={{ fontFamily: 'var(--font-mono)' }}>
+                  {household.household_id}
+                </div>
+              </div>
+              <div>
+                <div className="ss-kv-label">Head Member ID</div>
+                <div className="ss-kv-value" style={{ fontFamily: 'var(--font-mono)' }}>
+                  {household.head_member_id}
+                </div>
+              </div>
+              <div>
+                <div className="ss-kv-label">Assigned ASHA</div>
+                <div className="ss-kv-value">
+                  {household.asha_name} ({household.asha_id})
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
 
       <div
         style={{
           display: 'flex',
           alignItems: 'center',
-          gap: 16,
-          flexWrap: 'wrap',
-          fontSize: 13,
-          color: 'var(--text-secondary)',
-        }}
-      >
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-          <MapPin size={14} />
-          {household.village}
-        </span>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-          <Users size={14} />
-          {household.members_count} members
-        </span>
-        <span className="ss-badge ss-badge-soft">
-          {household.due_items_count ?? 0} due item{(household.due_items_count ?? 0) === 1 ? '' : 's'}
-        </span>
-      </div>
-
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'flex-end',
+          justifyContent: 'space-between',
+          gap: 8,
           paddingTop: 8,
           borderTop: '1px solid var(--border-subtle)',
+          flexWrap: 'wrap',
         }}
       >
-        <button
+        <Button
           type="button"
-          className="ss-btn ss-btn-secondary ss-btn-sm"
-          onClick={() => onOpen(household.household_id)}
+          size="sm"
+          variant="ghost"
+          aria-expanded={expanded}
+          aria-controls={detailsId}
+          onClick={() => setExpanded((v) => !v)}
+          rightIcon={expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
         >
-          <span>Open Household</span>
-          <ChevronRight size={14} />
-        </button>
+          {expanded ? 'Hide Details' : 'View Details'}
+        </Button>
+
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          onClick={() => onOpen(household.household_id)}
+          rightIcon={<ChevronRight size={14} />}
+        >
+          Open Household
+        </Button>
       </div>
     </Card>
   );

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Calendar, Database, RefreshCw, User } from 'lucide-react';
 import { AuthUser, SyncStatusSummary } from '../../types/domain';
 import { AppLogo, ThemeToggle } from '../common';
@@ -27,46 +27,51 @@ export const Header: React.FC<HeaderProps> = ({
   syncing = false,
   profilePath,
 }) => {
+  const location = useLocation();
+  const isProfileActive = location.pathname.startsWith(profilePath);
+
   const syncBadge = (() => {
     if (!isOfflineSqlite || !syncSummary) return null;
     if (syncing) {
-      return { className: 'ss-badge ss-badge-soft', label: 'Syncing...', title: 'Synchronizing queued records' };
+      return { className: 'ss-badge ss-badge-info', label: 'Syncing...', title: 'Synchronizing queued records' };
     }
     if (syncSummary.conflict > 0) {
       return {
-        className: 'ss-badge ss-badge-p1',
+        className: 'ss-badge ss-badge-error',
         label: `${syncSummary.conflict} Conflict`,
         title: syncSummary.lastError || 'Sync conflict requires review in Profile',
       };
     }
     if (syncSummary.failed > 0) {
       return {
-        className: 'ss-badge ss-badge-p1',
+        className: 'ss-badge ss-badge-error',
         label: `${syncSummary.failed} Sync Err`,
         title: syncSummary.lastError || 'Sync failed — saved locally, retry in Profile',
       };
     }
     if (syncSummary.pending > 0) {
       return {
-        className: 'ss-badge ss-badge-p3',
+        className: 'ss-badge ss-badge-warning',
         label: `${syncSummary.pending} Pending`,
         title: 'Saved locally — waiting to sync with backend',
       };
     }
     return {
-      className: 'ss-badge ss-badge-p2',
+      className: 'ss-badge ss-badge-success',
       label: 'Synced',
       title: 'All queued updates synced with trusted backend',
     };
   })();
+
   return (
     <header className="ss-header">
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
-        <AppLogo size={34} className="ss-mobile-brand-dot" />
+        <AppLogo size={32} className="ss-mobile-brand-dot" />
         <div style={{ minWidth: 0, flex: 1 }}>
           <h1
             style={{
-              fontSize: 17,
+              fontSize: 16.5,
+              lineHeight: 1.2,
               whiteSpace: 'nowrap',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
@@ -77,22 +82,28 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          flexShrink: 0,
+        }}
+      >
         <span
-          className={`${isDevDateOverride ? 'ss-badge ss-badge-p3' : 'ss-badge ss-badge-soft'} ss-header-meta-hide-sm`}
+          className={`${isDevDateOverride ? 'ss-badge ss-badge-warning' : 'ss-badge ss-badge-info'} ss-header-meta-hide-md`}
           title={
             isDevDateOverride
               ? 'Dev evaluation reference date override active'
               : 'Device local calendar date'
           }
-          style={{ display: 'inline-flex' }}
         >
           <Calendar size={12} />
           <span>{operationalDate}</span>
         </span>
 
         <span
-          className={`${isDevelopmentFixture ? 'ss-badge ss-badge-p3' : 'ss-badge ss-badge-p2'} ss-header-meta-hide-sm`}
+          className={`${isDevelopmentFixture ? 'ss-badge ss-badge-warning' : 'ss-badge ss-badge-info'} ss-header-meta-hide-sm`}
           title={
             isDevelopmentFixture
               ? 'Using clearly labelled development fixtures'
@@ -112,7 +123,7 @@ export const Header: React.FC<HeaderProps> = ({
             to={profilePath}
             className={syncBadge.className}
             title={syncBadge.title}
-            style={{ textDecoration: 'none' }}
+            style={{ textDecoration: 'none', minHeight: 30 }}
           >
             <RefreshCw size={11} />
             <span>{syncBadge.label}</span>
@@ -124,8 +135,16 @@ export const Header: React.FC<HeaderProps> = ({
         <Link
           to={profilePath}
           aria-label={`Profile (${user.displayName})`}
-          className="ss-btn ss-btn-secondary ss-btn-sm"
-          style={{ minWidth: 40, padding: '6px 10px', textDecoration: 'none' }}
+          aria-current={isProfileActive ? 'page' : undefined}
+          className={`ss-btn ss-btn-sm ${isProfileActive ? 'ss-btn-primary' : 'ss-btn-secondary'}`}
+          style={{
+            minWidth: 38,
+            width: 38,
+            height: 36,
+            padding: 0,
+            textDecoration: 'none',
+            borderRadius: 10,
+          }}
         >
           <User size={16} />
         </Link>

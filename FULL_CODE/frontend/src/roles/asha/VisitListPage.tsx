@@ -103,20 +103,12 @@ export const VisitListPage: React.FC = () => {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* Filters & Search Card */}
+    <div className="ss-page-stack">
+      {/* Top Section & Filters */}
       <Card padding={16} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 10,
-            flexWrap: 'wrap',
-          }}
-        >
+        <div className="ss-page-header">
           <div>
-            <h2 style={{ fontSize: 18 }}>Daily Visit List</h2>
+            <h2 style={{ fontSize: 19 }}>Daily Visit List</h2>
             <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 2 }}>
               Prioritized home visits for {data?.asha.asha_name || ashaId} ·{' '}
               {data ? `${filteredItems.length} of ${data.total_items} items` : 'Loading...'}
@@ -315,7 +307,7 @@ export const VisitListPage: React.FC = () => {
               <PriorityBadge priority={selectedVisit.priority} highRisk={selectedVisit.is_high_risk} />
               <StatusBadge status={selectedVisit.status} />
               {selectedVisit.completed_at && (
-                <span className="ss-badge ss-badge-p2">
+                <span className="ss-badge ss-badge-success">
                   <CheckCircle2 size={12} /> Completed
                 </span>
               )}
@@ -395,12 +387,16 @@ export const VisitListPage: React.FC = () => {
                   fontSize: 13,
                   borderColor:
                     completionFeedback.kind === 'error'
-                      ? 'var(--priority-1-border)'
-                      : 'var(--accent-soft-border)',
+                      ? 'var(--status-error-border)'
+                      : 'var(--status-success-border)',
                   background:
                     completionFeedback.kind === 'error'
-                      ? 'var(--priority-1-surface)'
-                      : 'var(--accent-gradient-soft)',
+                      ? 'var(--status-error-bg)'
+                      : 'var(--status-success-bg)',
+                  color:
+                    completionFeedback.kind === 'error'
+                      ? 'var(--status-error-text)'
+                      : 'var(--status-success-text)',
                 }}
               >
                 {completionFeedback.message}

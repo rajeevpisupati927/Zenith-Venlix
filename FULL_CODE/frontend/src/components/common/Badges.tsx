@@ -23,7 +23,7 @@ export const PriorityBadge: React.FC<{ priority: VisitPriority | number; highRis
 export const StatusBadge: React.FC<{ status: VisitStatus | string }> = ({ status }) => {
   if (status === 'overdue') {
     return (
-      <span className="ss-badge ss-badge-p1">
+      <span className="ss-badge ss-badge-error">
         <Clock size={12} />
         Overdue
       </span>
@@ -31,7 +31,7 @@ export const StatusBadge: React.FC<{ status: VisitStatus | string }> = ({ status
   }
   if (status === 'due_today') {
     return (
-      <span className="ss-badge ss-badge-soft">
+      <span className="ss-badge ss-badge-warning">
         <CalendarCheck size={12} />
         Due Today
       </span>
@@ -39,11 +39,14 @@ export const StatusBadge: React.FC<{ status: VisitStatus | string }> = ({ status
   }
   if (status === 'due_this_week') {
     return (
-      <span className="ss-badge ss-badge-neutral">
+      <span className="ss-badge ss-badge-info">
         <CalendarClock size={12} />
         Due This Week
       </span>
     );
+  }
+  if (status === 'completed' || status === 'synced' || status === 'resolved') {
+    return <span className="ss-badge ss-badge-success">{status}</span>;
   }
   return <span className="ss-badge ss-badge-neutral">{status}</span>;
 };

@@ -45,13 +45,20 @@ export const HouseholdsPage: React.FC = () => {
   }, [data?.households, searchQuery]);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div className="ss-page-stack">
       <Card padding={16} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div>
-          <h2 style={{ fontSize: 18 }}>Assigned Households</h2>
-          <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 2 }}>
-            Select a household to inspect members, available clinical context, and due visits.
-          </p>
+        <div className="ss-page-header">
+          <div>
+            <h2 style={{ fontSize: 19 }}>Assigned Households</h2>
+            <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 2 }}>
+              Select a household to inspect members, available health context, and due visits.
+            </p>
+          </div>
+          {data && (
+            <span className="ss-badge ss-badge-info">
+              {filteredHouseholds.length} household{filteredHouseholds.length === 1 ? '' : 's'}
+            </span>
+          )}
         </div>
 
         <div className="ss-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))' }}>

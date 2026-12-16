@@ -8,6 +8,7 @@ import {
   Card,
   EmptyState,
   ErrorState,
+  ExpandableSection,
   FormattedProtocolText,
   LoadingSkeleton,
   Modal,
@@ -54,47 +55,62 @@ export const AIAssistantPage: React.FC = () => {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* Integration Status Banner */}
-      <Card
-        padding={14}
-        style={{
-          background: 'var(--accent-gradient-soft)',
-          borderColor: 'var(--accent-soft-border)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 12,
-          flexWrap: 'wrap',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, flex: 1, minWidth: 220 }}>
-          <Info size={18} style={{ flexShrink: 0, marginTop: 2, color: 'var(--text-heading)' }} />
-          <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-            <strong style={{ color: 'var(--text-heading)', display: 'block' }}>
+    <div className="ss-page-stack">
+      {/* Compact Top Header + Progressive Integration Status */}
+      <Card padding={14} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div className="ss-page-header" style={{ alignItems: 'center' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
+            <BotMessageSquare size={20} style={{ color: 'var(--accent-primary)', flexShrink: 0 }} />
+            <div style={{ minWidth: 0 }}>
+              <h2 style={{ fontSize: 18 }}>AI Health Assistant</h2>
+              <p style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+                Protocol-grounded guidance with automatic danger-sign escalation
+              </p>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <span
+              className={
+                isPreviewMode || health?.status === 'pending_native_ai'
+                  ? 'ss-badge ss-badge-warning'
+                  : health?.status === 'ok'
+                    ? 'ss-badge ss-badge-success'
+                    : 'ss-badge ss-badge-info'
+              }
+            >
               {isPreviewMode
-                ? 'AI Health Assistant — UI Preview Mode (Backend Pending)'
+                ? 'UI Preview'
                 : health?.status === 'pending_native_ai'
-                  ? 'AI Health Assistant — On-Device Native AI Pending (Akhil)'
-                  : 'AI Health Assistant — Live /v1/ask Endpoint'}
-            </strong>
-            {isPreviewMode
-              ? 'Akhil’s POST /v1/ask and GET /v1/sections/{id} services are not yet connected. Preview responses validate chat, citation, escalation, and refusal layouts without generating clinical medical advice.'
-              : health?.status === 'pending_native_ai'
-                ? String(health.note || 'Waiting for Akhil’s native on-device AI plugin.')
-                : `Backend status: ${health?.status || 'checking...'}`}
+                  ? 'Native AI Pending'
+                  : `API: ${health?.status || 'checking'}`}
+            </span>
+
+            {messages.length > 0 && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={clearHistory}
+                leftIcon={<Trash2 size={14} />}
+              >
+                Clear
+              </Button>
+            )}
           </div>
         </div>
 
-        {messages.length > 0 && (
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={clearHistory}
-            leftIcon={<Trash2 size={14} />}
+        {(isPreviewMode || health?.status === 'pending_native_ai') && (
+          <ExpandableSection
+            title="Integration & Safety Notice"
+            subtitle="View backend connection status details"
+            icon={<Info size={15} />}
           >
-            Clear History
-          </Button>
+            <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+              {isPreviewMode
+                ? 'Akhil’s POST /v1/ask and GET /v1/sections/{id} services are not yet connected. Preview responses validate chat, citation, escalation, and refusal layouts without generating clinical medical advice.'
+                : String(health?.note || 'Waiting for Akhil’s native on-device AI plugin.')}
+            </p>
+          </ExpandableSection>
         )}
       </Card>
 

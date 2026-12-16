@@ -245,9 +245,9 @@ export const VoiceNoteControl: React.FC<VoiceNoteControlProps> = ({
           style={{
             padding: '8px 10px',
             fontSize: 12.5,
-            color: 'var(--text-heading)',
-            borderColor: 'var(--priority-1-border)',
-            background: 'var(--priority-1-surface)',
+            color: 'var(--status-error-text)',
+            borderColor: 'var(--status-error-border)',
+            background: 'var(--status-error-bg)',
           }}
         >
           {errorMsg}

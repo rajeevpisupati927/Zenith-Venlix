@@ -10,3 +10,4 @@ export { ThemeToggle } from './ThemeToggle';
 export { AppLogo } from './AppLogo';
 export { FormattedProtocolText, renderInlineMarkdown } from './FormattedProtocolText';
 export { VoiceNoteControl } from './VoiceNoteControl';
+export { ExpandableSection } from './ExpandableSection';

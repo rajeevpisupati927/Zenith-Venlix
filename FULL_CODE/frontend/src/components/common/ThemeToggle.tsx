@@ -13,7 +13,7 @@ export const ThemeToggle: React.FC<{ compact?: boolean }> = ({ compact = false }
         className="ss-btn ss-btn-secondary ss-btn-sm"
         aria-label={`Switch to ${resolvedTheme === 'dark' ? 'light' : 'dark'} theme`}
         title={`Theme: ${resolvedTheme} (${preference})`}
-        style={{ minWidth: 40, padding: '6px 10px' }}
+        style={{ minWidth: 38, width: 38, height: 36, padding: 0, borderRadius: 10 }}
       >
         {resolvedTheme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
       </button>

@@ -1,0 +1,21 @@
+# Synthetic hackathon data and downloaded models must never be committed
+data/
+models/
+.env
+.venv/
+venv/
+node_modules/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/
+*.gguf
+*.onnx
+
+# Intermediate evaluation/debug outputs (kept separate from submission/)
+submission_dev/
+score.json
+debug_outputs/
+
+# Note: Do NOT add *.csv or *.jsonl here so submission/H5_visit_list.csv
+# and submission/H5_answers.jsonl remain tracked by Git.

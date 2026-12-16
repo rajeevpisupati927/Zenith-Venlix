@@ -1,0 +1,28 @@
+{
+  "model_names": [
+    "Qwen2.5-0.5B-Instruct q4_k_m (GGUF)",
+    "multilingual-e5-small ONNX (model.onnx)"
+  ],
+  "model_size_mb": 933.4,
+  "peak_ram_mb": 1527.4,
+  "median_latency_ms_cpu": 2184.55,
+  "offline": true,
+  "n_test_questions": 200,
+  "p95_latency_ms_cpu": 4137.84,
+  "mean_latency_ms_cpu": 1784.71,
+  "load_time_ms": 3526.4,
+  "model_file_sizes_mb": {
+    "llm_gguf": 468.64,
+    "e5_onnx": 448.43,
+    "e5_tokenizer": 16.29
+  },
+  "index_size_mb": 0.29,
+  "torch_imported": false,
+  "transformers_imported": false,
+  "llm_threads": 4,
+  "emb_threads": 2,
+  "cpu": "Intel64 Family 6 Model 170 Stepping 4, GenuineIntel",
+  "logical_cpus": 18,
+  "os": "Windows-11-10.0.26300-SP0",
+  "python": "3.13.14"
+}

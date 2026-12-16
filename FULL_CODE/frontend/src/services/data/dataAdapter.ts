@@ -1,4 +1,5 @@
 import {
+  AlertStatus,
   AshaListOut,
   DataHealthOut,
   DataSourceMode,
@@ -6,6 +7,8 @@ import {
   HouseholdDetailOut,
   HouseholdListOut,
   MemberDetailOut,
+  OfflinePackageStatusOut,
+  VisitCompletionResult,
   VisitListFilters,
   VisitListOut,
 } from '../../types/domain';
@@ -23,6 +26,7 @@ import {
 import { DEV_ESCALATION_ALERTS } from '../../mocks/development/alertsAndRefusalData';
 import { API_CONFIG } from '../api/apiConfig';
 import { ApiClientError, requestJson } from '../api/apiClient';
+import { offlineDataService } from '../../storage/offlineDataService';
 
 export interface DataAdapter {
   readonly sourceMode: DataSourceMode;
@@ -37,6 +41,79 @@ export interface DataAdapter {
     isBackendSupported: boolean;
     note?: string;
   }>;
+  completeVisit?(params: {
+    memberId: string;
+    dueItem: string;
+    ashaId: string;
+    notes?: string;
+  }): Promise<VisitCompletionResult>;
+  updateAlertStatus?(params: {
+    alert: EscalationAlertItem;
+    ashaId: string;
+    nextStatus: AlertStatus;
+  }): Promise<{ alert_id: string; status: AlertStatus; updated_at: string }>;
+  getPackageStatus?(): Promise<OfflinePackageStatusOut>;
+  getMemberContextForAI?(memberId: string): Promise<MemberDetailOut>;
+}
+
+/**
+ * Phone-only offline SQLite adapter backed by Capacitor SQLite + TypeScript VIS engine.
+ */
+export class OfflineDataAdapter implements DataAdapter {
+  readonly sourceMode: DataSourceMode = 'offline_sqlite';
+
+  getHealth(): Promise<DataHealthOut> {
+    return offlineDataService.getHealth();
+  }
+
+  getAshas(): Promise<AshaListOut> {
+    return offlineDataService.getAshas();
+  }
+
+  getVisitList(ashaId: string, filters?: VisitListFilters): Promise<VisitListOut> {
+    return offlineDataService.getVisitList(ashaId, filters);
+  }
+
+  getHouseholds(params?: { ashaId?: string; village?: string }): Promise<HouseholdListOut> {
+    return offlineDataService.getHouseholds(params);
+  }
+
+  getHousehold(householdId: string): Promise<HouseholdDetailOut> {
+    return offlineDataService.getHousehold(householdId);
+  }
+
+  getMember(memberId: string): Promise<MemberDetailOut> {
+    return offlineDataService.getMember(memberId);
+  }
+
+  getEscalationAlerts(ashaId?: string) {
+    return offlineDataService.getEscalationAlerts(ashaId);
+  }
+
+  completeVisit(params: {
+    memberId: string;
+    dueItem: string;
+    ashaId: string;
+    notes?: string;
+  }): Promise<VisitCompletionResult> {
+    return offlineDataService.completeVisit(params);
+  }
+
+  updateAlertStatus(params: {
+    alert: EscalationAlertItem;
+    ashaId: string;
+    nextStatus: AlertStatus;
+  }): Promise<{ alert_id: string; status: AlertStatus; updated_at: string }> {
+    return offlineDataService.updateAlertStatus(params);
+  }
+
+  getPackageStatus(): Promise<OfflinePackageStatusOut> {
+    return offlineDataService.getPackageStatus();
+  }
+
+  getMemberContextForAI(memberId: string): Promise<MemberDetailOut> {
+    return offlineDataService.getMemberContextForAI(memberId);
+  }
 }
 
 /**

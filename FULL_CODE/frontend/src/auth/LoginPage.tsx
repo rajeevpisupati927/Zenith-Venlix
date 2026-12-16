@@ -11,6 +11,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
+import { useDataMode } from '../hooks/useDataMode';
 import { resolveRoleConfig } from '../roles/roleRegistry';
 import { AuthServiceError } from '../types/domain';
 import { DevAuthPreviewOutcome } from '../services/auth/authAdapter';
@@ -23,7 +24,15 @@ import { AppLogo, Button, Card, Input, Modal, PasswordInput, ThemeToggle } from 
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
-  const { login, enterPreviewSession, isDevPreviewEnabled, isLoading } = useAuth();
+  const {
+    login,
+    enterPreviewSession,
+    provisionAccount,
+    isDevPreviewEnabled,
+    isOfflineSqliteAuth,
+    isLoading,
+  } = useAuth();
+  const { mode: dataMode } = useDataMode();
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -32,9 +41,18 @@ export const LoginPage: React.FC = () => {
 
   const [fieldErrors, setFieldErrors] = useState<{ identifier?: string; password?: string }>({});
   const [authError, setAuthError] = useState<{
-    kind: 'invalid' | 'network' | 'pending';
+    kind: 'invalid' | 'network' | 'pending' | 'unprovisioned';
     message: string;
   } | null>(null);
+
+  const [activateOpen, setActivateOpen] = useState(false);
+  const [actAshaId, setActAshaId] = useState('');
+  const [actAshaName, setActAshaName] = useState('');
+  const [actPassword, setActPassword] = useState('');
+  const [actLoading, setActLoading] = useState(false);
+  const [actStatus, setActStatus] = useState<{ kind: 'success' | 'error'; message: string } | null>(
+    null,
+  );
 
   const [forgotOpen, setForgotOpen] = useState(false);
   const [forgotIdentifier, setForgotIdentifier] = useState('');
@@ -61,12 +79,12 @@ export const LoginPage: React.FC = () => {
     }
 
     if (!trimmedSecret) {
-      errors.password = isDevPreviewEnabled
+      errors.password = isOfflineSqliteAuth || isDevPreviewEnabled
         ? 'Enter your password.'
         : 'Enter your registered ASHA Name (e.g. Sunaina Devi).';
     } else if (trimmedSecret.length < 2) {
-      errors.password = isDevPreviewEnabled
-        ? 'Password must be at least 4 characters.'
+      errors.password = isOfflineSqliteAuth || isDevPreviewEnabled
+        ? 'Password must be at least 2 characters.'
         : 'ASHA Name must be at least 2 characters.';
     }
 
@@ -92,7 +110,9 @@ export const LoginPage: React.FC = () => {
       navigateForRole(session.user.role);
     } catch (err) {
       if (err instanceof AuthServiceError) {
-        if (err.code === 'INVALID_CREDENTIALS') {
+        if (err.code === 'ACCOUNT_NOT_PROVISIONED') {
+          setAuthError({ kind: 'unprovisioned', message: err.message });
+        } else if (err.code === 'INVALID_CREDENTIALS') {
           setAuthError({ kind: 'invalid', message: err.message });
         } else if (err.code === 'NETWORK_ERROR') {
           setAuthError({ kind: 'network', message: err.message });
@@ -118,6 +138,33 @@ export const LoginPage: React.FC = () => {
         kind: 'pending',
         message: err instanceof Error ? err.message : 'Unable to enter preview session.',
       });
+    }
+  };
+
+  const handleActivateSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setActStatus(null);
+    setActLoading(true);
+    try {
+      const res = await provisionAccount({
+        ashaId: actAshaId,
+        ashaName: actAshaName,
+        password: actPassword,
+      });
+      setIdentifier(res.ashaId);
+      setPassword(actPassword);
+      setAuthError(null);
+      setActStatus({
+        kind: 'success',
+        message: `Local account activated for ${res.displayName} (${res.ashaId}). You can now sign in offline.`,
+      });
+    } catch (err) {
+      setActStatus({
+        kind: 'error',
+        message: err instanceof Error ? err.message : 'Unable to activate local ASHA account.',
+      });
+    } finally {
+      setActLoading(false);
     }
   };
 
@@ -180,9 +227,11 @@ export const LoginPage: React.FC = () => {
           <div style={{ marginBottom: 18 }}>
             <h2 style={{ fontSize: 19 }}>Health Worker Sign In</h2>
             <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>
-              {isDevPreviewEnabled
-                ? 'Sign in with your assigned worker credentials. Your dashboard role is determined automatically by your account.'
-                : 'Sign in using your ASHA ID and registered ASHA Name from the Chandrapuri Block ASHA register.'}
+              {isOfflineSqliteAuth
+                ? 'Sign in offline using your ASHA ID and local device password (backed by SQLite).'
+                : isDevPreviewEnabled
+                  ? 'Sign in with your assigned worker credentials. Your dashboard role is determined automatically by your account.'
+                  : 'Sign in using your ASHA ID and registered ASHA Name from the Chandrapuri Block ASHA register.'}
             </p>
           </div>
 
@@ -207,13 +256,33 @@ export const LoginPage: React.FC = () => {
               )}
               <div style={{ fontSize: 13, color: 'var(--text-primary)' }}>
                 <strong style={{ display: 'block', marginBottom: 2 }}>
-                  {authError.kind === 'invalid'
-                    ? 'Invalid ASHA Credentials'
-                    : authError.kind === 'network'
-                      ? 'Network Connection Error'
-                      : 'Authentication Error'}
+                  {authError.kind === 'unprovisioned'
+                    ? 'Local Account Not Activated'
+                    : authError.kind === 'invalid'
+                      ? 'Invalid ASHA Credentials'
+                      : authError.kind === 'network'
+                        ? 'Network Connection Error'
+                        : 'Authentication Error'}
                 </strong>
-                {authError.message}
+                <div>{authError.message}</div>
+                {authError.kind === 'unprovisioned' && isOfflineSqliteAuth && (
+                  <div style={{ marginTop: 8 }}>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setActAshaId(identifier.trim());
+                        setActAshaName('');
+                        setActPassword('');
+                        setActStatus(null);
+                        setActivateOpen(true);
+                      }}
+                    >
+                      Activate Local Account Now
+                    </Button>
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -233,12 +302,12 @@ export const LoginPage: React.FC = () => {
               leftIcon={<UserCheck size={16} />}
             />
 
-            {isDevPreviewEnabled ? (
+            {isOfflineSqliteAuth || isDevPreviewEnabled ? (
               <PasswordInput
-                label="Password"
+                label={isOfflineSqliteAuth ? 'Local Password' : 'Password'}
                 name="password"
                 autoComplete="current-password"
-                placeholder="Enter your password"
+                placeholder={isOfflineSqliteAuth ? 'Enter your offline device password' : 'Enter your password'}
                 value={password}
                 onChange={(e) => {
                   setPassword(e.target.value);
@@ -291,25 +360,50 @@ export const LoginPage: React.FC = () => {
                 Remember me on this device
               </label>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setForgotIdentifier(identifier);
-                  setForgotResult(null);
-                  setForgotOpen(true);
-                }}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: 'var(--accent-primary)',
-                  fontSize: 13.5,
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  padding: '6px 4px',
-                }}
-              >
-                {isDevPreviewEnabled ? 'Forgot password?' : 'Sign-in help?'}
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                {isOfflineSqliteAuth && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActAshaId(identifier.trim());
+                      setActAshaName('');
+                      setActPassword('');
+                      setActStatus(null);
+                      setActivateOpen(true);
+                    }}
+                    style={{
+                      background: 'transparent',
+                      border: 'none',
+                      color: 'var(--accent-primary)',
+                      fontSize: 13.5,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      padding: '6px 4px',
+                    }}
+                  >
+                    Activate / Reset Local Account
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setForgotIdentifier(identifier);
+                    setForgotResult(null);
+                    setForgotOpen(true);
+                  }}
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: 'var(--accent-primary)',
+                    fontSize: 13.5,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    padding: '6px 4px',
+                  }}
+                >
+                  {isDevPreviewEnabled ? 'Forgot password?' : 'Sign-in help?'}
+                </button>
+              </div>
             </div>
 
             {isDevPreviewEnabled && (
@@ -382,37 +476,98 @@ export const LoginPage: React.FC = () => {
         </Card>
 
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-          <button
-            type="button"
-            onClick={() => {
-              setDataServerInput(getDataApiBaseUrl());
-              setAiServerInput(getAiApiBaseUrl());
-              setServerSavedNote(null);
-              setServerOpen(true);
-            }}
-            style={{
-              background: 'transparent',
-              border: 'none',
-              color: 'var(--accent-primary)',
-              fontSize: 12.5,
-              fontWeight: 600,
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: '4px 8px',
-            }}
-          >
-            <Server size={13} />
-            <span>
-              Configure Local Server ({getDataApiBaseUrl() || 'Not configured'})
-            </span>
-          </button>
+          {dataMode === 'live_api' && (
+            <button
+              type="button"
+              onClick={() => {
+                setDataServerInput(getDataApiBaseUrl());
+                setAiServerInput(getAiApiBaseUrl());
+                setServerSavedNote(null);
+                setServerOpen(true);
+              }}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: 'var(--accent-primary)',
+                fontSize: 12.5,
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '4px 8px',
+              }}
+            >
+              <Server size={13} />
+              <span>
+                Configure Local Server ({getDataApiBaseUrl() || 'Not configured'})
+              </span>
+            </button>
+          )}
           <p style={{ fontSize: 12, color: 'var(--text-muted)', textAlign: 'center' }}>
             Clinician-assisting workflow only. Always follow ANM / Medical Officer guidance.
           </p>
         </div>
       </div>
+
+      {/* Offline Local ASHA Account Activation Modal */}
+      <Modal
+        open={activateOpen}
+        onClose={() => setActivateOpen(false)}
+        title="Activate / Reset Local ASHA Account"
+        subtitle="Verify your ASHA ID and registered ASHA Name against the local device SQLite register to set an offline password."
+        footer={
+          <Button variant="secondary" onClick={() => setActivateOpen(false)}>
+            Close
+          </Button>
+        }
+      >
+        <form onSubmit={handleActivateSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <Input
+            label="ASHA ID"
+            placeholder="e.g. ASHA-096P"
+            value={actAshaId}
+            onChange={(e) => setActAshaId(e.target.value)}
+            leftIcon={<UserCheck size={16} />}
+          />
+          <Input
+            label="Registered ASHA Name"
+            placeholder="e.g. Sunaina Devi"
+            value={actAshaName}
+            onChange={(e) => setActAshaName(e.target.value)}
+            leftIcon={<User size={16} />}
+          />
+          <PasswordInput
+            label="Set Local Password (min 6 characters)"
+            placeholder="Choose an offline password for this device"
+            value={actPassword}
+            onChange={(e) => setActPassword(e.target.value)}
+          />
+          {actStatus && (
+            <div
+              className="ss-neu-inset"
+              role={actStatus.kind === 'error' ? 'alert' : 'status'}
+              style={{
+                padding: 12,
+                fontSize: 13,
+                borderColor:
+                  actStatus.kind === 'error'
+                    ? 'var(--priority-1-border)'
+                    : 'var(--accent-soft-border)',
+                background:
+                  actStatus.kind === 'error'
+                    ? 'var(--priority-1-surface)'
+                    : 'var(--accent-gradient-soft)',
+              }}
+            >
+              {actStatus.message}
+            </div>
+          )}
+          <Button type="submit" loading={actLoading}>
+            Activate Local Credential
+          </Button>
+        </form>
+      </Modal>
 
       {/* Local Server URL Modal */}
       <Modal

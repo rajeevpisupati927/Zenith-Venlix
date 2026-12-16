@@ -104,25 +104,25 @@ export const API_CONFIG = {
  */
 export function getInitialDataSourceMode(): DataSourceMode {
   if (!API_CONFIG.isDevRuntime) {
-    return 'live_api';
+    return 'offline_sqlite';
   }
   const envMode = import.meta.env.VITE_DATA_SOURCE_MODE as string | undefined;
-  if (envMode === 'live_api' || envMode === 'dev_mock') {
+  if (envMode === 'offline_sqlite' || envMode === 'live_api' || envMode === 'dev_mock') {
     return envMode;
   }
   try {
     const stored = window.localStorage.getItem(MODE_STORAGE_KEY);
-    if (stored === 'live_api' || stored === 'dev_mock') {
+    if (stored === 'offline_sqlite' || stored === 'live_api' || stored === 'dev_mock') {
       return stored;
     }
   } catch {
     // Ignore storage access errors
   }
-  return 'live_api';
+  return 'offline_sqlite';
 }
 
 export function persistDataSourceMode(mode: DataSourceMode): DataSourceMode {
-  const safeMode: DataSourceMode = API_CONFIG.isDevRuntime ? mode : 'live_api';
+  const safeMode: DataSourceMode = API_CONFIG.isDevRuntime ? mode : 'offline_sqlite';
   try {
     window.localStorage.setItem(MODE_STORAGE_KEY, safeMode);
   } catch {

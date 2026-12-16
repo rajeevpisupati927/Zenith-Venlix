@@ -1,21 +1,25 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Database, LogOut, Palette, Shield, UserCheck } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { useDataMode } from '../../hooks/useDataMode';
+import { useOperationalDate } from '../../hooks/useOperationalDate';
 import {
   API_CONFIG,
   getAiApiBaseUrl,
   getDataApiBaseUrl,
   setRuntimeApiUrls,
 } from '../../services/api/apiConfig';
+import { VIS_EVALUATION_DATE_ISO } from '../../data_engine/config';
+import { setDevOperationalDateOverride } from '../../utils/operationalDate';
 import { dataService } from '../../services/data/dataService';
-import { DataHealthOut } from '../../types/domain';
+import { DataHealthOut, OfflinePackageStatusOut } from '../../types/domain';
 import { Button, Card, Input, ThemeToggle } from '../../components/common';
 import { useTheme } from '../../theme/ThemeProvider';
 
 export const ProfilePage: React.FC = () => {
-  const { user, logout } = useAuth();
-  const { mode, setMode, isDevRuntime } = useDataMode();
+  const { session, user, logout } = useAuth();
+  const { mode, setMode, isDevRuntime, isOfflineSqlite } = useDataMode();
+  const { operationalDate, isDevOverride } = useOperationalDate();
   const { preference, resolvedTheme } = useTheme();
 
   const [healthStatus, setHealthStatus] = useState<{
@@ -23,9 +27,29 @@ export const ProfilePage: React.FC = () => {
     result?: DataHealthOut;
     error?: string;
   }>({ checking: false });
+  const [pkgStatus, setPkgStatus] = useState<OfflinePackageStatusOut | null>(null);
   const [dataUrlInput, setDataUrlInput] = useState(() => getDataApiBaseUrl());
   const [aiUrlInput, setAiUrlInput] = useState(() => getAiApiBaseUrl());
   const [urlsSavedMsg, setUrlsSavedMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOfflineSqlite) {
+      setPkgStatus(null);
+      return;
+    }
+    let active = true;
+    void dataService
+      .getPackageStatus()
+      .then((res) => {
+        if (active) setPkgStatus(res);
+      })
+      .catch(() => {
+        if (active) setPkgStatus(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isOfflineSqlite, operationalDate]);
 
   const checkLiveDataHealth = async () => {
     setHealthStatus({ checking: true });
@@ -63,7 +87,12 @@ export const ProfilePage: React.FC = () => {
             <h2 style={{ fontSize: 19 }}>{user?.displayName}</h2>
             <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>
               Identifier: {user?.identifier} · Session Source:{' '}
-              {user?.isDevelopmentPreview ? 'Development Preview' : 'Backend Auth'}
+              {session?.source === 'offline_sqlite'
+                ? 'Offline Device SQLite'
+                : user?.isDevelopmentPreview
+                  ? 'Development Preview'
+                  : 'Backend Auth'}
+              {session?.expiresAt ? ` · Expires: ${new Date(session.expiresAt).toLocaleString()}` : ''}
             </p>
           </div>
         </div>
@@ -124,75 +153,149 @@ export const ProfilePage: React.FC = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <Database size={19} style={{ color: 'var(--accent-primary)' }} />
           <div>
-            <h3 style={{ fontSize: 17 }}>Backend Data & AI Integration</h3>
+            <h3 style={{ fontSize: 17 }}>
+              {isOfflineSqlite ? 'Offline SQLite & Data Package' : 'Backend Data & AI Integration'}
+            </h3>
             <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-              Data Engine Base URL:{' '}
-              <code style={{ fontFamily: 'var(--font-mono)' }}>
-                {API_CONFIG.dataBaseUrl || 'Not configured'}
-              </code>{' '}
-              · AI Base URL:{' '}
-              <code style={{ fontFamily: 'var(--font-mono)' }}>
-                {API_CONFIG.aiBaseUrl || 'Not configured'}
-              </code>
+              {isOfflineSqlite
+                ? 'Running on-device SQLite + TypeScript VIS engine (no laptop or internet required for data & auth).'
+                : `Data Engine Base URL: ${API_CONFIG.dataBaseUrl || 'Not configured'} · AI Base URL: ${API_CONFIG.aiBaseUrl || 'Not configured'}`}
             </p>
           </div>
         </div>
 
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            setRuntimeApiUrls({ dataBaseUrl: dataUrlInput, aiBaseUrl: aiUrlInput });
-            setUrlsSavedMsg('Saved local backend URLs for this device.');
-          }}
-          style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}
-        >
-          <Input
-            label="Data Engine Base URL"
-            placeholder="http://192.168.x.x:8001"
-            value={dataUrlInput}
-            onChange={(e) => setDataUrlInput(e.target.value)}
-          />
-          <Input
-            label="AI Service Base URL"
-            placeholder="http://192.168.x.x:8000"
-            value={aiUrlInput}
-            onChange={(e) => setAiUrlInput(e.target.value)}
-          />
-          <div style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <Button type="submit" size="sm" variant="secondary">
-              Save Server URLs
-            </Button>
+        {isOfflineSqlite && pkgStatus && (
+          <div
+            className="ss-neu-inset"
+            style={{
+              padding: 12,
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
+              gap: 10,
+              fontSize: 13,
+            }}
+          >
+            <div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Operational Date</div>
+              <strong>{pkgStatus.last_evaluated_date || operationalDate}</strong>
+            </div>
+            <div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Package Snapshot</div>
+              <strong>v{pkgStatus.package_version} ({pkgStatus.reference_date})</strong>
+            </div>
+            <div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>SQLite Integrity</div>
+              <strong>{pkgStatus.integrity_ok ? 'PASS' : 'FAILED'}</strong>
+            </div>
+            <div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Loaded Records</div>
+              <strong>
+                {pkgStatus.counts.households} HH · {pkgStatus.counts.members} Members · {pkgStatus.counts.visits} Visits
+              </strong>
+            </div>
+            <div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Checksum</div>
+              <strong style={{ fontFamily: 'var(--font-mono)' }}>
+                {pkgStatus.source_checksum.slice(0, 12)}...
+              </strong>
+            </div>
+          </div>
+        )}
+
+        {mode === 'live_api' ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setRuntimeApiUrls({ dataBaseUrl: dataUrlInput, aiBaseUrl: aiUrlInput });
+              setUrlsSavedMsg('Saved local backend URLs for this device.');
+            }}
+            style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}
+          >
+            <Input
+              label="Data Engine Base URL"
+              placeholder="http://192.168.x.x:8001"
+              value={dataUrlInput}
+              onChange={(e) => setDataUrlInput(e.target.value)}
+            />
+            <Input
+              label="AI Service Base URL"
+              placeholder="http://192.168.x.x:8000"
+              value={aiUrlInput}
+              onChange={(e) => setAiUrlInput(e.target.value)}
+            />
+            <div style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <Button type="submit" size="sm" variant="secondary">
+                Save Server URLs
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                loading={healthStatus.checking}
+                onClick={() => void checkLiveDataHealth()}
+              >
+                Test Data Health Endpoint
+              </Button>
+              {urlsSavedMsg && (
+                <span style={{ fontSize: 12.5, color: 'var(--text-heading)' }}>{urlsSavedMsg}</span>
+              )}
+            </div>
+          </form>
+        ) : (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <Button
               type="button"
               size="sm"
-              variant="ghost"
+              variant="secondary"
               loading={healthStatus.checking}
               onClick={() => void checkLiveDataHealth()}
             >
-              Test Data Health Endpoint
+              Verify Local SQLite Health
             </Button>
-            {urlsSavedMsg && (
-              <span style={{ fontSize: 12.5, color: 'var(--text-heading)' }}>{urlsSavedMsg}</span>
-            )}
           </div>
-        </form>
+        )}
 
         {isDevRuntime && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <Button
-              size="sm"
-              variant={mode === 'dev_mock' ? 'primary' : 'secondary'}
-              onClick={() => setMode('dev_mock')}
-            >
-              Use Development Fixtures
-            </Button>
-            <Button
-              size="sm"
-              variant={mode === 'live_api' ? 'primary' : 'secondary'}
-              onClick={() => setMode('live_api')}
-            >
-              Use Live Backend APIs
-            </Button>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <Button
+                size="sm"
+                variant={mode === 'offline_sqlite' ? 'primary' : 'secondary'}
+                onClick={() => setMode('offline_sqlite')}
+              >
+                Use Offline SQLite
+              </Button>
+              <Button
+                size="sm"
+                variant={mode === 'dev_mock' ? 'primary' : 'secondary'}
+                onClick={() => setMode('dev_mock')}
+              >
+                Use Development Fixtures
+              </Button>
+              <Button
+                size="sm"
+                variant={mode === 'live_api' ? 'primary' : 'secondary'}
+                onClick={() => setMode('live_api')}
+              >
+                Use Live Backend APIs
+              </Button>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <Button
+                size="sm"
+                variant={!isDevOverride ? 'primary' : 'secondary'}
+                onClick={() => setDevOperationalDateOverride(null)}
+              >
+                Use Device Local Date
+              </Button>
+              <Button
+                size="sm"
+                variant={isDevOverride ? 'primary' : 'secondary'}
+                onClick={() => setDevOperationalDateOverride(VIS_EVALUATION_DATE_ISO)}
+              >
+                Dev Override: VIS Eval Date ({VIS_EVALUATION_DATE_ISO})
+              </Button>
+            </div>
           </div>
         )}
 

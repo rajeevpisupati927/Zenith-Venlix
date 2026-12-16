@@ -21,5 +21,6 @@ export function useDataMode() {
     setMode,
     isDevRuntime: API_CONFIG.isDevRuntime,
     isDevelopmentFixture: dataService.isDevelopmentFixtureMode(),
+    isOfflineSqlite: dataService.isOfflineSqliteMode(),
   };
 }

@@ -1,8 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Filter, RotateCcw, Search } from 'lucide-react';
+import { CheckCircle2, Filter, RotateCcw, Search } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { useVisits } from '../../hooks/useVisits';
+import { useDataMode } from '../../hooks/useDataMode';
+import { dataService } from '../../services/data/dataService';
 import { VisitItemOut, VisitPriority, VisitStatus } from '../../types/domain';
 import {
   Button,
@@ -20,13 +22,21 @@ import { VisitCard } from '../../components/dashboard/VisitCard';
 export const VisitListPage: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { isOfflineSqlite } = useDataMode();
   const ashaId = user?.ashaId;
 
+  const [viewMode, setViewMode] = useState<'pending' | 'completed'>('pending');
   const [priorityFilter, setPriorityFilter] = useState<VisitPriority | undefined>(undefined);
   const [statusFilter, setStatusFilter] = useState<VisitStatus | undefined>(undefined);
   const [villageFilter, setVillageFilter] = useState<string | undefined>(undefined);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedVisit, setSelectedVisit] = useState<VisitItemOut | null>(null);
+  const [completionNotes, setCompletionNotes] = useState('');
+  const [completing, setCompleting] = useState(false);
+  const [completionFeedback, setCompletionFeedback] = useState<{
+    kind: 'success' | 'error';
+    message: string;
+  } | null>(null);
 
   const { data, loading, error, refetch } = useVisits(ashaId, {
     priority: priorityFilter,
@@ -35,7 +45,8 @@ export const VisitListPage: React.FC = () => {
   });
 
   const filteredItems = useMemo(() => {
-    const items = data?.items ?? [];
+    const items =
+      viewMode === 'completed' ? (data?.completed_items ?? []) : (data?.items ?? []);
     const q = searchQuery.trim().toLowerCase();
     if (!q) return items;
     return items.filter(
@@ -47,7 +58,39 @@ export const VisitListPage: React.FC = () => {
         item.household_id.toLowerCase().includes(q) ||
         item.village.toLowerCase().includes(q),
     );
-  }, [data?.items, searchQuery]);
+  }, [data?.items, data?.completed_items, viewMode, searchQuery]);
+
+  const handleCompleteSelectedVisit = async () => {
+    if (!selectedVisit || !ashaId || completing) return;
+    setCompleting(true);
+    setCompletionFeedback(null);
+    try {
+      const result = await dataService.completeVisit({
+        memberId: selectedVisit.member_id,
+        dueItem: selectedVisit.due_item,
+        ashaId,
+        notes: completionNotes,
+      });
+      setSelectedVisit({
+        ...selectedVisit,
+        completed_at: result.completed_at,
+        completion_notes: result.notes,
+      });
+      setCompletionNotes('');
+      setCompletionFeedback({
+        kind: 'success',
+        message: `Visit marked completed at ${new Date(result.completed_at).toLocaleString()}.`,
+      });
+      await refetch();
+    } catch (err) {
+      setCompletionFeedback({
+        kind: 'error',
+        message: err instanceof Error ? err.message : 'Unable to save visit completion.',
+      });
+    } finally {
+      setCompleting(false);
+    }
+  };
 
   const hasFilters = Boolean(priorityFilter || statusFilter || villageFilter || searchQuery.trim());
 
@@ -142,17 +185,38 @@ export const VisitListPage: React.FC = () => {
           </select>
         </div>
 
-        {/* Summary pills */}
+        {/* Summary pills + Pending/Completed toggle */}
         {data && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span className="ss-badge ss-badge-p1">
-              <Filter size={11} /> P1: {data.summary_by_priority['1'] ?? 0}
-            </span>
-            <span className="ss-badge ss-badge-p2">P2: {data.summary_by_priority['2'] ?? 0}</span>
-            <span className="ss-badge ss-badge-p3">P3: {data.summary_by_priority['3'] ?? 0}</span>
-            <span className="ss-badge ss-badge-neutral">
-              Unique Members: {data.unique_members_due}
-            </span>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <span className="ss-badge ss-badge-p1">
+                <Filter size={11} /> P1: {data.summary_by_priority['1'] ?? 0}
+              </span>
+              <span className="ss-badge ss-badge-p2">P2: {data.summary_by_priority['2'] ?? 0}</span>
+              <span className="ss-badge ss-badge-p3">P3: {data.summary_by_priority['3'] ?? 0}</span>
+              <span className="ss-badge ss-badge-neutral">
+                Unique Members: {data.unique_members_due}
+              </span>
+            </div>
+
+            {data.completed_items_count !== undefined && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Button
+                  size="sm"
+                  variant={viewMode === 'pending' ? 'primary' : 'secondary'}
+                  onClick={() => setViewMode('pending')}
+                >
+                  Pending ({data.total_items})
+                </Button>
+                <Button
+                  size="sm"
+                  variant={viewMode === 'completed' ? 'primary' : 'secondary'}
+                  onClick={() => setViewMode('completed')}
+                >
+                  Completed ({data.completed_items_count})
+                </Button>
+              </div>
+            )}
           </div>
         )}
       </Card>
@@ -192,7 +256,11 @@ export const VisitListPage: React.FC = () => {
             <VisitCard
               key={`${visit.member_id}-${visit.due_item}-${visit.rule_id}`}
               visit={visit}
-              onSelect={setSelectedVisit}
+              onSelect={(v) => {
+                setCompletionFeedback(null);
+                setCompletionNotes('');
+                setSelectedVisit(v);
+              }}
               onOpenHousehold={(hhId) => navigate(`/asha/households/${hhId}`)}
             />
           ))}
@@ -202,7 +270,10 @@ export const VisitListPage: React.FC = () => {
       {/* Visit Detail Modal */}
       <Modal
         open={Boolean(selectedVisit)}
-        onClose={() => setSelectedVisit(null)}
+        onClose={() => {
+          setSelectedVisit(null);
+          setCompletionFeedback(null);
+        }}
         title={selectedVisit ? `${selectedVisit.member_name} — ${selectedVisit.due_item}` : ''}
         subtitle={selectedVisit ? `Rule ${selectedVisit.rule_id}` : undefined}
         footer={
@@ -218,7 +289,21 @@ export const VisitListPage: React.FC = () => {
               >
                 Open Household Details
               </Button>
-              <Button onClick={() => setSelectedVisit(null)}>Done</Button>
+              {isOfflineSqlite && !selectedVisit.completed_at && (
+                <Button
+                  loading={completing}
+                  onClick={() => void handleCompleteSelectedVisit()}
+                  leftIcon={<CheckCircle2 size={15} />}
+                >
+                  Mark Visit Completed
+                </Button>
+              )}
+              <Button
+                variant={isOfflineSqlite && !selectedVisit.completed_at ? 'ghost' : 'primary'}
+                onClick={() => setSelectedVisit(null)}
+              >
+                Done
+              </Button>
             </>
           )
         }
@@ -228,6 +313,11 @@ export const VisitListPage: React.FC = () => {
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <PriorityBadge priority={selectedVisit.priority} highRisk={selectedVisit.is_high_risk} />
               <StatusBadge status={selectedVisit.status} />
+              {selectedVisit.completed_at && (
+                <span className="ss-badge ss-badge-p2">
+                  <CheckCircle2 size={12} /> Completed
+                </span>
+              )}
             </div>
 
             <div
@@ -267,6 +357,47 @@ export const VisitListPage: React.FC = () => {
                 <strong>{selectedVisit.is_high_risk ? 'Yes' : 'No'}</strong>
               </div>
             </div>
+
+            {selectedVisit.completed_at ? (
+              <div className="ss-neu-inset" style={{ padding: 12, fontSize: 13 }}>
+                <strong>Completed At:</strong> {new Date(selectedVisit.completed_at).toLocaleString()}
+                {selectedVisit.completion_notes && (
+                  <div style={{ marginTop: 4, color: 'var(--text-secondary)' }}>
+                    <strong>Notes:</strong> {selectedVisit.completion_notes}
+                  </div>
+                )}
+              </div>
+            ) : (
+              isOfflineSqlite && (
+                <Input
+                  label="Visit Completion Notes (Optional)"
+                  placeholder="e.g. Verified ANC card and counselled on nutrition"
+                  value={completionNotes}
+                  onChange={(e) => setCompletionNotes(e.target.value)}
+                />
+              )
+            )}
+
+            {completionFeedback && (
+              <div
+                className="ss-neu-inset"
+                role={completionFeedback.kind === 'error' ? 'alert' : 'status'}
+                style={{
+                  padding: 12,
+                  fontSize: 13,
+                  borderColor:
+                    completionFeedback.kind === 'error'
+                      ? 'var(--priority-1-border)'
+                      : 'var(--accent-soft-border)',
+                  background:
+                    completionFeedback.kind === 'error'
+                      ? 'var(--priority-1-surface)'
+                      : 'var(--accent-gradient-soft)',
+                }}
+              >
+                {completionFeedback.message}
+              </div>
+            )}
           </div>
         )}
       </Modal>

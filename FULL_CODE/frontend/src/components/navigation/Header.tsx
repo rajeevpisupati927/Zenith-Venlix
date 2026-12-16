@@ -8,6 +8,9 @@ interface HeaderProps {
   title: string;
   user: AuthUser;
   isDevelopmentFixture: boolean;
+  isOfflineSqlite?: boolean;
+  operationalDate: string;
+  isDevDateOverride?: boolean;
   profilePath: string;
 }
 
@@ -15,6 +18,9 @@ export const Header: React.FC<HeaderProps> = ({
   title,
   user,
   isDevelopmentFixture,
+  isOfflineSqlite = true,
+  operationalDate,
+  isDevDateOverride = false,
   profilePath,
 }) => {
   return (
@@ -37,12 +43,16 @@ export const Header: React.FC<HeaderProps> = ({
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
         <span
-          className="ss-badge ss-badge-soft"
-          title="Backend fixed reference date for Chandrapuri Block"
+          className={isDevDateOverride ? 'ss-badge ss-badge-p3' : 'ss-badge ss-badge-soft'}
+          title={
+            isDevDateOverride
+              ? 'Dev evaluation reference date override active'
+              : 'Device local calendar date'
+          }
           style={{ display: 'inline-flex' }}
         >
           <Calendar size={12} />
-          <span>2026-10-26</span>
+          <span>{operationalDate}</span>
         </span>
 
         <span
@@ -50,11 +60,15 @@ export const Header: React.FC<HeaderProps> = ({
           title={
             isDevelopmentFixture
               ? 'Using clearly labelled development fixtures'
-              : 'Connected to live API endpoints'
+              : isOfflineSqlite
+                ? 'Running locally on SQLite data engine'
+                : 'Connected to live API endpoints'
           }
         >
           <Database size={12} />
-          <span>{isDevelopmentFixture ? 'Dev Fixtures' : 'Live API'}</span>
+          <span>
+            {isDevelopmentFixture ? 'Dev Fixtures' : isOfflineSqlite ? 'Offline SQLite' : 'Live API'}
+          </span>
         </span>
 
         <ThemeToggle compact />

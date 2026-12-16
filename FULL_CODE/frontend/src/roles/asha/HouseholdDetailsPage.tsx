@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Calendar, Home, MapPin, Stethoscope, User, Users } from 'lucide-react';
+import { ArrowLeft, Calendar, CheckCircle2, Home, MapPin, Stethoscope, User, Users } from 'lucide-react';
+import { useAuth } from '../../hooks/useAuth';
+import { useDataMode } from '../../hooks/useDataMode';
 import { useHouseholdDetail, useMemberDetail } from '../../hooks/useHouseholds';
+import { dataService } from '../../services/data/dataService';
 import { MemberProfileOut } from '../../types/domain';
 import {
   Button,
@@ -159,8 +162,12 @@ const MemberProfileBody: React.FC<{ member: MemberProfileOut }> = ({ member }) =
 export const HouseholdDetailsPage: React.FC = () => {
   const navigate = useNavigate();
   const { householdId } = useParams<{ householdId: string }>();
+  const { user } = useAuth();
+  const { isOfflineSqlite } = useDataMode();
   const { data, loading, error, refetch } = useHouseholdDetail(householdId);
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
+  const [completingKey, setCompletingKey] = useState<string | null>(null);
+  const [completionError, setCompletionError] = useState<string | null>(null);
   const {
     data: memberDetail,
     loading: memberLoading,
@@ -353,6 +360,10 @@ export const HouseholdDetailsPage: React.FC = () => {
               </p>
             </div>
 
+            {completionError && (
+              <ErrorState title="Visit completion error" message={completionError} />
+            )}
+
             {data.due_items.length === 0 ? (
               <EmptyState
                 title="No due visits in this household"
@@ -360,46 +371,88 @@ export const HouseholdDetailsPage: React.FC = () => {
               />
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {data.due_items.map((item) => (
-                  <div
-                    key={`${item.member_id}-${item.due_item}`}
-                    className="ss-neu-inset"
-                    style={{
-                      padding: 12,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 10,
-                      flexWrap: 'wrap',
-                    }}
-                  >
-                    <div>
-                      <div style={{ fontWeight: 700, fontSize: 14 }}>
-                        {item.member_name} — {item.due_item}
+                {data.due_items.map((item) => {
+                  const key = `${item.member_id}-${item.due_item}`;
+                  return (
+                    <div
+                      key={key}
+                      className="ss-neu-inset"
+                      style={{
+                        padding: 12,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 10,
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontWeight: 700, fontSize: 14 }}>
+                          {item.member_name} — {item.due_item}
+                        </div>
+                        <div
+                          style={{
+                            fontSize: 12.5,
+                            color: 'var(--text-secondary)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 8,
+                            marginTop: 3,
+                            flexWrap: 'wrap',
+                          }}
+                        >
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                            <Calendar size={13} />
+                            {item.due_date || 'Date not recorded'}
+                          </span>
+                          <span>· {item.source_section}</span>
+                          {item.completed_at && (
+                            <span>· Completed {new Date(item.completed_at).toLocaleString()}</span>
+                          )}
+                        </div>
                       </div>
-                      <div
-                        style={{
-                          fontSize: 12.5,
-                          color: 'var(--text-secondary)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 8,
-                          marginTop: 3,
-                        }}
-                      >
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                          <Calendar size={13} />
-                          {item.due_date || 'Date not recorded'}
-                        </span>
-                        <span>· {item.source_section}</span>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                        <PriorityBadge priority={item.priority} highRisk={item.is_high_risk} />
+                        <StatusBadge status={item.status} />
+                        {item.completed_at ? (
+                          <span className="ss-badge ss-badge-p2">
+                            <CheckCircle2 size={12} /> Completed
+                          </span>
+                        ) : (
+                          isOfflineSqlite &&
+                          user?.ashaId === item.asha_id && (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              loading={completingKey === key}
+                              onClick={async () => {
+                                setCompletionError(null);
+                                setCompletingKey(key);
+                                try {
+                                  await dataService.completeVisit({
+                                    memberId: item.member_id,
+                                    dueItem: item.due_item,
+                                    ashaId: user.ashaId!,
+                                  });
+                                  await refetch();
+                                } catch (err) {
+                                  setCompletionError(
+                                    err instanceof Error ? err.message : 'Failed to complete visit.',
+                                  );
+                                } finally {
+                                  setCompletingKey(null);
+                                }
+                              }}
+                              leftIcon={<CheckCircle2 size={14} />}
+                            >
+                              Complete
+                            </Button>
+                          )
+                        )}
                       </div>
                     </div>
-                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                      <PriorityBadge priority={item.priority} highRisk={item.is_high_risk} />
-                      <StatusBadge status={item.status} />
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </Card>

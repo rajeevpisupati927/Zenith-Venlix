@@ -7,6 +7,8 @@ import {
 } from '../../types/domain';
 import { API_CONFIG } from '../api/apiConfig';
 import { ApiClientError, requestJson } from '../api/apiClient';
+import { offlineDataService } from '../../storage/offlineDataService';
+import { isNativeAiPluginAvailable, SwasthyaAiPlugin } from './nativeAiPlugin';
 
 export interface AIAdapter {
   readonly sourceMode: DataSourceMode;
@@ -53,6 +55,51 @@ export class HttpAIAdapter implements AIAdapter {
     return requestJson<ProtocolSectionOut>(
       `${this.baseUrl}/v1/sections/${encodeURIComponent(sectionId)}`,
     );
+  }
+}
+
+/**
+ * Offline on-device native AI adapter (Part E boundary for Akhil's Capacitor plugin).
+ * Never fabricates LLM responses; reports PENDING clearly until Akhil's plugin is registered.
+ */
+export class NativePluginAIAdapter implements AIAdapter {
+  readonly sourceMode: DataSourceMode = 'offline_sqlite';
+
+  async getHealth(): Promise<AIHealthOut> {
+    if (!isNativeAiPluginAvailable()) {
+      return {
+        status: 'pending_native_ai',
+        offline: true,
+        note: 'Akhil’s on-device native AI Capacitor plugin (SwasthyaAi) is pending integration.',
+      };
+    }
+    return SwasthyaAiPlugin.getHealth();
+  }
+
+  async askQuestion(payload: AIAskRequest): Promise<AIAskResponse> {
+    if (!isNativeAiPluginAvailable()) {
+      throw new ApiClientError(
+        'On-device AI inference is PENDING integration of Akhil’s native Capacitor AI plugin (SwasthyaAi). No clinical answers are fabricated.',
+        { status: 501 },
+      );
+    }
+    const memberContext = payload.member_id
+      ? await offlineDataService.getMemberContextForAI(payload.member_id).catch(() => undefined)
+      : undefined;
+    return SwasthyaAiPlugin.ask({
+      ...payload,
+      member_context: memberContext,
+    });
+  }
+
+  async getSection(sectionId: string): Promise<ProtocolSectionOut> {
+    if (!isNativeAiPluginAvailable()) {
+      throw new ApiClientError(
+        `Protocol section lookup (${sectionId}) is PENDING integration of Akhil’s native Capacitor AI plugin (SwasthyaAi).`,
+        { status: 501 },
+      );
+    }
+    return SwasthyaAiPlugin.getSection({ section_id: sectionId });
   }
 }
 

@@ -3,7 +3,7 @@
    Matches FULL_CODE/api/visit_routes.py & docs/API_CONTRACT.md exactly.
    ========================================================================== */
 
-export type DataSourceMode = 'dev_mock' | 'live_api';
+export type DataSourceMode = 'offline_sqlite' | 'dev_mock' | 'live_api';
 
 // ---- Roles & Authentication ------------------------------------------------
 
@@ -29,8 +29,9 @@ export interface AuthUser {
 export interface AuthSession {
   user: AuthUser;
   issuedAt: string;
+  expiresAt?: string;
   rememberMe: boolean;
-  source: 'dev_preview' | 'backend_api';
+  source: 'dev_preview' | 'backend_api' | 'offline_sqlite';
 }
 
 export interface AuthenticatedUserOut {
@@ -57,6 +58,8 @@ export interface LoginCredentials {
 
 export type AuthErrorCode =
   | 'INVALID_CREDENTIALS'
+  | 'ACCOUNT_NOT_PROVISIONED'
+  | 'SESSION_EXPIRED'
   | 'NETWORK_ERROR'
   | 'VALIDATION_ERROR'
   | 'NOT_CONFIGURED'
@@ -120,6 +123,8 @@ export interface VisitItemOut {
   is_high_risk: boolean;
   source_section: string;
   rule_id: string;
+  completed_at?: string | null;
+  completion_notes?: string | null;
 }
 
 export interface VisitListFilters {
@@ -137,6 +142,35 @@ export interface VisitListOut {
   summary_by_priority: Record<string, number>;
   summary_by_status: Record<string, number>;
   items: VisitItemOut[];
+  completed_items_count?: number;
+  completed_items?: VisitItemOut[];
+}
+
+export interface VisitCompletionResult {
+  completion_id: string;
+  visit_key: string;
+  member_id: string;
+  due_item: string;
+  asha_id: string;
+  completed_at: string;
+  notes: string | null;
+}
+
+export interface OfflinePackageStatusOut {
+  package_version: string;
+  schema_version: number;
+  reference_date: string;
+  last_evaluated_date?: string;
+  generated_at: string;
+  imported_at: string;
+  source_checksum: string;
+  integrity_ok: boolean;
+  counts: {
+    ashas: number;
+    households: number;
+    members: number;
+    visits: number;
+  };
 }
 
 export interface HouseholdSummaryOut {

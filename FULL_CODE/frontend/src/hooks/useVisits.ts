@@ -2,9 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { VisitListFilters, VisitListOut } from '../types/domain';
 import { dataService } from '../services/data/dataService';
 import { useDataMode } from './useDataMode';
+import { useOperationalDate } from './useOperationalDate';
 
 export function useVisits(ashaId: string | undefined, filters?: VisitListFilters) {
   const { mode } = useDataMode();
+  const { operationalDate } = useOperationalDate();
   const [data, setData] = useState<VisitListOut | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -30,7 +32,7 @@ export function useVisits(ashaId: string | undefined, filters?: VisitListFilters
     } finally {
       setLoading(false);
     }
-  }, [ashaId, priority, status, village, mode]);
+  }, [ashaId, priority, status, village, mode, operationalDate]);
 
   useEffect(() => {
     void fetchVisits();

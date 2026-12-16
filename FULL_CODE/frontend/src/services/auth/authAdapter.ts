@@ -10,7 +10,7 @@ import { API_CONFIG } from '../api/apiConfig';
 export type DevAuthPreviewOutcome = 'success' | 'invalid_credentials' | 'network_error';
 
 export interface AuthAdapter {
-  readonly mode: 'backend_pending' | 'backend_api' | 'dev_preview';
+  readonly mode: 'offline_sqlite' | 'backend_pending' | 'backend_api' | 'dev_preview';
   login(
     credentials: LoginCredentials,
     options?: { devSimulatedOutcome?: DevAuthPreviewOutcome },
@@ -18,7 +18,17 @@ export interface AuthAdapter {
   enterPreviewSession(rememberMe?: boolean): Promise<AuthSession>;
   logout(): Promise<void>;
   restoreSession(): AuthSession | null;
+  restoreSessionAsync?(): Promise<AuthSession | null>;
   requestPasswordReset(identifier: string): Promise<{ accepted: boolean; message: string }>;
+  provisionAccount?(params: {
+    ashaId: string;
+    ashaName: string;
+    password: string;
+  }): Promise<{ ashaId: string; displayName: string; villages: string[] }>;
+  checkProvisioningStatus?(ashaId: string): Promise<{
+    existsInRegister: boolean;
+    isProvisioned: boolean;
+  }>;
 }
 
 const SESSION_KEY = 'swasthya_saathi_auth_session';

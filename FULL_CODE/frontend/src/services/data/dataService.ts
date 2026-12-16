@@ -1,4 +1,5 @@
 import {
+  AlertStatus,
   AshaListOut,
   DataHealthOut,
   DataSourceMode,
@@ -6,6 +7,8 @@ import {
   HouseholdDetailOut,
   HouseholdListOut,
   MemberDetailOut,
+  OfflinePackageStatusOut,
+  VisitCompletionResult,
   VisitListFilters,
   VisitListOut,
 } from '../../types/domain';
@@ -14,7 +17,12 @@ import {
   getInitialDataSourceMode,
   persistDataSourceMode,
 } from '../api/apiConfig';
-import { DataAdapter, DevMockDataAdapter, HttpDataAdapter } from './dataAdapter';
+import {
+  DataAdapter,
+  DevMockDataAdapter,
+  HttpDataAdapter,
+  OfflineDataAdapter,
+} from './dataAdapter';
 
 class DataService {
   private mode: DataSourceMode;
@@ -30,7 +38,10 @@ class DataService {
     if (mode === 'dev_mock' && API_CONFIG.isDevRuntime) {
       return new DevMockDataAdapter();
     }
-    return new HttpDataAdapter();
+    if (mode === 'live_api') {
+      return new HttpDataAdapter();
+    }
+    return new OfflineDataAdapter();
   }
 
   getMode(): DataSourceMode {
@@ -39,6 +50,10 @@ class DataService {
 
   isDevelopmentFixtureMode(): boolean {
     return this.mode === 'dev_mock' && API_CONFIG.isDevRuntime;
+  }
+
+  isOfflineSqliteMode(): boolean {
+    return this.mode === 'offline_sqlite';
   }
 
   setMode(mode: DataSourceMode): DataSourceMode {
@@ -84,6 +99,41 @@ class DataService {
     note?: string;
   }> {
     return this.adapter.getEscalationAlerts(ashaId);
+  }
+
+  async completeVisit(params: {
+    memberId: string;
+    dueItem: string;
+    ashaId: string;
+    notes?: string;
+  }): Promise<VisitCompletionResult> {
+    if (!this.adapter.completeVisit) {
+      throw new Error('Visit completion persistence requires offline SQLite mode.');
+    }
+    return this.adapter.completeVisit(params);
+  }
+
+  async updateAlertStatus(params: {
+    alert: EscalationAlertItem;
+    ashaId: string;
+    nextStatus: AlertStatus;
+  }): Promise<{ alert_id: string; status: AlertStatus; updated_at: string }> {
+    if (!this.adapter.updateAlertStatus) {
+      throw new Error('Alert status persistence requires offline SQLite mode.');
+    }
+    return this.adapter.updateAlertStatus(params);
+  }
+
+  async getPackageStatus(): Promise<OfflinePackageStatusOut | null> {
+    if (!this.adapter.getPackageStatus) return null;
+    return this.adapter.getPackageStatus();
+  }
+
+  async getMemberContextForAI(memberId: string): Promise<MemberDetailOut> {
+    if (this.adapter.getMemberContextForAI) {
+      return this.adapter.getMemberContextForAI(memberId);
+    }
+    return this.adapter.getMember(memberId);
   }
 }
 

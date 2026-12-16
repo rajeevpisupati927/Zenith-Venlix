@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { AuthSession, AuthUser, LoginCredentials } from '../types/domain';
 import { DevAuthPreviewOutcome } from '../services/auth/authAdapter';
 import { authService } from '../services/auth/authService';
@@ -8,6 +8,7 @@ interface AuthContextValue {
   user: AuthUser | null;
   isAuthenticated: boolean;
   isDevPreviewEnabled: boolean;
+  isOfflineSqliteAuth: boolean;
   isLoading: boolean;
   login: (
     credentials: LoginCredentials,
@@ -16,6 +17,11 @@ interface AuthContextValue {
   enterPreviewSession: (rememberMe?: boolean) => Promise<AuthSession>;
   logout: () => Promise<void>;
   requestPasswordReset: (identifier: string) => Promise<{ accepted: boolean; message: string }>;
+  provisionAccount: (params: {
+    ashaId: string;
+    ashaName: string;
+    password: string;
+  }) => Promise<{ ashaId: string; displayName: string; villages: string[] }>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -23,6 +29,18 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [session, setSession] = useState<AuthSession | null>(() => authService.restoreSession());
   const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void authService.restoreSessionAsync().then((restored) => {
+      if (active) {
+        setSession(restored);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const login = useCallback(
     async (
@@ -66,19 +84,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return authService.requestPasswordReset(identifier);
   }, []);
 
+  const provisionAccount = useCallback(
+    (params: { ashaId: string; ashaName: string; password: string }) => {
+      return authService.provisionAccount(params);
+    },
+    [],
+  );
+
   const value = useMemo<AuthContextValue>(
     () => ({
       session,
       user: session?.user ?? null,
       isAuthenticated: Boolean(session?.user),
       isDevPreviewEnabled: authService.isDevPreviewEnabled,
+      isOfflineSqliteAuth: authService.isOfflineSqliteAuth,
       isLoading,
       login,
       enterPreviewSession,
       logout,
       requestPasswordReset,
+      provisionAccount,
     }),
-    [session, isLoading, login, enterPreviewSession, logout, requestPasswordReset],
+    [session, isLoading, login, enterPreviewSession, logout, requestPasswordReset, provisionAccount],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

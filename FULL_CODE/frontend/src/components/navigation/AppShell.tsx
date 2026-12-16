@@ -3,6 +3,7 @@ import { Info } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { useDataMode } from '../../hooks/useDataMode';
+import { useOperationalDate } from '../../hooks/useOperationalDate';
 import { resolveRoleConfig } from '../../roles/roleRegistry';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
@@ -10,7 +11,8 @@ import { BottomNavigation } from './BottomNavigation';
 
 export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, logout } = useAuth();
-  const { isDevelopmentFixture } = useDataMode();
+  const { isDevelopmentFixture, isOfflineSqlite } = useDataMode();
+  const { operationalDate, isDevOverride } = useOperationalDate();
   const location = useLocation();
 
   if (!user) return null;
@@ -36,6 +38,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           title={pageTitle}
           user={user}
           isDevelopmentFixture={isDevelopmentFixture}
+          isOfflineSqlite={isOfflineSqlite}
+          operationalDate={operationalDate}
+          isDevDateOverride={isDevOverride}
           profilePath="/asha/profile"
         />
 

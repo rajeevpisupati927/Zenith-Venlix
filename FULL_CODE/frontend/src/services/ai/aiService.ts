@@ -6,7 +6,12 @@ import {
   ProtocolSectionOut,
 } from '../../types/domain';
 import { API_CONFIG, getInitialDataSourceMode } from '../api/apiConfig';
-import { AIAdapter, DevPreviewAIAdapter, HttpAIAdapter } from './aiAdapter';
+import {
+  AIAdapter,
+  DevPreviewAIAdapter,
+  HttpAIAdapter,
+  NativePluginAIAdapter,
+} from './aiAdapter';
 import { dataService } from '../data/dataService';
 
 class AIService {
@@ -18,7 +23,10 @@ class AIService {
     if (mode === 'dev_mock' && API_CONFIG.isDevRuntime) {
       return new DevPreviewAIAdapter();
     }
-    return new HttpAIAdapter();
+    if (mode === 'live_api') {
+      return new HttpAIAdapter();
+    }
+    return new NativePluginAIAdapter();
   }
 
   isPreviewMode(): boolean {

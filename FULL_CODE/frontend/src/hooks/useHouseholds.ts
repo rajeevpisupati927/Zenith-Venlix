@@ -2,9 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { HouseholdDetailOut, HouseholdListOut, MemberDetailOut } from '../types/domain';
 import { dataService } from '../services/data/dataService';
 import { useDataMode } from './useDataMode';
+import { useOperationalDate } from './useOperationalDate';
 
 export function useHouseholds(params?: { ashaId?: string; village?: string }) {
   const { mode } = useDataMode();
+  const { operationalDate } = useOperationalDate();
   const [data, setData] = useState<HouseholdListOut | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -24,7 +26,7 @@ export function useHouseholds(params?: { ashaId?: string; village?: string }) {
     } finally {
       setLoading(false);
     }
-  }, [ashaId, village, mode]);
+  }, [ashaId, village, mode, operationalDate]);
 
   useEffect(() => {
     void fetchHouseholds();
@@ -35,6 +37,7 @@ export function useHouseholds(params?: { ashaId?: string; village?: string }) {
 
 export function useHouseholdDetail(householdId: string | undefined) {
   const { mode } = useDataMode();
+  const { operationalDate } = useOperationalDate();
   const [data, setData] = useState<HouseholdDetailOut | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -56,7 +59,7 @@ export function useHouseholdDetail(householdId: string | undefined) {
     } finally {
       setLoading(false);
     }
-  }, [householdId, mode]);
+  }, [householdId, mode, operationalDate]);
 
   useEffect(() => {
     void fetchDetail();
@@ -67,6 +70,7 @@ export function useHouseholdDetail(householdId: string | undefined) {
 
 export function useMemberDetail(memberId: string | null) {
   const { mode } = useDataMode();
+  const { operationalDate } = useOperationalDate();
   const [data, setData] = useState<MemberDetailOut | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -89,7 +93,7 @@ export function useMemberDetail(memberId: string | null) {
     } finally {
       setLoading(false);
     }
-  }, [memberId, mode]);
+  }, [memberId, mode, operationalDate]);
 
   useEffect(() => {
     void fetchMember();

@@ -19,6 +19,7 @@ export const AlertsPage: React.FC = () => {
   const [note, setNote] = useState<string | undefined>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<'all' | AlertStatus>('all');
 
   useEffect(() => {
@@ -48,7 +49,31 @@ export const AlertsPage: React.FC = () => {
     };
   }, [user?.ashaId, mode]);
 
-  const handleStatusChange = (id: string, nextStatus: AlertStatus) => {
+  const handleStatusChange = async (id: string, nextStatus: AlertStatus) => {
+    setActionError(null);
+    const targetAlert = alerts.find((a) => a.id === id);
+    if (!targetAlert) return;
+
+    if (mode === 'offline_sqlite' && user?.ashaId) {
+      try {
+        const res = await dataService.updateAlertStatus({
+          alert: targetAlert,
+          ashaId: user.ashaId,
+          nextStatus,
+        });
+        setAlerts((prev) =>
+          prev.map((a) =>
+            a.id === id ? { ...a, status: res.status, recorded_at: res.updated_at } : a,
+          ),
+        );
+      } catch (err) {
+        setActionError(
+          err instanceof Error ? err.message : 'Unable to persist alert acknowledgement.',
+        );
+      }
+      return;
+    }
+
     setAlerts((prev) =>
       prev.map((a) => (a.id === id ? { ...a, status: nextStatus } : a)),
     );
@@ -97,6 +122,7 @@ export const AlertsPage: React.FC = () => {
 
       {loading && <LoadingSkeleton rows={3} height={130} />}
       {!loading && error && <ErrorState message={error} />}
+      {actionError && <ErrorState title="Alert update failed" message={actionError} />}
 
       {!loading && !error && visibleAlerts.length === 0 && (
         <EmptyState

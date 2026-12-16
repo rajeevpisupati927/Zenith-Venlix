@@ -60,8 +60,8 @@ describe('HttpAuthAdapter & Live Integration Defaults', () => {
     vi.restoreAllMocks();
   });
 
-  it('defaults data source mode to live_api for backend integration', () => {
-    expect(getInitialDataSourceMode()).toBe('live_api');
+  it('defaults data source mode to offline_sqlite for phone-only operation', () => {
+    expect(getInitialDataSourceMode()).toBe('offline_sqlite');
   });
 
   it('authenticates against /v1/data/auth/login and rejects invalid ASHA credentials', async () => {

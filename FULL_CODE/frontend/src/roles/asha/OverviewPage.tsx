@@ -13,6 +13,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { useVisits } from '../../hooks/useVisits';
 import { useHouseholds } from '../../hooks/useHouseholds';
 import { useDataMode } from '../../hooks/useDataMode';
+import { useOperationalDate } from '../../hooks/useOperationalDate';
 import { dataService } from '../../services/data/dataService';
 import { EscalationAlertItem } from '../../types/domain';
 import {
@@ -30,6 +31,7 @@ export const OverviewPage: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { mode, isDevelopmentFixture } = useDataMode();
+  const { operationalDate } = useOperationalDate();
   const ashaId = user?.ashaId;
 
   const { data: visitsData, loading: visitsLoading, error: visitsError, refetch: refetchVisits } =
@@ -55,7 +57,7 @@ export const OverviewPage: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [ashaId, mode]);
+  }, [ashaId, mode, operationalDate]);
 
   const loading = visitsLoading || hhLoading;
   const pendingCount = visitsData?.total_items ?? 0;
@@ -94,7 +96,7 @@ export const OverviewPage: React.FC = () => {
             <p style={{ fontSize: 13.5, opacity: 0.9, marginTop: 6 }}>
               Assigned Villages:{' '}
               {(visitsData?.asha.villages || user?.assignedVillages || ['Not loaded']).join(', ')} ·
-              Reference Date: {visitsData?.reference_date || '2026-10-26'}
+              Date: {visitsData?.reference_date || operationalDate}
             </p>
           </div>
 
@@ -136,7 +138,9 @@ export const OverviewPage: React.FC = () => {
             subtitle={
               isDevelopmentFixture
                 ? 'Development fixture count'
-                : 'From /v1/data/households'
+                : mode === 'offline_sqlite'
+                  ? 'Stored in local SQLite'
+                  : 'From /v1/data/households'
             }
             icon={<Home size={18} />}
             highlight="ocean"
@@ -163,10 +167,19 @@ export const OverviewPage: React.FC = () => {
 
           <StatCard
             label="Completed Visits"
-            value="—"
-            subtitle="Visit completion write API not yet implemented"
+            value={
+              visitsData?.completed_items_count !== undefined
+                ? visitsData.completed_items_count
+                : '—'
+            }
+            subtitle={
+              visitsData?.completed_items_count !== undefined
+                ? 'Persisted in local SQLite'
+                : 'Visit completion write API not yet implemented'
+            }
             icon={<CheckCircle2 size={18} />}
             highlight="neutral"
+            onClick={() => navigate('/asha/visits')}
           />
         </div>
       )}

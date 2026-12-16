@@ -11,8 +11,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from llama_cpp import Llama
-
 from ai.glossary import expand
 from ai.kb import table_to_sentences
 from ai.normalize import bm_tokens as _bm_tokens
@@ -70,25 +68,40 @@ def _sec_dict(sec: Any) -> dict[str, str]:
     }
 
 
+def _sent_tokens(text: str) -> set[str]:
+    """Tokenize sentences/queries while also splitting hyphenated clinical codes (e.g. JE-endemic)."""
+    out: list[str] = []
+    for t in _bm_tokens(text):
+        out.append(t)
+        if "-" in t or "/" in t:
+            out.extend(p for p in re.split(r"[-–—/]+", t) if len(p) > 1)
+    return set(out)
+
+
 def extractive(question: str, sections: list[Any], max_chars: int = 355) -> str:
     """Select the best matching protocol sentences verbatim from retrieved sections."""
     secs = [_sec_dict(s) for s in sections[:2]]
     if not secs:
         return ""
-    q = set(_bm_tokens(expand(question)))
+    q = _sent_tokens(expand(question))
     cands = []
     for rank, sec in enumerate(secs):
-        title_overlap = len(q & set(_bm_tokens(sec["title"])))
+        title_overlap = len(q & _sent_tokens(sec["title"]))
         for j, sent in enumerate(SPLIT.split(table_to_sentences(sec["text"]))):
             sent = clean_md(sent)
             if len(sent) < 8:
                 continue
-            # Lexical overlap + mild section-title relevance, subtle numeric tie-breaker, rank preference.
+            st = _sent_tokens(sent)
+            ov = len(q & st)
+            # Lexical overlap + precision density boost (favors concise specific protocol rules over
+            # long boilerplate paragraphs on tie) + title overlap + tiny numeric tie-breaker - rank penalty.
+            prec = ov / max(1, len(st))
             score = (
-                len(q & set(_bm_tokens(sent)))
+                ov
+                + 1.0 * prec
                 + 0.25 * title_overlap
-                + (0.25 if NUM.search(sent) else 0.0)
-                - 0.4 * rank
+                + (0.10 if NUM.search(sent) else 0.0)
+                - 0.85 * rank
             )
             cands.append((score, rank, j, sent))
 
@@ -148,6 +161,8 @@ class Answerer:
                 self.load_error = msg
             else:
                 try:
+                    from llama_cpp import Llama
+
                     self.llm = Llama(
                         model_path=str(path),
                         n_ctx=2048,

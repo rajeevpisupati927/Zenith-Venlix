@@ -27,7 +27,16 @@ describe('SQLite Migration Scenarios A-F & Canonical Schema Validation', () => {
     const migs = await db.query<{ version: number }>(
       'SELECT version FROM schema_migrations ORDER BY version ASC;',
     );
-    expect(migs.map((m) => Number(m.version))).toEqual([1, 2, 3]);
+    expect(migs.map((m) => Number(m.version))).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    const syncMaster = await db.query<{ sql: string }>(
+      `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'sync_queue';`,
+    );
+    expect(syncMaster[0].sql).toContain('followup_task_upsert');
+    expect(syncMaster[0].sql).toContain('care_event_record');
+    expect(syncMaster[0].sql).toContain('document_verification_audit');
+    expect(syncMaster[0].sql).toContain('household_location_upsert');
+    expect(syncMaster[0].sql).toContain('geo_group_upsert');
+    expect(syncMaster[0].sql).toContain('route_plan_upsert');
     await db.close();
   });
 
@@ -93,7 +102,7 @@ describe('SQLite Migration Scenarios A-F & Canonical Schema Validation', () => {
     const migs = await db.query<{ version: number }>(
       'SELECT version FROM schema_migrations ORDER BY version ASC;',
     );
-    expect(migs.map((m) => Number(m.version))).toEqual([1, 2, 3]);
+    expect(migs.map((m) => Number(m.version))).toEqual([1, 2, 3, 4, 5, 6, 7]);
     await db.close();
   });
 
@@ -204,5 +213,224 @@ describe('SQLite Migration Scenarios A-F & Canonical Schema Validation', () => {
       await db.close();
     },
     15_000,
+  );
+
+  it('G: upgrades populated v4 DB to v5 preserving existing sync_queue rows and rolls back cleanly on migration error', async () => {
+    const db = await createRawTestDatabaseWithoutMigrations();
+    for (const mig of SCHEMA_MIGRATIONS.filter((m) => m.version <= 4)) {
+      await db.transaction(async () => {
+        for (const stmt of mig.statements) {
+          await db.execute(stmt);
+        }
+        if (mig.addColumns) {
+          for (const col of mig.addColumns) {
+            await db.execute(`ALTER TABLE "${col.table}" ADD COLUMN ${col.definition};`);
+          }
+        }
+        await db.run(
+          `INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, '2026-10-26T00:00:00Z');`,
+          [mig.version, mig.name],
+        );
+      });
+    }
+
+    await db.run(
+      `INSERT INTO asha (asha_id, asha_name, villages_json, households_count, members_count)
+       VALUES ('ASHA-096P', 'Sunaina Devi', '["Amrapur"]', 1, 1);`,
+    );
+    await db.run(
+      `INSERT INTO household (household_id, house_no, village, asha_id, head_member_id, head_name, members_count)
+       VALUES ('HH-1', '101', 'Amrapur', 'ASHA-096P', 'M-1', 'Rekha', 1);`,
+    );
+    await db.run(
+      `INSERT INTO sync_queue (
+        operation_id, operation_type, entity_key, asha_id, payload_json,
+        status, retry_count, created_at, updated_at
+      ) VALUES ('OP-LEGACY-1', 'followup_note', 'FN-1', 'ASHA-096P', '{"note_id":"FN-1"}', 'pending', 0, '2026-10-26T08:00:00Z', '2026-10-26T08:00:00Z');`,
+    );
+
+    await expect(
+      db.transaction(async () => {
+        await db.run(
+          `INSERT INTO sync_queue (
+            operation_id, operation_type, entity_key, asha_id, payload_json,
+            status, retry_count, created_at, updated_at
+          ) VALUES ('OP-TEMP', 'followup_note', 'FN-2', 'ASHA-096P', '{}', 'pending', 0, '2026-10-26T09:00:00Z', '2026-10-26T09:00:00Z');`,
+        );
+        await db.execute(`CREATE TABLE invalid_sql_boom (bad SYNTAX`);
+      }),
+    ).rejects.toThrow();
+
+    const rowsAfterRollback = await db.query<{ operation_id: string }>(
+      `SELECT operation_id FROM sync_queue;`,
+    );
+    expect(rowsAfterRollback.map((r) => r.operation_id)).toEqual(['OP-LEGACY-1']);
+
+    await runMigrations(db);
+    await validateCanonicalSchema(db);
+
+    const rowsAfterV5 = await db.query<{ operation_id: string }>(
+      `SELECT operation_id FROM sync_queue;`,
+    );
+    expect(rowsAfterV5.map((r) => r.operation_id)).toEqual(['OP-LEGACY-1']);
+
+    await db.run(
+      `INSERT INTO sync_queue (
+        operation_id, operation_type, entity_key, asha_id, payload_json,
+        status, retry_count, created_at, updated_at
+      ) VALUES ('OP-V5-TASK', 'followup_task_upsert', 'FT-1', 'ASHA-096P', '{}', 'pending', 0, '2026-10-26T10:00:00Z', '2026-10-26T10:00:00Z');`,
+    );
+    await runMigrations(db);
+    const rowsAfterReopen = await db.query<{ operation_id: string }>(
+      `SELECT operation_id FROM sync_queue ORDER BY operation_id ASC;`,
+    );
+    expect(rowsAfterReopen.map((r) => r.operation_id)).toEqual(['OP-LEGACY-1', 'OP-V5-TASK']);
+
+    await db.close();
+  });
+
+  it('H: upgrades populated v5 DB to v6 preserving tasks/queue and supporting document_verification_audit', async () => {
+    const db = await createRawTestDatabaseWithoutMigrations();
+    for (const mig of SCHEMA_MIGRATIONS.filter((m) => m.version <= 5)) {
+      await db.transaction(async () => {
+        for (const stmt of mig.statements) {
+          await db.execute(stmt);
+        }
+        if (mig.addColumns) {
+          for (const col of mig.addColumns) {
+            await db.execute(`ALTER TABLE "${col.table}" ADD COLUMN ${col.definition};`);
+          }
+        }
+        await db.run(
+          `INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, '2026-10-26T00:00:00Z');`,
+          [mig.version, mig.name],
+        );
+      });
+    }
+
+    await db.run(
+      `INSERT INTO asha (asha_id, asha_name, villages_json, households_count, members_count)
+       VALUES ('ASHA-096P', 'Sunaina Devi', '["Amrapur"]', 1, 1);`,
+    );
+    await db.run(
+      `INSERT INTO household (household_id, house_no, village, asha_id, head_member_id, head_name, members_count)
+       VALUES ('HH-1', '101', 'Amrapur', 'ASHA-096P', 'M-1', 'Rekha', 1);`,
+    );
+    await db.run(
+      `INSERT INTO followup_task (
+        task_id, household_id, member_id, asha_id, title, due_date, status, reason, created_at, updated_at, actor_id, version
+      ) VALUES ('FT-EXISTING', 'HH-1', NULL, 'ASHA-096P', 'ANC Check', '2026-10-28', 'PENDING', 'Due', '2026-10-26T08:00:00Z', '2026-10-26T08:00:00Z', 'ASHA-096P', 1);`,
+    );
+    await db.run(
+      `INSERT INTO sync_queue (
+        operation_id, operation_type, entity_key, asha_id, payload_json,
+        status, retry_count, created_at, updated_at
+      ) VALUES ('OP-V5-KEEP', 'followup_note', 'FT-EXISTING', 'ASHA-096P', '{}', 'pending', 0, '2026-10-26T08:00:00Z', '2026-10-26T08:00:00Z');`,
+    );
+
+    await runMigrations(db);
+    await validateCanonicalSchema(db);
+
+    const tasks = await db.query<{ task_id: string }>(`SELECT task_id FROM followup_task;`);
+    expect(tasks.map((t) => t.task_id)).toEqual(['FT-EXISTING']);
+
+    await db.run(
+      `INSERT INTO sync_queue (
+        operation_id, operation_type, entity_key, asha_id, payload_json,
+        status, retry_count, created_at, updated_at
+      ) VALUES ('OP-V6-DOC', 'document_verification_audit', 'VO-1', 'ASHA-096P', '{}', 'pending', 0, '2026-10-26T12:00:00Z', '2026-10-26T12:00:00Z');`,
+    );
+    const queue = await db.query<{ operation_id: string }>(
+      `SELECT operation_id FROM sync_queue ORDER BY operation_id ASC;`,
+    );
+    expect(queue.map((q) => q.operation_id)).toEqual(['OP-V5-KEEP', 'OP-V6-DOC']);
+
+    await db.close();
+  });
+
+  it('I: upgrades populated v6 DB to v7 preserving prior rows and enabling geo/route sync ops', async () => {
+    const db = await createRawTestDatabaseWithoutMigrations();
+    for (const mig of SCHEMA_MIGRATIONS.filter((m) => m.version <= 6)) {
+      await db.transaction(async () => {
+        for (const stmt of mig.statements) {
+          await db.execute(stmt);
+        }
+        if (mig.addColumns) {
+          for (const col of mig.addColumns) {
+            await db.execute(`ALTER TABLE "${col.table}" ADD COLUMN ${col.definition};`);
+          }
+        }
+        await db.run(
+          `INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, '2026-10-26T00:00:00Z');`,
+          [mig.version, mig.name],
+        );
+      });
+    }
+
+    await db.run(
+      `INSERT INTO asha (asha_id, asha_name, villages_json, households_count, members_count)
+       VALUES ('ASHA-096P', 'Sunaina Devi', '["Amrapur"]', 1, 1);`,
+    );
+    await db.run(
+      `INSERT INTO household (household_id, house_no, village, asha_id, head_member_id, head_name, members_count)
+       VALUES ('HH-1', '101', 'Amrapur', 'ASHA-096P', 'M-1', 'Rekha', 1);`,
+    );
+    await db.run(
+      `INSERT INTO scanned_document (
+        document_id, household_id, asha_id, image_rel_path, image_sha256, language_mode, processing_status, candidate_fields_json, created_at, updated_at
+      ) VALUES ('DOC-V6', 'HH-1', 'ASHA-096P', 'DOC.jpg', 'abc', 'en', 'captured', '[]', '2026-10-26T08:00:00Z', '2026-10-26T08:00:00Z');`,
+    );
+
+    await runMigrations(db);
+    await validateCanonicalSchema(db);
+
+    const docs = await db.query<{ document_id: string }>(`SELECT document_id FROM scanned_document;`);
+    expect(docs.map((d) => d.document_id)).toEqual(['DOC-V6']);
+
+    await db.run(
+      `INSERT INTO sync_queue (
+        operation_id, operation_type, entity_key, asha_id, payload_json,
+        status, retry_count, created_at, updated_at
+      ) VALUES ('OP-V7-LOC', 'household_location_upsert', 'HH-1', 'ASHA-096P', '{}', 'pending', 0, '2026-10-26T12:00:00Z', '2026-10-26T12:00:00Z');`,
+    );
+    await db.run(
+      `INSERT INTO sync_queue (
+        operation_id, operation_type, entity_key, asha_id, payload_json,
+        status, retry_count, created_at, updated_at
+      ) VALUES ('OP-V7-RTE', 'route_plan_upsert', 'RT-1', 'ASHA-096P', '{}', 'pending', 0, '2026-10-26T12:05:00Z', '2026-10-26T12:05:00Z');`,
+    );
+    const q = await db.query<{ operation_id: string }>(`SELECT operation_id FROM sync_queue ORDER BY operation_id ASC;`);
+    expect(q.map((r) => r.operation_id)).toEqual(['OP-V7-LOC', 'OP-V7-RTE']);
+
+    await db.close();
+  });
+
+  it.skipIf(!HAS_PACKAGE)(
+    'J (Phase 6 defect regression): hydrates NULL visit.explanation_json and member.data_quality_flags_json on upgraded DB even when last_evaluated_date matches operationalDateIso',
+    async () => {
+      const pkg = JSON.parse(readFileSync(PACKAGE_PATH, 'utf-8')) as OfflineDataPackage;
+      const db = await createRawTestDatabaseWithoutMigrations();
+      await runMigrations(db);
+      await initializeOfflineDatabaseWithPackage(db, pkg, '2026-10-26');
+
+      // Simulate an upgraded V1 -> V2 database where new V2 columns are NULL for the same date
+      await db.run(`UPDATE visit SET explanation_json = NULL, rule_version = NULL;`);
+      await db.run(`UPDATE member SET data_quality_flags_json = NULL;`);
+
+      const reimported = await initializeOfflineDatabaseWithPackage(db, pkg, '2026-10-26');
+      expect(reimported.status).toBe('recalculated_for_date');
+
+      const nullExplAfter = await db.query<{ c: number }>(
+        `SELECT COUNT(*) AS c FROM visit WHERE explanation_json IS NULL;`,
+      );
+      const nullFlagsAfter = await db.query<{ c: number }>(
+        `SELECT COUNT(*) AS c FROM member WHERE data_quality_flags_json IS NULL;`,
+      );
+      expect(Number(nullExplAfter[0].c)).toBe(0);
+      expect(Number(nullFlagsAfter[0].c)).toBe(0);
+
+      await db.close();
+    },
+    20_000,
   );
 });

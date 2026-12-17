@@ -35,6 +35,7 @@ class AIHealthOut(BaseModel):
 class AIAskRequest(BaseModel):
     question_text: str = Field(..., min_length=1, max_length=2000)
     member_id: Optional[str] = Field(None, min_length=1, max_length=64)
+    preferred_language: Optional[str] = Field(None, max_length=32)
 
 
 class AIAskResponse(BaseModel):
@@ -88,7 +89,7 @@ def ask_assistant(payload: AIAskRequest) -> AIAskResponse:
     if not question:
         raise HTTPException(status_code=400, detail="question_text must not be empty.")
 
-    lang = detect_language(question)
+    lang = detect_language(question, payload.preferred_language)
     pipeline_question = expand_for_pipeline(question, lang)
 
     assistant = get_assistant()

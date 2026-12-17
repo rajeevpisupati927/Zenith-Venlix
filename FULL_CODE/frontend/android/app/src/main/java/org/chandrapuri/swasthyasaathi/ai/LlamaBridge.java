@@ -1,6 +1,7 @@
 package org.chandrapuri.swasthyasaathi.ai;
 
 import java.io.File;
+import java.nio.charset.StandardCharsets;
 
 /**
  * JNI bridge to statically linked llama.cpp runtime (libswasthya_llama.so).
@@ -65,7 +66,8 @@ public final class LlamaBridge {
             if (handle == 0L) {
                 throw new IllegalStateException("Qwen model is not loaded");
             }
-            return nativeGenerate(handle, systemPrompt, userPrompt, maxTokens);
+            byte[] raw = nativeGenerate(handle, systemPrompt, userPrompt, maxTokens);
+            return raw == null ? "" : new String(raw, StandardCharsets.UTF_8);
         }
     }
 
@@ -84,7 +86,7 @@ public final class LlamaBridge {
 
     private static native long nativeInit(String modelPath, int nCtx, int nThreads);
 
-    private static native String nativeGenerate(long handle, String systemPrompt, String userPrompt, int maxTokens);
+    private static native byte[] nativeGenerate(long handle, String systemPrompt, String userPrompt, int maxTokens);
 
     private static native void nativeFree(long handle);
 

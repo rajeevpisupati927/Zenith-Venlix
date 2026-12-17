@@ -5,9 +5,16 @@
  * credentials, and alert acknowledgements.
  */
 
+import { AuditEvent } from '../data_engine/cleaner';
 import { TODAY_ISO, diffDaysIso } from '../data_engine/config';
 import { hydrateRawRegisterRow, RawAshaRow, RawHouseholdRow } from '../data_engine/loader';
+import {
+  buildVisitExplanation,
+  extractMemberDataQualityFlags,
+  VIS_RULE_VERSION,
+} from '../data_engine/prioritizationExplain';
 import { runVisitPipelineFromTables, VisitPipelineResult } from '../data_engine/visitList';
+import { DataQualityFlag } from '../types/domain';
 import { getOperationalDateIso } from '../utils/operationalDate';
 import { SqliteDatabase } from './sqliteDriver';
 
@@ -143,13 +150,33 @@ export function validateAndEvaluatePackage(
   return pipeline;
 }
 
+function groupAuditEventsByMember(events: AuditEvent[]): Map<string, AuditEvent[]> {
+  const byMember = new Map<string, AuditEvent[]>();
+  for (const ev of events) {
+    const arr = byMember.get(ev.member_id);
+    if (arr) {
+      arr.push(ev);
+    } else {
+      byMember.set(ev.member_id, [ev]);
+    }
+  }
+  return byMember;
+}
+
 function buildMemberProfilePayload(
   m: VisitPipelineResult['enrichedRegister'][number],
   evalDate: string,
+  memberAuditEvents: AuditEvent[] = [],
 ) {
   const ageDays = m.dob_date ? diffDaysIso(evalDate, m.dob_date) : null;
+  const dataQualityFlags: DataQualityFlag[] = extractMemberDataQualityFlags(
+    m,
+    memberAuditEvents,
+    evalDate,
+  );
   return {
     ageDays,
+    dataQualityFlags,
     profilePayload: {
       member_id: m.member_id,
       name: m.name,
@@ -182,6 +209,7 @@ function buildMemberProfilePayload(
       last_bp_reading: m.last_bp_reading_parsed ? m.last_bp_reading_parsed.normalized_str : null,
       last_sugar_check_date: m.last_sugar_check_date_parsed,
       last_rbs_mg_dl: m.last_rbs_mg_dl_clean,
+      data_quality_flags: dataQualityFlags,
     },
   };
 }
@@ -189,7 +217,9 @@ function buildMemberProfilePayload(
 async function syncEvaluatedVisitsInTransaction(
   db: SqliteDatabase,
   pipeline: VisitPipelineResult,
+  evaluationDateIso: string,
 ): Promise<void> {
+  const evaluatedAt = new Date().toISOString();
   const memberRowById = new Map(pipeline.enrichedRegister.map((r) => [r.member_id, r]));
   const completedRows = await db.query<{ visit_key: string }>(
     `SELECT visit_key FROM visit_completion;`,
@@ -201,12 +231,16 @@ async function syncEvaluatedVisitsInTransaction(
     const m = memberRowById.get(item.member_id);
     const visitKey = `${item.member_id}::${item.due_item}`;
     activeVisitKeys.add(visitKey);
+    const explanationJson = JSON.stringify(
+      buildVisitExplanation(item, m, evaluationDateIso, evaluatedAt),
+    );
 
     await db.run(
       `INSERT INTO visit (
         visit_key, member_id, member_name, household_id, house_no, village, asha_id,
-        due_item, priority, status, due_date, is_high_risk, source_section, rule_id
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        due_item, priority, status, due_date, is_high_risk, source_section, rule_id,
+        rule_version, explanation_json
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(visit_key) DO UPDATE SET
         member_name = excluded.member_name,
         house_no = excluded.house_no,
@@ -217,7 +251,9 @@ async function syncEvaluatedVisitsInTransaction(
         due_date = excluded.due_date,
         is_high_risk = excluded.is_high_risk,
         source_section = excluded.source_section,
-        rule_id = excluded.rule_id;`,
+        rule_id = excluded.rule_id,
+        rule_version = excluded.rule_version,
+        explanation_json = excluded.explanation_json;`,
       [
         visitKey,
         item.member_id,
@@ -233,6 +269,8 @@ async function syncEvaluatedVisitsInTransaction(
         item.is_high_risk ? 1 : 0,
         item.source_section,
         item.rule_id,
+        VIS_RULE_VERSION,
+        explanationJson,
       ],
     );
   }
@@ -314,16 +352,22 @@ export async function recalculateVisitsFromStoredRegister(
     todayIso: operationalDateIso,
   });
 
+  const auditByMember = groupAuditEventsByMember(pipeline.cleaningAudit.events);
+
   await db.transaction(async () => {
     for (const m of pipeline.enrichedRegister) {
-      const { ageDays, profilePayload } = buildMemberProfilePayload(m, operationalDateIso);
+      const { ageDays, dataQualityFlags, profilePayload } = buildMemberProfilePayload(
+        m,
+        operationalDateIso,
+        auditByMember.get(m.member_id) ?? [],
+      );
       await db.run(
-        `UPDATE member SET age_days = ?, raw_json = ? WHERE member_id = ?;`,
-        [ageDays, JSON.stringify(profilePayload), m.member_id],
+        `UPDATE member SET age_days = ?, raw_json = ?, data_quality_flags_json = ? WHERE member_id = ?;`,
+        [ageDays, JSON.stringify(profilePayload), JSON.stringify(dataQualityFlags), m.member_id],
       );
     }
 
-    await syncEvaluatedVisitsInTransaction(db, pipeline);
+    await syncEvaluatedVisitsInTransaction(db, pipeline, operationalDateIso);
 
     await db.run(
       `UPDATE data_package_metadata
@@ -370,7 +414,14 @@ export async function importOfflineDataPackageIfNeeded(
     hasRawRegister
   ) {
     const row = existing[0];
-    if (row.last_evaluated_date !== operationalDateIso) {
+    const missingExplain = await db.query<{ visit_key: string }>(
+      `SELECT visit_key FROM visit WHERE explanation_json IS NULL LIMIT 1;`,
+    );
+    const missingFlags = await db.query<{ member_id: string }>(
+      `SELECT member_id FROM member WHERE data_quality_flags_json IS NULL LIMIT 1;`,
+    );
+    const needsV2Hydration = missingExplain.length > 0 || missingFlags.length > 0;
+    if (row.last_evaluated_date !== operationalDateIso || needsV2Hydration) {
       const { visitsCount } = await recalculateVisitsFromStoredRegister(db, operationalDateIso);
       return {
         status: 'recalculated_for_date',
@@ -413,6 +464,8 @@ export async function importOfflineDataPackageIfNeeded(
   for (const m of pipeline.enrichedRegister) {
     memberCounts.set(m.asha_id, (memberCounts.get(m.asha_id) ?? 0) + 1);
   }
+
+  const auditByMember = groupAuditEventsByMember(pipeline.cleaningAudit.events);
 
   const rawMemberById = new Map<string, Record<string, string>>();
   for (const rawM of pkg.members) {
@@ -463,7 +516,11 @@ export async function importOfflineDataPackageIfNeeded(
     }
 
     for (const m of pipeline.enrichedRegister) {
-      const { ageDays, profilePayload } = buildMemberProfilePayload(m, operationalDateIso);
+      const { ageDays, dataQualityFlags, profilePayload } = buildMemberProfilePayload(
+        m,
+        operationalDateIso,
+        auditByMember.get(m.member_id) ?? [],
+      );
       const rawRegisterObj = rawMemberById.get(m.member_id) ?? {};
 
       await db.run(
@@ -473,8 +530,8 @@ export async function importOfflineDataPackageIfNeeded(
           td_booster_eligible, td_doses_json, place_of_delivery, birth_weight_kg,
           hbnc_visits_done_json, child_vaccines_json, last_muac_cm, last_muac_date,
           bilateral_pitting_oedema, ncd_condition, last_bp_check_date, last_bp_reading,
-          last_sugar_check_date, last_rbs_mg_dl, raw_json, raw_register_json
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          last_sugar_check_date, last_rbs_mg_dl, raw_json, raw_register_json, data_quality_flags_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(member_id) DO UPDATE SET
           household_id = excluded.household_id,
           village = excluded.village,
@@ -505,7 +562,8 @@ export async function importOfflineDataPackageIfNeeded(
           last_sugar_check_date = excluded.last_sugar_check_date,
           last_rbs_mg_dl = excluded.last_rbs_mg_dl,
           raw_json = excluded.raw_json,
-          raw_register_json = excluded.raw_register_json;`,
+          raw_register_json = excluded.raw_register_json,
+          data_quality_flags_json = excluded.data_quality_flags_json;`,
         [
           m.member_id,
           m.household_id,
@@ -538,11 +596,12 @@ export async function importOfflineDataPackageIfNeeded(
           m.last_rbs_mg_dl_clean,
           JSON.stringify(profilePayload),
           JSON.stringify(rawRegisterObj),
+          JSON.stringify(dataQualityFlags),
         ],
       );
     }
 
-    await syncEvaluatedVisitsInTransaction(db, pipeline);
+    await syncEvaluatedVisitsInTransaction(db, pipeline, operationalDateIso);
 
     await db.run(
       `INSERT OR REPLACE INTO data_package_metadata (

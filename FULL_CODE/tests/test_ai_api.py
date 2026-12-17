@@ -187,3 +187,19 @@ def test_multilingual_detection_expansion_and_reply_matching(monkeypatch):
     assert j_ho["refused"] is True
     assert j_ho["metadata"]["detected_language"] == "hindi_script"
     assert "दायरे से बाहर" in j_ho["answer_text"]
+
+    # Marathi, Bengali, Devanagari LMP, and Telugu child fast-breathing support
+    assert detect_language("गरोदर माता तपासणी व हिमोग्लोबिन कमी असेल तर काय करावे?") == "marathi_script"
+    assert detect_language("বাচ্চার জ্বর এবং খিঁচুনি হলে কী করব?") == "bengali_script"
+
+    exp_mr = expand_for_pipeline("गरोदर माता तपासणी व हिमोग्लोबिन कमी असेल तर काय करावे?", "marathi_script")
+    assert "pregnant" in exp_mr and "low haemoglobin" in exp_mr
+
+    exp_bn = expand_for_pipeline("বাচ্চার জ্বর এবং খিঁচুনি হলে কী করব?", "bengali_script")
+    assert "child" in exp_bn and "fever" in exp_bn and "convulsions" in exp_bn
+
+    exp_hi = expand_for_pipeline("आखिरी माहवारी की तारीख पता नहीं हो तो क्या करें?", "hindi_script")
+    assert "last menstrual period" in exp_hi and "lmp" in exp_hi
+
+    exp_te = expand_for_pipeline("పిల్లలకు దగ్గు జ్వరం వేగంగా శ్వాస ఉంటే ఏమి చేయాలి?", "telugu_script")
+    assert "child" in exp_te and "cough" in exp_te and "fast breathing" in exp_te

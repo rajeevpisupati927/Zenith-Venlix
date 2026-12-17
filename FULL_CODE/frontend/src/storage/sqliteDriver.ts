@@ -195,6 +195,86 @@ async function applyColumnMigrations(
   }
 }
 
+async function expandSyncQueueCheckIfNeeded(db: SqliteDatabase): Promise<void> {
+  const rows = await db.query<{ sql: string }>(
+    `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'sync_queue';`,
+  );
+  if (rows.length === 0) return;
+  const tableSql = String(rows[0].sql ?? '');
+  if (
+    tableSql.includes('followup_task_upsert') &&
+    tableSql.includes('care_event_record') &&
+    tableSql.includes('document_verification_audit') &&
+    tableSql.includes('household_location_upsert') &&
+    tableSql.includes('geo_group_upsert') &&
+    tableSql.includes('route_plan_upsert')
+  ) {
+    return;
+  }
+
+  const countBeforeRows = await db.query<{ cnt: number }>(`SELECT COUNT(*) AS cnt FROM sync_queue;`);
+  const countBefore = Number(countBeforeRows[0]?.cnt ?? 0);
+
+  await db.execute(`DROP TABLE IF EXISTS sync_queue_v7;`);
+  await db.execute(
+    `CREATE TABLE sync_queue_v7 (
+      operation_id TEXT PRIMARY KEY,
+      operation_type TEXT NOT NULL CHECK (operation_type IN (
+        'visit_completion',
+        'alert_status_update',
+        'followup_note',
+        'followup_task_upsert',
+        'care_event_record',
+        'document_verification_audit',
+        'household_location_upsert',
+        'geo_group_upsert',
+        'route_plan_upsert'
+      )),
+      entity_key TEXT NOT NULL,
+      asha_id TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('pending', 'syncing', 'synced', 'failed', 'conflict')),
+      retry_count INTEGER NOT NULL DEFAULT 0,
+      next_retry_at TEXT,
+      last_error TEXT,
+      conflict_detail TEXT,
+      server_ack_id TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      synced_at TEXT
+    );`,
+  );
+  await db.execute(
+    `INSERT INTO sync_queue_v7 (
+      operation_id, operation_type, entity_key, asha_id, payload_json, status,
+      retry_count, next_retry_at, last_error, conflict_detail, server_ack_id,
+      created_at, updated_at, synced_at
+    )
+    SELECT
+      operation_id, operation_type, entity_key, asha_id, payload_json, status,
+      retry_count, next_retry_at, last_error, conflict_detail, server_ack_id,
+      created_at, updated_at, synced_at
+    FROM sync_queue;`,
+  );
+
+  const countAfterRows = await db.query<{ cnt: number }>(`SELECT COUNT(*) AS cnt FROM sync_queue_v7;`);
+  const countAfter = Number(countAfterRows[0]?.cnt ?? 0);
+  if (countAfter !== countBefore) {
+    throw new Error(
+      `Sync queue CHECK expansion row count mismatch (before=${countBefore}, after=${countAfter}).`,
+    );
+  }
+
+  await db.execute(`DROP TABLE sync_queue;`);
+  await db.execute(`ALTER TABLE sync_queue_v7 RENAME TO sync_queue;`);
+  await db.execute(
+    `CREATE INDEX IF NOT EXISTS idx_sync_queue_status ON sync_queue(status, next_retry_at);`,
+  );
+  await db.execute(
+    `CREATE INDEX IF NOT EXISTS idx_sync_queue_asha ON sync_queue(asha_id, status);`,
+  );
+}
+
 export async function validateCanonicalSchema(db: SqliteDatabase): Promise<void> {
   const tables = await getExistingTables(db);
   for (const [table, requiredCols] of Object.entries(CANONICAL_REQUIRED_TABLES)) {
@@ -253,6 +333,9 @@ export async function runMigrations(db: SqliteDatabase): Promise<void> {
       }
       if (mig.addColumns && mig.addColumns.length > 0) {
         await applyColumnMigrations(db, mig.addColumns);
+      }
+      if (mig.version >= 5) {
+        await expandSyncQueueCheckIfNeeded(db);
       }
       await db.run(
         'INSERT OR IGNORE INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?);',
@@ -329,4 +412,17 @@ export async function createRawTestDatabaseWithoutMigrations(): Promise<SqliteDa
   const { default: initSqlJs } = await import('sql.js');
   const SQL = await initSqlJs();
   return new SqlJsDatabase(new SQL.Database());
+}
+
+/** Export raw SQLite bytes from a sql.js test instance and reopen into a fresh instance to simulate app restart. */
+export async function reopenInMemoryTestDatabase(sourceDb: SqliteDatabase): Promise<SqliteDatabase> {
+  if (!(sourceDb instanceof SqlJsDatabase)) {
+    throw new Error('reopenInMemoryTestDatabase only supports SqlJsDatabase.');
+  }
+  const bytes = (sourceDb as unknown as { db: import('sql.js').Database }).db.export();
+  const { default: initSqlJs } = await import('sql.js');
+  const SQL = await initSqlJs();
+  const reopened = new SqlJsDatabase(new SQL.Database(bytes));
+  await runMigrations(reopened);
+  return reopened;
 }

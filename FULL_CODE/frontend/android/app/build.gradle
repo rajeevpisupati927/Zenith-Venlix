@@ -20,7 +20,7 @@ android {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
-            noCompress 'mdl', 'fst', 'ark', 'raw', 'mat', 'stats', 'gguf', 'onnx', 'bin', 'json'
+            noCompress 'mdl', 'fst', 'ark', 'raw', 'mat', 'stats', 'gguf', 'onnx', 'bin', 'json', 'traineddata'
         }
         ndk {
             abiFilters 'arm64-v8a'
@@ -42,6 +42,9 @@ dependencies {
     implementation project(':capacitor-android')
     implementation 'com.alphacephei:vosk-android:0.3.75'
     implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.32.0'
+    implementation 'com.google.mlkit:text-recognition:16.0.1'
+    implementation 'com.google.mlkit:text-recognition-devanagari:16.0.1'
+    implementation 'cz.adaptech.tesseract4android:tesseract4android:4.9.0'
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

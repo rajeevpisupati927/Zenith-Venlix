@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AIHealthOut, ChatMessageItem } from '../types/domain';
 import { aiService } from '../services/ai/aiService';
+import { authService } from '../services/auth/authService';
+import { offlineDataService } from '../storage/offlineDataService';
+import { buildCompactReferralSms } from '../utils/referralSms';
 import { useDataMode } from './useDataMode';
 
 const HISTORY_STORAGE_KEY = 'swasthya_saathi_ai_chat_history_v1';
@@ -78,13 +81,52 @@ export function useAI() {
     setSending(true);
 
     try {
+      const lastLang = [...messages]
+        .reverse()
+        .find((m) => m.sender === 'assistant' && typeof m.metadata?.detected_language === 'string')
+        ?.metadata?.detected_language;
+      const preferredLanguage =
+        typeof lastLang === 'string' && lastLang !== 'english' ? lastLang : undefined;
+
       const response = await aiService.askQuestion({
         question_text: trimmed,
         member_id: memberId,
+        preferred_language: preferredLanguage,
       });
 
+      const msgId = `assistant-${Date.now()}`;
+      const activeAshaId = authService.restoreSession()?.user?.ashaId;
+      let metadata = response.metadata ? { ...response.metadata } : undefined;
+      if (response.escalate) {
+        const compactSms = buildCompactReferralSms({
+          sectionIds: response.cited_section_ids,
+          ashaId: activeAshaId,
+          memberId,
+          summaryHint: response.answer_text,
+        });
+        metadata = {
+          ...(metadata || {}),
+          referral_sms: compactSms,
+          referral_sms_status: mode === 'offline_sqlite' ? 'queued' : 'ready',
+        };
+        if (mode === 'offline_sqlite' && !aiService.isPreviewMode()) {
+          void offlineDataService
+            .queueReferralSms({
+              sourceType: 'ai_escalation',
+              sourceRefId: msgId,
+              ashaId: activeAshaId || 'ASHA-LOCAL',
+              memberId: memberId || null,
+              sectionIds: response.cited_section_ids,
+              smsBody: compactSms,
+            })
+            .catch(() => {
+              // Non-blocking best-effort local outbox persistence
+            });
+        }
+      }
+
       const assistantMsg: ChatMessageItem = {
-        id: `assistant-${Date.now()}`,
+        id: msgId,
         sender: 'assistant',
         text: response.answer_text,
         timestamp: new Date().toISOString(),
@@ -93,7 +135,7 @@ export function useAI() {
         refused: response.refused,
         latency_ms: response.latency_ms,
         isPreviewOnly: aiService.isPreviewMode(),
-        metadata: response.metadata,
+        metadata,
       };
       setMessages((prev) => [...prev, assistantMsg]);
     } catch (err) {
@@ -105,7 +147,7 @@ export function useAI() {
     } finally {
       setSending(false);
     }
-  }, []);
+  }, [messages, mode]);
 
   const clearHistory = useCallback(() => {
     setMessages([]);

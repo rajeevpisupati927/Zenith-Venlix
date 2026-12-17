@@ -4,7 +4,7 @@ import unicodedata
 
 def fold(text):
     t = unicodedata.normalize("NFKC", text).lower()
-    t = re.sub(r"[^\w\s/.ऀ-]", " ", t)      # keep Indic scripts, '/', '.'
+    t = re.sub(r"[^\w\s/.\u0900-\u0D7F-]", " ", t)      # keep Indic scripts & vowel marks, '/', '.', '-'
     t = re.sub(
         r"\bfeet\b|(?<=[a-z])(aa|ee|oo)",
         lambda m: "feet" if m.group(1) is None else {"aa": "a", "ee": "i", "oo": "u"}[m.group(1)],

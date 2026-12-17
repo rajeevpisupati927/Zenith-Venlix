@@ -1,16 +1,38 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Calendar, CheckCircle2, Home, MapPin, Stethoscope, User, Users } from 'lucide-react';
+import {
+  ArrowLeft,
+  Calendar,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Home,
+  MapPin,
+  MessageSquarePlus,
+  Stethoscope,
+  User,
+  Users,
+} from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { useDataMode } from '../../hooks/useDataMode';
+import { useCareTimeline, useFollowupTasks } from '../../hooks/useFollowups';
 import { useHouseholdDetail, useMemberDetail } from '../../hooks/useHouseholds';
+import { useOperationalDate } from '../../hooks/useOperationalDate';
 import { dataService } from '../../services/data/dataService';
-import { FollowupNoteOut, MemberProfileOut } from '../../types/domain';
+import {
+  FollowupNoteOut,
+  HouseholdLocationAuditOut,
+  HouseholdLocationOut,
+  MemberProfileOut,
+  ScannedDocumentOut,
+  VerifiedObservationOut,
+} from '../../types/domain';
 import {
   Button,
   Card,
   EmptyState,
   ErrorState,
+  ExpandableSection,
   Input,
   LoadingSkeleton,
   Modal,
@@ -18,6 +40,14 @@ import {
   StatusBadge,
   VoiceNoteControl,
 } from '../../components/common';
+import { DataQualityFlagsPanel } from '../../components/dashboard/DataQualityFlagsPanel';
+import { CareTimelineCard } from '../../components/household/CareTimelineCard';
+import {
+  DocumentScanModal,
+  ScannedDocumentsCard,
+} from '../../components/household/DocumentScanModal';
+import { FollowupTasksCard } from '../../components/household/FollowupTasksCard';
+import { HouseholdLocationCard } from '../../components/household/HouseholdLocationCard';
 
 const MemberProfileBody: React.FC<{ member: MemberProfileOut }> = ({ member }) => {
   const vaccineEntries = Object.entries(member.child_vaccines || {});
@@ -47,6 +77,7 @@ const MemberProfileBody: React.FC<{ member: MemberProfileOut }> = ({ member }) =
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14, fontSize: 13.5 }}>
+      <DataQualityFlagsPanel flags={member.data_quality_flags} />
       {/* Demographics */}
       <div
         className="ss-neu-inset"
@@ -166,8 +197,31 @@ export const HouseholdDetailsPage: React.FC = () => {
   const { householdId } = useParams<{ householdId: string }>();
   const { user } = useAuth();
   const { isOfflineSqlite } = useDataMode();
+  const { operationalDate } = useOperationalDate();
   const { data, loading, error, refetch } = useHouseholdDetail(householdId);
+  const {
+    tasks: followupTasks,
+    reminders: taskReminders,
+    missedReminders,
+    loading: tasksLoading,
+    error: tasksError,
+    createTask,
+    rescheduleTask,
+    completeTask,
+  } = useFollowupTasks({ ashaId: user?.ashaId, householdId });
+  const {
+    events: householdTimeline,
+    loading: hhTimelineLoading,
+    error: hhTimelineError,
+  } = useCareTimeline({ householdId });
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
+  const [expandedMembers, setExpandedMembers] = useState<Record<string, boolean>>({});
+  const [expandedDueItems, setExpandedDueItems] = useState<Record<string, boolean>>({});
+  const {
+    events: memberTimeline,
+    loading: memTimelineLoading,
+    error: memTimelineError,
+  } = useCareTimeline({ householdId, memberId: selectedMemberId });
   const [completingKey, setCompletingKey] = useState<string | null>(null);
   const [completionError, setCompletionError] = useState<string | null>(null);
   const {
@@ -190,15 +244,40 @@ export const HouseholdDetailsPage: React.FC = () => {
     kind: 'success' | 'error';
     message: string;
   } | null>(null);
+  const [scannedDocs, setScannedDocs] = useState<ScannedDocumentOut[]>([]);
+  const [verifiedObs, setVerifiedObs] = useState<VerifiedObservationOut[]>([]);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [editingDoc, setEditingDoc] = useState<ScannedDocumentOut | null>(null);
+  const [schedulingObsId, setSchedulingObsId] = useState<string | null>(null);
+  const [ocrFollowupFeedback, setOcrFollowupFeedback] = useState<{
+    kind: 'success' | 'error';
+    message: string;
+  } | null>(null);
+  const [hhLocation, setHhLocation] = useState<HouseholdLocationOut | null>(null);
+  const [hhLocationAudit, setHhLocationAudit] = useState<HouseholdLocationAuditOut[]>([]);
 
   const loadFollowupNotes = useCallback(async () => {
     if (!isOfflineSqlite || !householdId) {
       setFollowupNotes([]);
+      setScannedDocs([]);
+      setVerifiedObs([]);
+      setHhLocation(null);
+      setHhLocationAudit([]);
       return;
     }
     try {
-      const notes = await dataService.getFollowupNotes({ householdId });
+      const [notes, docs, obs, loc, locAudit] = await Promise.all([
+        dataService.getFollowupNotes({ householdId }),
+        dataService.getScannedDocuments({ householdId }),
+        dataService.getVerifiedObservations({ householdId }),
+        dataService.getHouseholdLocation(householdId),
+        dataService.getHouseholdLocationAudit(householdId),
+      ]);
       setFollowupNotes(notes);
+      setScannedDocs(docs);
+      setVerifiedObs(obs);
+      setHhLocation(loc);
+      setHhLocationAudit(locAudit);
     } catch (err) {
       setHouseholdNoteFeedback({
         kind: 'error',
@@ -264,8 +343,39 @@ export const HouseholdDetailsPage: React.FC = () => {
     }
   };
 
+  const handleScheduleFollowupFromObservation = async (obs: VerifiedObservationOut) => {
+    if (!isOfflineSqlite || !user?.ashaId || !householdId) return;
+    setSchedulingObsId(obs.observation_id);
+    setOcrFollowupFeedback(null);
+    try {
+      const [y, m, d] = operationalDate.split('-').map(Number);
+      const dueObj = new Date(y, (m || 1) - 1, (d || 1) + 3);
+      const dueDate = `${dueObj.getFullYear()}-${String(dueObj.getMonth() + 1).padStart(2, '0')}-${String(dueObj.getDate()).padStart(2, '0')}`;
+      await createTask({
+        householdId,
+        memberId: obs.member_id ?? null,
+        sourceRecordId: obs.observation_id,
+        title: `Follow-up ${obs.field_label}: ${obs.verified_value}${obs.unit ? ` ${obs.unit}` : ''}`,
+        dueDate,
+        reason: `Created from human-verified OCR observation ${obs.observation_id} (Document ${obs.document_id}).`,
+        enableReminder: true,
+      });
+      setOcrFollowupFeedback({
+        kind: 'success',
+        message: `Follow-up task scheduled for verified observation '${obs.field_label}' (due ${dueDate}).`,
+      });
+    } catch (err) {
+      setOcrFollowupFeedback({
+        kind: 'error',
+        message: err instanceof Error ? err.message : 'Unable to schedule follow-up from OCR observation.',
+      });
+    } finally {
+      setSchedulingObsId(null);
+    }
+  };
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div className="ss-page-stack">
       <div>
         <Button
           variant="ghost"
@@ -376,70 +486,129 @@ export const HouseholdDetailsPage: React.FC = () => {
               />
             ) : (
               <div className="ss-grid ss-grid-2">
-                {data.members.map((m) => (
-                  <div
-                    key={m.member_id}
-                    className="ss-neu-inset"
-                    style={{
-                      padding: 14,
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 10,
-                    }}
-                  >
+                {data.members.map((m) => {
+                  const isExpanded = Boolean(expandedMembers[m.member_id]);
+                  return (
                     <div
+                      key={m.member_id}
+                      className="ss-neu-inset"
                       style={{
+                        padding: 14,
                         display: 'flex',
-                        alignItems: 'flex-start',
-                        justifyContent: 'space-between',
-                        gap: 8,
-                        flexWrap: 'wrap',
+                        flexDirection: 'column',
+                        gap: 10,
                       }}
                     >
-                      <div>
-                        <strong style={{ fontSize: 15 }}>{m.name}</strong>
-                        <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-                          {m.relation} · {m.sex} · {m.dob ? `DOB ${m.dob}` : 'DOB N/A'}
+                      {/* Level 1: Member Summary */}
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'flex-start',
+                          justifyContent: 'space-between',
+                          gap: 8,
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <strong style={{ fontSize: 15, overflowWrap: 'anywhere' }}>
+                            {m.name}
+                          </strong>
+                          <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+                            {m.relation} · {m.sex}
+                            {m.due_items_count > 0 ? ` · ${m.due_items_count} due` : ''}
+                          </div>
+                        </div>
+                        {m.highest_priority ? (
+                          <PriorityBadge priority={m.highest_priority} />
+                        ) : (
+                          <span className="ss-badge ss-badge-success">No Due Items</span>
+                        )}
+                      </div>
+
+                      {/* Level 2: Expandable Member Metadata */}
+                      <div
+                        className="ss-disclosure-panel"
+                        data-open={isExpanded ? 'true' : 'false'}
+                        aria-hidden={!isExpanded}
+                      >
+                        <div className="ss-disclosure-inner">
+                          <div
+                            style={{
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: 8,
+                              paddingTop: 6,
+                              borderTop: '1px solid var(--border-subtle)',
+                            }}
+                          >
+                            <div className="ss-kv-grid">
+                              <div>
+                                <div className="ss-kv-label">Member ID</div>
+                                <div className="ss-kv-value" style={{ fontFamily: 'var(--font-mono)' }}>
+                                  {m.member_id}
+                                </div>
+                              </div>
+                              <div>
+                                <div className="ss-kv-label">Date of Birth</div>
+                                <div className="ss-kv-value">{m.dob || 'Not recorded'}</div>
+                              </div>
+                            </div>
+                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                              {m.pregnant === 'Y' && (
+                                <span className="ss-badge ss-badge-info">Pregnant</span>
+                              )}
+                              {m.ncd_condition && (
+                                <span className="ss-badge ss-badge-warning">
+                                  NCD: {m.ncd_condition}
+                                </span>
+                              )}
+                            </div>
+                          </div>
                         </div>
                       </div>
-                      {m.highest_priority ? (
-                        <PriorityBadge priority={m.highest_priority} />
-                      ) : (
-                        <span className="ss-badge ss-badge-neutral">No Due Items</span>
-                      )}
-                    </div>
 
-                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                      <span className="ss-badge ss-badge-neutral" style={{ fontFamily: 'var(--font-mono)' }}>
-                        {m.member_id}
-                      </span>
-                      {m.pregnant === 'Y' && <span className="ss-badge ss-badge-soft">Pregnant</span>}
-                      {m.ncd_condition && (
-                        <span className="ss-badge ss-badge-soft">NCD: {m.ncd_condition}</span>
-                      )}
-                      {m.due_items_count > 0 && (
-                        <span className="ss-badge ss-badge-p2">
-                          {m.due_items_count} due item{m.due_items_count === 1 ? '' : 's'}
-                        </span>
-                      )}
-                    </div>
-
-                    <div>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => {
-                          setMemberNoteText('');
-                          setMemberNoteFeedback(null);
-                          setSelectedMemberId(m.member_id);
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 8,
+                          flexWrap: 'wrap',
                         }}
-                        leftIcon={<Stethoscope size={14} />}
                       >
-                        Available Health Info
-                      </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          aria-expanded={isExpanded}
+                          onClick={() =>
+                            setExpandedMembers((prev) => ({
+                              ...prev,
+                              [m.member_id]: !prev[m.member_id],
+                            }))
+                          }
+                          rightIcon={
+                            isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />
+                          }
+                        >
+                          {isExpanded ? 'Hide Details' : 'View Details'}
+                        </Button>
+
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            setMemberNoteText('');
+                            setMemberNoteFeedback(null);
+                            setSelectedMemberId(m.member_id);
+                          }}
+                          leftIcon={<Stethoscope size={14} />}
+                        >
+                          Health Record
+                        </Button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </Card>
@@ -466,6 +635,7 @@ export const HouseholdDetailsPage: React.FC = () => {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {data.due_items.map((item) => {
                   const key = `${item.member_id}-${item.due_item}`;
+                  const isItemExpanded = Boolean(expandedDueItems[key]);
                   return (
                     <div
                       key={key}
@@ -473,45 +643,122 @@ export const HouseholdDetailsPage: React.FC = () => {
                       style={{
                         padding: 12,
                         display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 10,
-                        flexWrap: 'wrap',
+                        flexDirection: 'column',
+                        gap: 8,
                       }}
                     >
-                      <div>
-                        <div style={{ fontWeight: 700, fontSize: 14 }}>
-                          {item.member_name} — {item.due_item}
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 10,
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div style={{ fontWeight: 700, fontSize: 14, overflowWrap: 'anywhere' }}>
+                            {item.member_name} — {item.due_item}
+                          </div>
+                          <div
+                            style={{
+                              fontSize: 12.5,
+                              color: 'var(--text-secondary)',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 8,
+                              marginTop: 3,
+                              flexWrap: 'wrap',
+                            }}
+                          >
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                              <Calendar size={13} />
+                              {item.due_date || 'Date not recorded'}
+                            </span>
+                          </div>
                         </div>
-                        <div
-                          style={{
-                            fontSize: 12.5,
-                            color: 'var(--text-secondary)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 8,
-                            marginTop: 3,
-                            flexWrap: 'wrap',
-                          }}
-                        >
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                            <Calendar size={13} />
-                            {item.due_date || 'Date not recorded'}
-                          </span>
-                          <span>· {item.source_section}</span>
-                          {item.completed_at && (
-                            <span>· Completed {new Date(item.completed_at).toLocaleString()}</span>
+
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                          <PriorityBadge priority={item.priority} highRisk={item.is_high_risk} />
+                          {item.completed_at ? (
+                            <span className="ss-badge ss-badge-success">
+                              <CheckCircle2 size={12} /> Completed
+                            </span>
+                          ) : (
+                            <StatusBadge status={item.status} />
                           )}
                         </div>
                       </div>
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                        <PriorityBadge priority={item.priority} highRisk={item.is_high_risk} />
-                        <StatusBadge status={item.status} />
-                        {item.completed_at ? (
-                          <span className="ss-badge ss-badge-p2">
-                            <CheckCircle2 size={12} /> Completed
-                          </span>
-                        ) : (
+
+                      <div
+                        className="ss-disclosure-panel"
+                        data-open={isItemExpanded ? 'true' : 'false'}
+                        aria-hidden={!isItemExpanded}
+                      >
+                        <div className="ss-disclosure-inner">
+                          <div
+                            style={{
+                              paddingTop: 8,
+                              borderTop: '1px solid var(--border-subtle)',
+                            }}
+                          >
+                            <div className="ss-kv-grid">
+                              <div>
+                                <div className="ss-kv-label">Member ID</div>
+                                <div className="ss-kv-value" style={{ fontFamily: 'var(--font-mono)' }}>
+                                  {item.member_id}
+                                </div>
+                              </div>
+                              <div>
+                                <div className="ss-kv-label">Protocol Section</div>
+                                <div className="ss-kv-value">{item.source_section}</div>
+                              </div>
+                              <div>
+                                <div className="ss-kv-label">Rule ID</div>
+                                <div className="ss-kv-value" style={{ fontFamily: 'var(--font-mono)' }}>
+                                  {item.rule_id}
+                                </div>
+                              </div>
+                              {item.completed_at && (
+                                <div>
+                                  <div className="ss-kv-label">Completed At</div>
+                                  <div className="ss-kv-value">
+                                    {new Date(item.completed_at).toLocaleString()}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 8,
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          aria-expanded={isItemExpanded}
+                          onClick={() =>
+                            setExpandedDueItems((prev) => ({
+                              ...prev,
+                              [key]: !prev[key],
+                            }))
+                          }
+                          rightIcon={
+                            isItemExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />
+                          }
+                        >
+                          {isItemExpanded ? 'Hide Details' : 'View Details'}
+                        </Button>
+
+                        {!item.completed_at &&
                           isOfflineSqlite &&
                           user?.ashaId === item.asha_id && (
                             <Button
@@ -540,8 +787,7 @@ export const HouseholdDetailsPage: React.FC = () => {
                             >
                               Complete
                             </Button>
-                          )
-                        )}
+                          )}
                       </div>
                     </div>
                   );
@@ -550,76 +796,186 @@ export const HouseholdDetailsPage: React.FC = () => {
             )}
 
             {isOfflineSqlite && (
-              <div
-                className="ss-neu-inset"
-                style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}
+              <ExpandableSection
+                title="Household Follow-up Notes (Offline)"
+                subtitle="Record typed or Telugu voice follow-up notes"
+                icon={<MessageSquarePlus size={16} />}
+                badge={
+                  followupNotes.length > 0 ? (
+                    <span className="ss-badge ss-badge-info">{followupNotes.length}</span>
+                  ) : undefined
+                }
               >
-                <strong style={{ fontSize: 13.5, color: 'var(--text-heading)' }}>
-                  Household Follow-up Notes (Offline)
-                </strong>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-                  <div style={{ flex: 1, minWidth: 210 }}>
-                    <Input
-                      placeholder="Type or dictate Telugu follow-up note..."
-                      aria-label="Household follow-up note"
-                      value={householdNoteText}
-                      onChange={(e) => setHouseholdNoteText(e.target.value)}
-                    />
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                    <div style={{ flex: 1, minWidth: 200 }}>
+                      <Input
+                        placeholder="Type or dictate Telugu follow-up note..."
+                        aria-label="Household follow-up note"
+                        value={householdNoteText}
+                        onChange={(e) => setHouseholdNoteText(e.target.value)}
+                      />
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      loading={savingHouseholdNote}
+                      disabled={!householdNoteText.trim() || savingHouseholdNote}
+                      onClick={() => void handleSaveFollowupNote(null)}
+                    >
+                      Save Note
+                    </Button>
                   </div>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    loading={savingHouseholdNote}
-                    disabled={!householdNoteText.trim() || savingHouseholdNote}
-                    onClick={() => void handleSaveFollowupNote(null)}
-                  >
-                    Save Note
-                  </Button>
-                </div>
-                <VoiceNoteControl
-                  currentValue={householdNoteText}
-                  onInsertTranscript={setHouseholdNoteText}
-                  disabled={savingHouseholdNote}
-                />
-                {householdNoteFeedback && (
-                  <div
-                    role={householdNoteFeedback.kind === 'error' ? 'alert' : 'status'}
-                    style={{
-                      fontSize: 12.5,
-                      color:
-                        householdNoteFeedback.kind === 'error'
-                          ? 'var(--priority-1-text)'
-                          : 'var(--text-heading)',
-                    }}
-                  >
-                    {householdNoteFeedback.message}
-                  </div>
-                )}
-                {followupNotes.length > 0 && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    {followupNotes.slice(0, 5).map((n) => (
-                      <div
-                        key={n.note_id}
-                        style={{
-                          fontSize: 12.5,
-                          color: 'var(--text-secondary)',
-                          paddingTop: 6,
-                          borderTop: '1px solid var(--border-subtle)',
-                        }}
-                      >
-                        <div>{n.note_text}</div>
-                        <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
-                          {n.member_name ? `${n.member_name} · ` : 'Household · '}
-                          {new Date(n.created_at).toLocaleString()}
+                  <VoiceNoteControl
+                    currentValue={householdNoteText}
+                    onInsertTranscript={setHouseholdNoteText}
+                    disabled={savingHouseholdNote}
+                  />
+                  {householdNoteFeedback && (
+                    <div
+                      role={householdNoteFeedback.kind === 'error' ? 'alert' : 'status'}
+                      className={householdNoteFeedback.kind === 'error' ? 'ss-neu-inset' : undefined}
+                      style={{
+                        fontSize: 12.5,
+                        padding: householdNoteFeedback.kind === 'error' ? '8px 10px' : 0,
+                        borderColor:
+                          householdNoteFeedback.kind === 'error'
+                            ? 'var(--status-error-border)'
+                            : undefined,
+                        background:
+                          householdNoteFeedback.kind === 'error'
+                            ? 'var(--status-error-bg)'
+                            : undefined,
+                        color:
+                          householdNoteFeedback.kind === 'error'
+                            ? 'var(--status-error-text)'
+                            : 'var(--status-success-text)',
+                      }}
+                    >
+                      {householdNoteFeedback.message}
+                    </div>
+                  )}
+                  {followupNotes.length > 0 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      {followupNotes.slice(0, 5).map((n) => (
+                        <div
+                          key={n.note_id}
+                          style={{
+                            fontSize: 12.5,
+                            color: 'var(--text-secondary)',
+                            paddingTop: 6,
+                            borderTop: '1px solid var(--border-subtle)',
+                          }}
+                        >
+                          <div>{n.note_text}</div>
+                          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
+                            {n.member_name ? `${n.member_name} · ` : 'Household · '}
+                            {new Date(n.created_at).toLocaleString()}
+                          </div>
                         </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </ExpandableSection>
             )}
           </Card>
+
+          {/* Section 4: Follow-up Tasks & Local Reminders (V2 Phase 2) */}
+          {isOfflineSqlite && (
+            <FollowupTasksCard
+              householdId={data.household.household_id}
+              members={data.members}
+              defaultDueDate={operationalDate}
+              tasks={followupTasks}
+              reminders={taskReminders}
+              missedReminders={missedReminders}
+              loading={tasksLoading}
+              error={tasksError}
+              canCreate={user?.ashaId === data.household.asha_id}
+              onCreateTask={createTask}
+              onRescheduleTask={rescheduleTask}
+              onCompleteTask={completeTask}
+            />
+          )}
+
+          {/* Section 5: Scanned Documents & Human-Verified OCR Observations (V2 Phase 3) */}
+          {isOfflineSqlite && user?.ashaId && (
+            <>
+              {ocrFollowupFeedback && (
+                <div
+                  className={
+                    ocrFollowupFeedback.kind === 'error'
+                      ? 'ss-voice-banner ss-voice-banner-err'
+                      : 'ss-voice-banner ss-voice-banner-ok'
+                  }
+                  role="status"
+                >
+                  {ocrFollowupFeedback.message}
+                </div>
+              )}
+              <ScannedDocumentsCard
+                householdId={data.household.household_id}
+                ashaId={user.ashaId}
+                documents={scannedDocs}
+                observations={verifiedObs}
+                onOpenScanner={(doc) => {
+                  setEditingDoc(doc ?? null);
+                  setScannerOpen(true);
+                }}
+                onChanged={() => void loadFollowupNotes()}
+                onScheduleFollowupFromObservation={
+                  user.ashaId === data.household.asha_id
+                    ? handleScheduleFollowupFromObservation
+                    : undefined
+                }
+                scheduledSourceIds={
+                  new Set(
+                    followupTasks
+                      .filter((t) => t.status !== 'COMPLETED' && t.source_record_id)
+                      .map((t) => t.source_record_id as string),
+                  )
+                }
+                schedulingObservationId={schedulingObsId}
+              />
+            </>
+          )}
+
+          {/* Section 5b: Household GPS Location & Verification (V2 Phase 4) */}
+          {isOfflineSqlite && user?.ashaId && hhLocation && (
+            <HouseholdLocationCard
+              householdId={data.household.household_id}
+              ashaId={user.ashaId}
+              canEdit={user.ashaId === data.household.asha_id}
+              location={hhLocation}
+              audit={hhLocationAudit}
+              onUpdated={() => void loadFollowupNotes()}
+            />
+          )}
+
+          {/* Section 6: Unified Chronological Household Timeline (V2 Phase 2) */}
+          {isOfflineSqlite && (
+            <CareTimelineCard
+              title="Household Care Timeline"
+              subtitle={`Historical register milestones and persisted field events for Household ${data.household.household_id}.`}
+              events={householdTimeline}
+              loading={hhTimelineLoading}
+              error={hhTimelineError}
+            />
+          )}
         </>
+      )}
+
+      {isOfflineSqlite && user?.ashaId && data && (
+        <DocumentScanModal
+          open={scannerOpen}
+          householdId={data.household.household_id}
+          members={data.members}
+          ashaId={user.ashaId}
+          initialDocument={editingDoc}
+          onClose={() => setScannerOpen(false)}
+          onSaved={() => void loadFollowupNotes()}
+        />
       )}
 
       {/* Member Health Info Modal */}
@@ -680,12 +1036,22 @@ export const HouseholdDetailsPage: React.FC = () => {
                 {memberNoteFeedback && (
                   <div
                     role={memberNoteFeedback.kind === 'error' ? 'alert' : 'status'}
+                    className={memberNoteFeedback.kind === 'error' ? 'ss-neu-inset' : undefined}
                     style={{
                       fontSize: 12.5,
+                      padding: memberNoteFeedback.kind === 'error' ? '8px 10px' : 0,
+                      borderColor:
+                        memberNoteFeedback.kind === 'error'
+                          ? 'var(--status-error-border)'
+                          : undefined,
+                      background:
+                        memberNoteFeedback.kind === 'error'
+                          ? 'var(--status-error-bg)'
+                          : undefined,
                       color:
                         memberNoteFeedback.kind === 'error'
-                          ? 'var(--priority-1-text)'
-                          : 'var(--text-heading)',
+                          ? 'var(--status-error-text)'
+                          : 'var(--status-success-text)',
                     }}
                   >
                     {memberNoteFeedback.message}
@@ -711,6 +1077,15 @@ export const HouseholdDetailsPage: React.FC = () => {
                     </div>
                   ))}
               </div>
+            )}
+            {isOfflineSqlite && (
+              <CareTimelineCard
+                title={`Member Timeline (${memberDetail.member.name})`}
+                subtitle="Chronological member immunisation, ANC milestones, tasks, and completions."
+                events={memberTimeline}
+                loading={memTimelineLoading}
+                error={memTimelineError}
+              />
             )}
           </div>
         )}

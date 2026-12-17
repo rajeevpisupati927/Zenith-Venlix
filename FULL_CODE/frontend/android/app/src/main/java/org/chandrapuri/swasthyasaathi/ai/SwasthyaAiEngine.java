@@ -3,6 +3,7 @@ package org.chandrapuri.swasthyasaathi.ai;
 import android.content.Context;
 import android.content.res.AssetFileDescriptor;
 import android.content.res.AssetManager;
+import android.os.Process;
 import android.os.SystemClock;
 import android.util.Log;
 
@@ -17,9 +18,11 @@ import org.chandrapuri.swasthyasaathi.ai.ScopeClassifier.ScopeResult;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.FileReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -40,6 +43,7 @@ import java.util.regex.Matcher;
  */
 public final class SwasthyaAiEngine {
     private static final String TAG = "SwasthyaAiEngine";
+    private static final String PERF_TAG = "SwasthyaPerf";
     private static final String ASSET_DIR = "ai";
     private static final String TARGET_DIR = "swasthya_ai";
     private static final String LLM_FILENAME = "qwen2.5-0.5b-instruct-q4_k_m.gguf";
@@ -55,6 +59,15 @@ public final class SwasthyaAiEngine {
     private volatile String initError = null;
     private volatile String initStage = "idle";
 
+    private volatile String lastInitMode = "uninitialized";
+    private volatile long lastInitMs = -1L;
+    private volatile long lastUnpackMs = -1L;
+    private volatile long lastE5LoadMs = -1L;
+    private volatile long lastRetrieverLoadMs = -1L;
+    private volatile long lastLlamaLoadMs = -1L;
+    private volatile double lastInitRssMb = -1.0;
+    private volatile double lastInitPeakHwmMb = -1.0;
+
     private JSONObject rulesBundle;
     private Map<String, ProtocolSection> sectionById = Collections.emptyMap();
     private AiNormalizer normalizer;
@@ -69,6 +82,7 @@ public final class SwasthyaAiEngine {
     private double cosFloor = 0.80;
     private int topK = 3;
     private int maxCitations = 2;
+    private int maxAnswerChars = 400;
     private String referralFacility = "Chandrapuri District Hospital";
     private String insufficientFallback =
         "The protocol does not have enough information to answer this safely. "
@@ -107,6 +121,7 @@ public final class SwasthyaAiEngine {
                     cosFloor = cfg.optDouble("cos_floor", 0.80);
                     topK = cfg.optInt("top_k", 3);
                     maxCitations = cfg.optInt("max_citations", 2);
+                    maxAnswerChars = cfg.optInt("max_answer_chars", 400);
                     referralFacility = cfg.optString("referral_facility", referralFacility);
                     insufficientFallback = cfg.optString("insufficient_fallback", insufficientFallback);
                 }
@@ -126,6 +141,8 @@ public final class SwasthyaAiEngine {
             if (initialized) return;
             initializing = true;
             initError = null;
+            final long initT0 = SystemClock.elapsedRealtime();
+            final long initCpu0 = Process.getElapsedCpuTime();
             try {
                 ensureLightMetadata();
 
@@ -151,11 +168,14 @@ public final class SwasthyaAiEngine {
                     );
                 }
 
-                unpackAssetIfNeeded(ASSET_DIR + "/e5_vocab.bin", new File(baseDir, "e5_vocab.bin"));
+                long unpackT0 = SystemClock.elapsedRealtime();
+                boolean unpackedAny = false;
+                unpackedAny |= unpackAssetIfNeeded(ASSET_DIR + "/e5_vocab.bin", new File(baseDir, "e5_vocab.bin"));
                 File faissDst = new File(baseDir, "faiss_vectors.bin");
-                unpackAssetIfNeeded(ASSET_DIR + "/faiss_vectors.bin", faissDst);
-                unpackAssetIfNeeded(ASSET_DIR + "/" + ONNX_FILENAME, onnxDst);
-                unpackAssetIfNeeded(ASSET_DIR + "/" + LLM_FILENAME, ggufDst);
+                unpackedAny |= unpackAssetIfNeeded(ASSET_DIR + "/faiss_vectors.bin", faissDst);
+                unpackedAny |= unpackAssetIfNeeded(ASSET_DIR + "/" + ONNX_FILENAME, onnxDst);
+                unpackedAny |= unpackAssetIfNeeded(ASSET_DIR + "/" + LLM_FILENAME, ggufDst);
+                long unpackMs = SystemClock.elapsedRealtime() - unpackT0;
 
                 int cores = Runtime.getRuntime().availableProcessors();
                 int embThreads = Math.max(2, Math.min(4, cores / 2));
@@ -168,16 +188,22 @@ public final class SwasthyaAiEngine {
                 multilingual = new MultilingualHelper(rulesBundle);
 
                 initStage = "loading_e5_onnx";
+                long e5T0 = SystemClock.elapsedRealtime();
                 File vocabDst = new File(baseDir, "e5_vocab.bin");
                 embedder = E5Embedder.open(onnxDst, vocabDst, embThreads);
+                long e5LoadMs = SystemClock.elapsedRealtime() - e5T0;
 
                 initStage = "loading_retriever";
+                long retT0 = SystemClock.elapsedRealtime();
                 List<ProtocolSection> orderedSecs = new ArrayList<>(sectionById.values());
                 retriever = new HybridRetriever(orderedSecs, faissDst, embedder, normalizer);
+                long retLoadMs = SystemClock.elapsedRealtime() - retT0;
 
                 initStage = "loading_qwen_gguf";
+                long llamaT0 = SystemClock.elapsedRealtime();
                 llamaBridge = new LlamaBridge();
                 llamaBridge.open(ggufDst, 2048, llmThreads);
+                long llamaLoadMs = SystemClock.elapsedRealtime() - llamaT0;
 
                 int maxChars = rulesBundle.optJSONObject("config") != null
                     ? rulesBundle.getJSONObject("config").optInt("max_answer_chars", 400)
@@ -190,10 +216,31 @@ public final class SwasthyaAiEngine {
                     maxChars
                 );
 
+                long totalInitMs = SystemClock.elapsedRealtime() - initT0;
+                long initCpuMs = Process.getElapsedCpuTime() - initCpu0;
+                double[] memMb = readProcMemoryMb();
+                lastInitMode = unpackedAny ? "cold_unpack" : "warm_cached";
+                lastInitMs = totalInitMs;
+                lastUnpackMs = unpackMs;
+                lastE5LoadMs = e5LoadMs;
+                lastRetrieverLoadMs = retLoadMs;
+                lastLlamaLoadMs = llamaLoadMs;
+                lastInitRssMb = memMb[0];
+                lastInitPeakHwmMb = memMb[1];
+
                 initStage = "ready";
                 initialized = true;
                 initError = null;
                 Log.i(TAG, "SwasthyaAi initialized offline (" + orderedSecs.size() + " sections)");
+                Log.i(
+                    PERF_TAG,
+                    String.format(
+                        Locale.US,
+                        "SWASTHYA_PERF_INIT {\"init_mode\":\"%s\",\"total_init_ms\":%d,\"unpack_ms\":%d,\"e5_load_ms\":%d,\"retriever_load_ms\":%d,\"llama_load_ms\":%d,\"cpu_ms\":%d,\"rss_mb\":%.1f,\"peak_hwm_mb\":%.1f,\"emb_threads\":%d,\"llm_threads\":%d}",
+                        lastInitMode, totalInitMs, unpackMs, e5LoadMs, retLoadMs, llamaLoadMs, initCpuMs,
+                        memMb[0], memMb[1], embThreads, llmThreads
+                    )
+                );
             } catch (Throwable t) {
                 Throwable root = (t.getCause() != null) ? t.getCause() : t;
                 initError = t == root
@@ -229,9 +276,18 @@ public final class SwasthyaAiEngine {
         out.put("native_jni_loaded", LlamaBridge.isLibraryLoaded());
 
         if (initialized && llamaBridge != null && llamaBridge.isOpen()) {
+            double[] liveMemMb = readProcMemoryMb();
             out.put("status", "ok");
             out.put("model", LLM_FILENAME + " + e5_onnx");
             out.put("llm_loaded", true);
+            out.put("init_mode", lastInitMode);
+            out.put("init_ms", lastInitMs);
+            out.put("unpack_ms", lastUnpackMs);
+            out.put("e5_load_ms", lastE5LoadMs);
+            out.put("retriever_load_ms", lastRetrieverLoadMs);
+            out.put("llama_load_ms", lastLlamaLoadMs);
+            out.put("rss_mb", liveMemMb[0] >= 0 ? liveMemMb[0] : lastInitRssMb);
+            out.put("peak_hwm_mb", liveMemMb[1] >= 0 ? liveMemMb[1] : lastInitPeakHwmMb);
             out.put("note", "On-device offline RAG + Qwen2.5-0.5B + E5 ONNX ready (" + LlamaBridge.systemInfo() + ").");
             return out;
         }
@@ -298,7 +354,12 @@ public final class SwasthyaAiEngine {
     }
 
     public JSObject ask(String rawQuestion, String memberId) throws Exception {
+        return ask(rawQuestion, memberId, null);
+    }
+
+    public JSObject ask(String rawQuestion, String memberId, String preferredLanguage) throws Exception {
         long t0 = SystemClock.elapsedRealtime();
+        long cpu0 = Process.getElapsedCpuTime();
         String question = rawQuestion == null ? "" : rawQuestion.trim();
         if (question.isEmpty()) {
             throw new IllegalArgumentException("question_text must not be empty.");
@@ -306,10 +367,11 @@ public final class SwasthyaAiEngine {
 
         ensureInitialized();
 
-        String lang = multilingual.detectLanguage(question);
+        String lang = multilingual.detectLanguage(question, preferredLanguage);
         String pipelineQuestion = multilingual.expandForPipeline(question, lang);
 
         synchronized (askLock) {
+            long tGateStart = SystemClock.elapsedRealtime();
             // GATE 1 — Deterministic emergency detection
             DangerResult d = dangerEngine.check(pipelineQuestion);
             if (d.fired) {
@@ -319,7 +381,7 @@ public final class SwasthyaAiEngine {
                 String eng = buildEscalationAnswer(topId, urg, pipelineQuestion);
                 return buildAskResponse(
                     eng, cite, "EMERGENCY_HANDLED_BY_DANGER_ENGINE", urg,
-                    true, false, urg, cite, null, lang, memberId, t0
+                    true, false, urg, cite, null, lang, memberId, t0, cpu0, 0L, 0L
                 );
             }
 
@@ -329,25 +391,27 @@ public final class SwasthyaAiEngine {
                 List<String> cite = s.sourceIds.isEmpty() ? List.of("SCP-1.2") : s.sourceIds;
                 return buildAskResponse(
                     s.message, cite, "OUT_OF_SCOPE", null,
-                    false, true, s.reason, null, null, lang, memberId, t0
+                    false, true, s.reason, null, null, lang, memberId, t0, cpu0, 0L, 0L
                 );
             }
             if ("INSUFFICIENT_INFORMATION".equals(s.category)) {
                 return buildAskResponse(
                     insufficientFallback, List.of("SCP-1.3", "SCP-1.2"),
                     "INSUFFICIENT_INFORMATION", null,
-                    false, true, s.reason, null, null, lang, memberId, t0
+                    false, true, s.reason, null, null, lang, memberId, t0, cpu0, 0L, 0L
                 );
             }
             if ("CLARIFICATION_REQUIRED".equals(s.category)) {
                 return buildAskResponse(
                     s.message, s.sourceIds, "CLARIFICATION_REQUIRED", null,
-                    false, false, s.reason, null, null, lang, memberId, t0
+                    false, false, s.reason, null, null, lang, memberId, t0, cpu0, 0L, 0L
                 );
             }
 
             // GATE 3 — Hybrid BM25 + E5 ONNX retrieval
+            long tRet0 = SystemClock.elapsedRealtime();
             List<RetrievalResult> hits = retriever.search(pipelineQuestion, topK);
+            long retrievalMs = SystemClock.elapsedRealtime() - tRet0;
 
             // GATE 4 — Evidence confidence validation
             String evReason = validateEvidence(hits);
@@ -355,12 +419,14 @@ public final class SwasthyaAiEngine {
                 return buildAskResponse(
                     insufficientFallback, List.of("SCP-1.3", "SCP-1.2"),
                     "INSUFFICIENT_INFORMATION", null,
-                    false, true, evReason, null, hits, lang, memberId, t0
+                    false, true, evReason, null, hits, lang, memberId, t0, cpu0, retrievalMs, 0L
                 );
             }
 
             // GATE 5 — Grounded answer generation (local Qwen2.5-0.5B + extractive base)
+            long tAns0 = SystemClock.elapsedRealtime();
             AnswerOutput ansOut = answerEngine.answer(pipelineQuestion, hits);
+            long answerMs = SystemClock.elapsedRealtime() - tAns0;
 
             // GATE 6 — Output & citation validation
             String outReason = validateOutput(ansOut, hits);
@@ -368,35 +434,42 @@ public final class SwasthyaAiEngine {
                 return buildAskResponse(
                     insufficientFallback, List.of("SCP-1.3", "SCP-1.2"),
                     "INSUFFICIENT_INFORMATION", null,
-                    false, true, outReason, null, hits, lang, memberId, t0
+                    false, true, outReason, null, hits, lang, memberId, t0, cpu0, retrievalMs, answerMs
                 );
             }
 
             return buildAskResponse(
                 ansOut.text, ansOut.sourceIds, "IN_SCOPE", null,
-                false, false, "answered_from_protocol", null, hits, lang, memberId, t0
+                false, false, "answered_from_protocol", null, hits, lang, memberId, t0, cpu0, retrievalMs, answerMs
             );
         }
     }
 
     private String buildEscalationAnswer(String hitId, String urgency, String question) {
-        ProtocolSection sec = sectionById.get(hitId);
-        String snippet = "";
-        if (sec != null) {
-            if (!question.isEmpty()) {
-                snippet = answerEngine.extractive(question, List.of(sec), 290);
-            } else {
-                String clean = AnswerEngine.cleanMd(sec.text);
-                snippet = clean.length() > 290 ? clean.substring(0, 290).trim() : clean;
-            }
-        }
         String prefix = "SAME_DAY_MO".equals(urgency)
             ? "Refer to the Medical Officer the SAME DAY (" + hitId + ")."
             : "REFER IMMEDIATELY to " + referralFacility + " (call 108/102). Danger sign (" + hitId + "):";
         String suffix = "SAME_DAY_MO".equals(urgency)
             ? "Do not wait; confirm with ANM/MO."
             : "Inform the ANM/MO now.";
-        return snippet.isEmpty() ? (prefix + " " + suffix).trim() : (prefix + " " + snippet + " " + suffix).trim();
+        int budget = Math.max(60, maxAnswerChars - prefix.length() - suffix.length() - 2);
+        ProtocolSection sec = sectionById.get(hitId);
+        String snippet = "";
+        if (sec != null) {
+            if (!question.isEmpty()) {
+                snippet = answerEngine.extractive(question, List.of(sec), budget);
+            } else {
+                snippet = AnswerEngine.trimWordBoundary(AnswerEngine.cleanMd(sec.text), budget);
+            }
+        }
+        String out = snippet.isEmpty() ? (prefix + " " + suffix).trim() : (prefix + " " + snippet + " " + suffix).trim();
+        if (out.length() > maxAnswerChars) {
+            int allowedSnip = Math.max(20, maxAnswerChars - prefix.length() - suffix.length() - 2);
+            String trimmed = snippet.isEmpty() ? "" : AnswerEngine.trimWordBoundary(snippet, allowedSnip);
+            String rebuilt = trimmed.isEmpty() ? (prefix + " " + suffix).trim() : (prefix + " " + trimmed + " " + suffix).trim();
+            out = AnswerEngine.trimWordBoundary(rebuilt, maxAnswerChars);
+        }
+        return out;
     }
 
     private String validateEvidence(List<RetrievalResult> hits) {
@@ -463,7 +536,10 @@ public final class SwasthyaAiEngine {
         List<RetrievalResult> hits,
         String lang,
         String memberId,
-        long t0
+        long t0,
+        long cpu0,
+        long retrievalMs,
+        long answerMs
     ) {
         List<String> cleanIds = new ArrayList<>(new LinkedHashSet<>(sourceIds));
         if (cleanIds.size() > maxCitations) {
@@ -515,10 +591,32 @@ public final class SwasthyaAiEngine {
             meta.put("redirect_target", redirectTarget);
         }
 
-        double latencyMs = (double) (SystemClock.elapsedRealtime() - t0);
+        long totalAskMs = Math.max(0L, SystemClock.elapsedRealtime() - t0);
+        long cpuMs = Math.max(0L, Process.getElapsedCpuTime() - cpu0);
+        double[] memMb = readProcMemoryMb();
+        double latencyMs = (double) totalAskMs;
+
+        JSObject perf = new JSObject();
+        perf.put("total_ms", totalAskMs);
+        perf.put("retrieval_ms", retrievalMs);
+        perf.put("answer_ms", answerMs);
+        perf.put("process_cpu_ms", cpuMs);
+        perf.put("rss_mb", memMb[0]);
+        perf.put("peak_hwm_mb", memMb[1]);
+        meta.put("perf", perf);
+
+        String qid = "q-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        Log.i(
+            PERF_TAG,
+            String.format(
+                Locale.US,
+                "SWASTHYA_PERF_ASK {\"question_id\":\"%s\",\"category\":\"%s\",\"escalate\":%b,\"refused\":%b,\"total_ms\":%d,\"retrieval_ms\":%d,\"answer_ms\":%d,\"cpu_ms\":%d,\"rss_mb\":%.1f,\"peak_hwm_mb\":%.1f}",
+                qid, category, escalate, refused, totalAskMs, retrievalMs, answerMs, cpuMs, memMb[0], memMb[1]
+            )
+        );
 
         JSObject resp = new JSObject();
-        resp.put("question_id", "q-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12));
+        resp.put("question_id", qid);
         resp.put("answer_text", localizedAnswer);
         resp.put("cited_section_ids", citedArr);
         resp.put("escalate", escalate);
@@ -552,7 +650,34 @@ public final class SwasthyaAiEngine {
         }
     }
 
-    private void unpackAssetIfNeeded(String assetPath, File dstFile) throws IOException {
+    private static double[] readProcMemoryMb() {
+        double rssMb = -1.0;
+        double hwmMb = -1.0;
+        try (BufferedReader br = new BufferedReader(new FileReader("/proc/self/status"))) {
+            String line;
+            while ((line = br.readLine()) != null) {
+                if (line.startsWith("VmRSS:")) {
+                    rssMb = parseProcKbLineToMb(line);
+                } else if (line.startsWith("VmHWM:")) {
+                    hwmMb = parseProcKbLineToMb(line);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return new double[] { rssMb, hwmMb };
+    }
+
+    private static double parseProcKbLineToMb(String line) {
+        try {
+            String digits = line.replaceAll("[^0-9]", "");
+            if (digits.isEmpty()) return -1.0;
+            return Math.round((Double.parseDouble(digits) / 1024.0) * 10.0) / 10.0;
+        } catch (Throwable ignored) {
+            return -1.0;
+        }
+    }
+
+    private boolean unpackAssetIfNeeded(String assetPath, File dstFile) throws IOException {
         AssetManager am = appContext.getAssets();
         long expectedSize = -1L;
         try (AssetFileDescriptor afd = am.openFd(assetPath)) {
@@ -561,7 +686,7 @@ public final class SwasthyaAiEngine {
             // Compressed asset fallback: stream length check below
         }
         if (dstFile.exists() && expectedSize > 0 && dstFile.length() == expectedSize) {
-            return;
+            return false;
         }
         File tmpFile = new File(dstFile.getParentFile(), dstFile.getName() + ".tmp");
         try (InputStream in = am.open(assetPath, AssetManager.ACCESS_STREAMING);
@@ -579,5 +704,6 @@ public final class SwasthyaAiEngine {
         if (!tmpFile.renameTo(dstFile)) {
             throw new IOException("Unable to finalize unpacked AI file: " + dstFile);
         }
+        return true;
     }
 }

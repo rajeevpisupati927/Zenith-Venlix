@@ -9,8 +9,8 @@
 
 The system combines three integrated modules:
 - **Deterministic Safety & Offline RAG AI Engine (`FULL_CODE/ai/`, `FULL_CODE/api/main.py`):** Evaluates health-worker queries in Hinglish, Roman Hindi, English, and Devanagari with hard-coded emergency detection running before any model inference, strict scope/refusal rules, hybrid BM25 + E5 ONNX / FAISS protocol retrieval, local Qwen GGUF phrasing, and leaf section citations (`MAX_CITATIONS = 2`).
-- **Offline Backend & Data Engineering Engine (`FULL_CODE/data_engine/`, `FULL_CODE/api/data_app.py`, `FULL_CODE/api/visit_routes.py`):** Converts the synthetic Chandrapuri Block household register into the prioritized daily ASHA visit list for the fixed reference date **`2026-10-26`** and exposes read-only REST endpoints under `/v1/data/*`.
-- **ASHA Worker Web Interface (`FULL_CODE/frontend/`):** React + TypeScript + Vite web application serving the ASHA overview, daily visit list, household and member health profiles, AI protocol assistant chat with escalation alert banners and refusal cards, and theme/API controls.
+- **Backend & Data Engineering (`FULL_CODE/data_engine/`, `FULL_CODE/api/data_app.py`, `FULL_CODE/api/visit_routes.py`, `FULL_CODE/api/sync_store.py`):** Converts the synthetic Chandrapuri Block household register into the prioritized daily ASHA visit list (`2026-10-26` evaluator baseline, device local date in production APK), serves `/v1/data/*`, and processes authenticated idempotent offline sync batches (`/v1/data/sync/*`).
+- **ASHA Worker Web & Android Mobile App (`FULL_CODE/frontend/`):** React 19 + TypeScript + Vite 8 + Capacitor Android application (**MedShield**) featuring offline SQLite storage, PBKDF2 local ASHA authentication, native `SwasthyaAi` on-device inference (llama.cpp `Qwen2.5-0.5B` GGUF + ONNX Runtime `multilingual-e5-small`), offline Telugu voice input (Vosk `vosk-model-small-te-0.42`), multilingual protocol responses across all 107 leaf sections (English, Hinglish, Hindi, Tenglish, Telugu), and an offline-first sync queue.
 
 Original hackathon problem pack instructions are preserved in [PACK_README.md](PACK_README.md).
 
@@ -439,17 +439,30 @@ Copied verbatim from [FULL_CODE/notes/results_log.md](FULL_CODE/notes/results_lo
 
 ## 18. Hardware Footprint and Offline Performance
 
-Measured over all `200` test questions in `data/questions_test.csv` via `python -m scripts.footprint` (`Windows-11-10.0.26300-SP0`, `Intel64 Family 6 Model 170 Stepping 4`, `18` logical CPUs, `Python 3.13.14`):
+Measured over all `200` test questions in `data/questions_test.csv` via `python -m scripts.footprint` (`Windows-10-10.0.26300-SP0`, `Intel64 Family 6 Model 186 Stepping 3`, `12` logical CPUs, `Python 3.11.9`):
 
 | Metric | Final Submission Value (`submission/H5_footprint.json` / `footprint_details.json`) |
 | --- | --- |
 | Models | `Qwen2.5-0.5B-Instruct q4_k_m (GGUF)`, `multilingual-e5-small ONNX (model.onnx)` |
-| Total Model Size on Disk | **`933.4 MB`** (`llm_gguf`: `468.64`, `e5_onnx`: `448.43`, `e5_tokenizer`: `16.29`; index: `0.29` MiB) |
-| Peak Process RAM | **`1454.7 MB`** (`psutil` `peak_wset`) |
-| Median CPU Latency | **`2313.13 ms`** (`H5_LLM_THREADS = 4`, `H5_EMB_THREADS = 2`) |
-| P95 CPU Latency | **`4342.82 ms`** |
-| Mean CPU Latency | **`1897.68 ms`** (`model load time`: `3066.2 ms`) |
+| Total Model Size on Disk | **`933.4 MB`** (`llm_gguf`: `468.64`, `e5_onnx`: `448.48`, `e5_tokenizer`: `16.29`; index: `0.29` MiB) |
+| Peak Process RAM | **`1464.0 MB`** (`psutil` `peak_wset`) |
+| Median CPU Latency | **`4570.62 ms`** (`H5_LLM_THREADS = 4`, `H5_EMB_THREADS = 2`) |
+| P95 CPU Latency | **`8292.5 ms`** |
+| Mean CPU Latency | **`3759.48 ms`** (`model load time`: `2473.8 ms`) |
 | Offline Mode | **`true`** (`torch_imported: false`, `transformers_imported: false`) |
+
+*Timing note:* `submission/H5_footprint.json` reports **`4570.62 ms`** median CPU latency (measured during `python -m scripts.footprint`), while per-item `latency_ms` embedded in `submission/H5_answers.jsonl` has a **`4422.78 ms`** median (from `python -m scripts.run_questions --split test`); both are genuine standalone Windows CPU passes.
+
+### Measured Android Physical-Device Footprint (Motorola Moto G64 5G, `11.35 GiB` RAM, Android 15)
+
+| Metric | Measured Hardware Value (`org.chandrapuri.swasthyasaathi` Debug APK) |
+| --- | --- |
+| Debug APK Size | **`1,199,659,548` bytes (`1.12 GiB`)** (includes Qwen GGUF + E5 float32 ONNX + Vosk Telugu + `tel.traineddata` + `arm64-v8a` JNI) |
+| Cold App Launch | **`2504 ms`** (`am start -W` cold launch) |
+| On-Device AI Init (`SwasthyaAi`) | **`5972–6351 ms`** (warm cached unpack `4 ms`, E5 ONNX load `4487 ms`, retriever `115 ms`, Qwen GGUF `mmap` `1132 ms`) |
+| Offline Q&A / Gate Latency | **`6–16 ms`** pre-LLM danger escalation / OOS refusal; **`~16.4 s`** full Qwen2.5-0.5B answer generation (`100%` offline Airplane Mode) |
+| Memory Footprint (`dumpsys meminfo`) | **`1,549,065 kB` (`1.48 GiB`) `TOTAL PSS`**, **`1,698,892 kB` (`1.62 GiB`) `TOTAL RSS`**, **`1609.7 MB` `peak_hwm_mb`** (`Native Heap: 924.9 MB`) |
+| Device Compatibility Boundary | Tested cleanly on **`12 GB` RAM** Moto G64; **NOT tested on `2–4 GB` RAM low-end phones** (`1.55 GiB` PSS + `1.61 GiB` peak RSS recommends **`4–6+ GB` RAM** for full bundled on-device Qwen + float32 E5 + Vosk + OCR). |
 
 ---
 
@@ -458,7 +471,7 @@ Measured over all `200` test questions in `data/questions_test.csv` via `python 
 - **Clinician-assisting only:** Swasthya Saathi is a reference assistant built strictly for simplified synthetic protocols and does **not** diagnose conditions, prescribe medications, replace ANM/Medical Officer clinical judgement, or support real-world clinical deployment.
 - **Synthetic & simplified data:** All households, ASHAs, test questions, and protocol documents are simplified synthetic hackathon artifacts (`2026-10-26` fixed clock).
 - **Draft clinical approval status:** `FULL_CODE/rules_bundle.json` is **`UNAPPROVED_DRAFT`**, and `APPROVED_BY` / `APPROVED_ON` remain blank (`""`) in `FULL_CODE/ai/danger_rules.py` and `FULL_CODE/ai/scope.py` pending review and signature by an authorized clinician.
-- **UI & backend persistence limits (from [FRONTEND_INTEGRATION_HANDOFF.md](FRONTEND_INTEGRATION_HANDOFF.md)):** Authentication and write endpoints (marking visits completed, persisting alert acknowledgements) are not implemented; Data/AI endpoints are read-only / stateless.
+- **UI & offline sync architecture:** Web/Android now includes local PBKDF2 offline ASHA authentication, persistent SQLite storage for visit completions, alert acknowledgements, and Telugu follow-up notes, plus an idempotent sync queue (`/v1/data/sync/*`). On Android, runtime RAM/latency/CPU telemetry must still be measured on physical hardware (not substituted from Windows desktop metrics).
 - **Model disk footprint:** E5 embeddings currently run in float32 (`448.43 MiB`), making total model disk size `933.4 MB`.
 
 ---
@@ -469,3 +482,57 @@ Measured over all `200` test questions in `data/questions_test.csv` via `python 
 2. Benchmark and validate the optional int8 ONNX quantization (`FULL_CODE/scripts/quantize_e5.py` with `H5_EMB_ONNX=model_int8.onnx`) to reduce model footprint once verified with zero citation/recall degradation.
 3. Add authenticated session endpoints and persistent visit-completion / escalation-acknowledgement storage for live ASHA workflows.
 4. Explore offline speech-to-text input (e.g., `openai/whisper-tiny`) and queued offline sync as listed in the pack stretch goals.
+
+---
+
+## 21. Android APK Build & Reproducibility (`FULL_CODE/frontend/android/`)
+
+Large model binaries, Android NDK build intermediates, and APKs are git-ignored. To reproduce the standalone offline **MedShield** debug APK after cloning:
+
+```powershell
+# 1. Generate offline SQLite JSON package -> FULL_CODE/frontend/public/offline/data_package.v1.json
+Set-Location FULL_CODE
+python -m scripts.build_offline_package
+
+# 2. Export offline AI rules bundle, FAISS vectors, E5 vocab, and copy ONNX + GGUF into Android assets/ai/
+python -m scripts.prepare_android_ai_assets
+
+# 3. Compile libswasthya_llama.so (arm64-v8a) via Android NDK + CMake
+powershell -ExecutionPolicy Bypass -File scripts\build_android_llama.ps1
+
+# 4. Place the Vosk Telugu model (vosk-model-small-te-0.42, Apache-2.0) into:
+#    FULL_CODE/frontend/android/app/src/main/assets/vosk-model-small-te/
+#
+#    And place Tesseract Telugu fast traineddata (Apache-2.0, 2,769,654 bytes,
+#    SHA-256: d10691fddd5b67802e1c12800ebb321d3b8bcd8d24a2ac3ff206f93188c04ab5) from
+#    https://github.com/tesseract-ocr/tessdata_fast/raw/main/tel.traineddata into:
+#    FULL_CODE/frontend/android/app/src/main/assets/tessdata/tel.traineddata
+
+# 5. Build frontend bundle, sync Capacitor, and assemble debug APK
+Set-Location frontend
+npm install
+npm run build
+npx cap sync android
+Set-Location android
+.\gradlew.bat assembleDebug --no-daemon
+```
+
+Output APK: `FULL_CODE/frontend/android/app/build/outputs/apk/debug/app-debug.apk` (physical-device memory, latency, and cold-boot benchmarks must be recorded directly on target Android hardware; see Section 22).
+
+---
+
+## 22. MedShield V2 Field Operations & Release Readiness
+
+The Android application (`org.chandrapuri.swasthyasaathi`, display name **MedShield**) integrates **V2 Phases 1–7** offline field operations atop SQLite schema `user_version = 7` and Rajeev's Deep Twilight / true-black UI hierarchy (`2a498ed`):
+
+| Module | Capability (100% Offline-Capable) | Key Verification / Constraints |
+| --- | --- | --- |
+| **Phase 1–2: Explainability & Follow-ups** | Deterministic `VIS-1.0` visit explanations (`rule_id`, `rule_version`, `UNAPPROVED_DRAFT`, `Human Review Required`), member data-quality warnings, follow-up task lifecycle, append-only `care_event` timelines, and `@capacitor/local-notifications` reminders | Preserves `39/39` dev-truth and `346/346` VIS parity; reminders persist across force-stop and cancel automatically when tasks complete. |
+| **Phase 3: Offline Multilingual Document OCR** | Private internal document capture/selection + bundled offline OCR (`ML Kit` Latin for English, `ML Kit` Devanagari for Hindi, `Tesseract 4` `tel.traineddata` for Telugu) + human-verification gate (`UNVERIFIED` -> `CONFIRMED` / `CORRECTED` / `REJECTED`) -> verified-only follow-up creation | Original images never overwritten; base `member` register columns are never auto-mutated from OCR. |
+| **Phase 4–5: Geographic Household Planning** | Offline device GNSS capture + accuracy/timestamp, authorized manual coordinate correction, `LOCATION_MISSING` tracking, offline spatial SVG canvas map with zoom/pan/filters, Haversine clustering, priority-safe routes (`P1 -> P2 -> P3 -> No Due`), manual stop reordering, live member/task rollups | Computes straight-line WGS84 distance only (`not road distance`); no online map tiles or external routing calls. |
+| **Offline Sync & Device Auth** | `PBKDF2-SHA256` (`100,000` iterations, random 16-byte salt) offline ASHA authentication + idempotent sync queue (`/v1/data/sync/batch`, `POST` with `X-Sync-Token` / `Authorization: Bearer`) | `network_security_config.xml` disables global cleartext HTTP (`cleartextTrafficPermitted="false"`), allowing HTTP only for explicit local/mDNS development hosts; untrusted public HTTP URLs are rejected client-side. |
+
+### Security, Governance & Release Caveats
+1. **Unencrypted Local SQLite (`no-encryption`):** Device SQLite storage relies on Android OS app-private sandboxing (`/data/data/org.chandrapuri.swasthyasaathi`) without SQLCipher database encryption. `AndroidManifest.xml` sets `android:allowBackup="false"` and `proguard-rules.pro` defines `@CapacitorPlugin`/`@PluginMethod`/JNI keep rules; external release keystore signing (`signingConfig`) must still be configured outside Git prior to public Play/production distribution.
+2. **Clinical Governance:** `FULL_CODE/rules_bundle.json` and `VIS` priority metadata remain **`UNAPPROVED_DRAFT`** (`APPROVED_BY = ""`, `APPROVED_ON = ""`). No automated rule output substitutes for ANM / Medical Officer judgement.
+3. **Frontend & Python Verification Suites:** Run `npx tsc --noEmit`, `npx vitest run` (`12` files / `44` tests), `npm run build` in `FULL_CODE/frontend/`, and `python -m pytest tests -q` in `FULL_CODE/`. See [RAJEEV_FRONTEND_COMMIT_INTEGRATION.md](FULL_CODE/docs/RAJEEV_FRONTEND_COMMIT_INTEGRATION.md) and [MEDSHIELD_V2_PHASE7_RELEASE_READINESS.md](FULL_CODE/docs/MEDSHIELD_V2_PHASE7_RELEASE_READINESS.md).

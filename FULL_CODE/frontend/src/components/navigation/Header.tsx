@@ -48,14 +48,14 @@ export const Header: React.FC<HeaderProps> = ({
     }
     if (syncSummary.pending > 0) {
       return {
-        className: 'ss-badge ss-badge-p3',
+        className: 'ss-badge ss-badge-warning',
         label: `${syncSummary.pending} Pending`,
         title: 'Saved locally — waiting to sync with backend',
       };
     }
     if (syncSummary.synced > 0) {
       return {
-        className: 'ss-badge ss-badge-p2',
+        className: 'ss-badge ss-badge-success',
         label: 'Synced',
         title: 'All queued updates synced with trusted backend',
       };
@@ -68,9 +68,9 @@ export const Header: React.FC<HeaderProps> = ({
   })();
   return (
     <header className="ss-header">
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
         <AppLogo size={34} className="ss-mobile-brand-dot" />
-        <div style={{ minWidth: 0 }}>
+        <div style={{ minWidth: 0, flex: 1 }}>
           <h1
             style={{
               fontSize: 17,
@@ -86,7 +86,7 @@ export const Header: React.FC<HeaderProps> = ({
 
       <div className="ss-header-badges" style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
         <span
-          className={isDevDateOverride ? 'ss-badge ss-badge-p3' : 'ss-badge ss-badge-soft'}
+          className={`${isDevDateOverride ? 'ss-badge ss-badge-warning' : 'ss-badge ss-badge-soft'} ss-header-meta-hide-sm`}
           title={
             isDevDateOverride
               ? 'Dev evaluation reference date override active'
@@ -99,7 +99,7 @@ export const Header: React.FC<HeaderProps> = ({
         </span>
 
         <span
-          className={isDevelopmentFixture ? 'ss-badge ss-badge-p3' : 'ss-badge ss-badge-p2'}
+          className={`${isDevelopmentFixture ? 'ss-badge ss-badge-warning' : 'ss-badge ss-badge-info'} ss-header-meta-hide-sm`}
           title={
             isDevelopmentFixture
               ? 'Using clearly labelled development fixtures'

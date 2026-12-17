@@ -8,6 +8,7 @@ export { Modal, Dialog } from './Modal';
 export { LoadingSkeleton, EmptyState, ErrorState } from './States';
 export { ThemeToggle } from './ThemeToggle';
 export { AppLogo } from './AppLogo';
+export { ExpandableSection } from './ExpandableSection';
 export { FormattedProtocolText, renderInlineMarkdown } from './FormattedProtocolText';
 export {
   VoiceNoteControl,

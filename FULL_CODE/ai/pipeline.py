@@ -18,10 +18,12 @@ from pathlib import Path
 from typing import Any
 
 from ai import danger, danger_rules, scope
-from ai.answer import INSUFFICIENT_FALLBACK, SEC_ID_RE, Answerer, clean_md, extractive
+from ai.answer import INSUFFICIENT_FALLBACK, SEC_ID_RE, Answerer, clean_md, extractive, trim_word_boundary
+from ai.danger import URGENCY_ORDER
 from ai.embedder import E5Onnx
+from ai.glossary import expand_for_safety
 from ai.retrieve import RetrievalResult, Retriever
-from config import EMB_DIR, INDEX, LLM_PATH, MAX_CITATIONS, REFERRAL_FACILITY
+from config import EMB_DIR, INDEX, LLM_PATH, MAX_ANSWER_CHARS, MAX_CITATIONS, REFERRAL_FACILITY
 
 # Empirically calibrated on 24 in-scope dev queries vs out-of-domain queries:
 # all 24 in-scope dev queries achieved max_cos >= 0.8148 and top_bm25 >= 4.82,
@@ -59,26 +61,33 @@ def escalation_answer(
     facility: str = REFERRAL_FACILITY,
     question: str = "",
 ) -> str:
-    sec = by_id.get(hit_id)
-    if sec:
-        snippet = (
-            extractive(question, [sec], max_chars=290)
-            if question
-            else clean_md(sec["text"])[:290].strip()
-        )
-    else:
-        snippet = ""
     if urgency == "SAME_DAY_MO":
         prefix = f"Refer to the Medical Officer the SAME DAY ({hit_id})."
         suffix = "Do not wait; confirm with ANM/MO."
     else:
         prefix = f"REFER IMMEDIATELY to {facility} (call 108/102). Danger sign ({hit_id}):"
         suffix = "Inform the ANM/MO now."
+    budget = max(60, MAX_ANSWER_CHARS - len(prefix) - len(suffix) - 2)
+    sec = by_id.get(hit_id)
+    if sec:
+        snippet = (
+            extractive(question, [sec], max_chars=budget)
+            if question
+            else trim_word_boundary(clean_md(sec["text"]), budget)
+        )
+    else:
+        snippet = ""
     parts = [prefix]
     if snippet:
         parts.append(snippet)
     parts.append(suffix)
-    return " ".join(parts).strip()
+    out = " ".join(parts).strip()
+    if len(out) > MAX_ANSWER_CHARS:
+        allowed_snip = max(20, MAX_ANSWER_CHARS - len(prefix) - len(suffix) - 2)
+        trimmed = trim_word_boundary(snippet, allowed_snip) if snippet else ""
+        parts = [prefix] + ([trimmed] if trimmed else []) + [suffix]
+        out = trim_word_boundary(" ".join(parts).strip(), MAX_ANSWER_CHARS)
+    return out
 
 
 class Assistant:
@@ -211,14 +220,16 @@ class Assistant:
     def ask(self, question: str) -> dict[str, Any]:
         t0 = time.perf_counter()
         q = (question or "").strip()
+        q_safety = expand_for_safety(q)
 
         # GATE 1 — Deterministic emergency detection (before scope, retrieval, or LLM)
-        d = danger.check(q)
+        d = danger.check(q_safety)
         if d.fired:
-            ranked = sorted(d.hits, key=lambda h: -len(h[2]))
+            hit_rows = getattr(d, "hit_urgencies", None) or [(h[0], h[1], d.urgency or "IMMEDIATE_108", h[2]) for h in d.hits]
+            ranked = sorted(hit_rows, key=lambda h: (-URGENCY_ORDER.get(h[2], 0), -len(h[3])))
             cite = list(dict.fromkeys(h[0] for h in ranked))[:MAX_CITATIONS]
             urg = d.urgency or "IMMEDIATE_108"
-            text = escalation_answer(cite[0], urg, self.by_id, REFERRAL_FACILITY, question=q)
+            text = escalation_answer(cite[0], urg, self.by_id, REFERRAL_FACILITY, question=q_safety)
             return self._response(
                 category="EMERGENCY_HANDLED_BY_DANGER_ENGINE",
                 urgency=urg,
@@ -232,7 +243,7 @@ class Assistant:
             )
 
         # GATE 2 — Deterministic scope & refusal
-        s = scope.classify(q, top_cos=1.0, floor=0.0, danger_result=d)
+        s = scope.classify(q_safety, top_cos=1.0, floor=0.0, danger_result=d)
         if s.category == "OUT_OF_SCOPE":
             return self._response(
                 category="OUT_OF_SCOPE",
@@ -259,7 +270,7 @@ class Assistant:
             )
 
         # GATE 3 — Hybrid retrieval (IN_SCOPE only)
-        hits = self.ret.search(q, k=self.top_k)
+        hits = self.ret.search(q_safety, k=self.top_k)
 
         # GATE 4 — Evidence validation
         ok_ev, ev_reason = self._validate_evidence(hits)
@@ -268,7 +279,7 @@ class Assistant:
 
         # GATE 5 — Grounded answer generation (under lock for llama.cpp thread safety)
         with self.lock:
-            out = self.ans.answer(q, hits[:MAX_CITATIONS])
+            out = self.ans.answer(q_safety, hits[:MAX_CITATIONS])
 
         # GATE 6 — Output & citation validation
         ok_out, out_reason = self._validate_output(out, hits)

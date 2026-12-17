@@ -43,13 +43,14 @@ public class SwasthyaAiPlugin extends Plugin {
     public void ask(PluginCall call) {
         String questionText = call.getString("question_text", "");
         String memberId = call.getString("member_id", null);
+        String preferredLanguage = call.getString("preferred_language", null);
         if (questionText == null || questionText.trim().isEmpty()) {
             call.reject("question_text must not be empty.", "INVALID_ARGUMENT");
             return;
         }
         executor.execute(() -> {
             try {
-                JSObject res = engine.ask(questionText, memberId);
+                JSObject res = engine.ask(questionText, memberId, preferredLanguage);
                 call.resolve(res);
             } catch (Exception e) {
                 call.reject(

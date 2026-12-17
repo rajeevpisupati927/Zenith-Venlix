@@ -78,6 +78,18 @@ def _sent_tokens(text: str) -> set[str]:
     return set(out)
 
 
+def trim_word_boundary(text: str, max_chars: int) -> str:
+    """Clip text cleanly at a whitespace boundary within max_chars."""
+    s = (text or "").strip()
+    if max_chars <= 0 or len(s) <= max_chars:
+        return s
+    cut = s[:max_chars]
+    sp = cut.rfind(" ")
+    if sp >= max_chars // 2:
+        return cut[:sp].rstrip(" ,;:-")
+    return cut.strip()
+
+
 def extractive(question: str, sections: list[Any], max_chars: int = 355) -> str:
     """Select the best matching protocol sentences verbatim from retrieved sections."""
     secs = [_sec_dict(s) for s in sections[:2]]
@@ -123,7 +135,7 @@ def extractive(question: str, sections: list[Any], max_chars: int = 355) -> str:
     core = " ".join(item[3] for item in chosen_entries).strip()
     if not core:
         core = clean_md(secs[0]["text"])
-    return core[:max_chars].strip()
+    return trim_word_boundary(core, max_chars)
 
 
 def grounded(answer: str, sections: list[Any]) -> bool:

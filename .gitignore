@@ -16,6 +16,7 @@ __pycache__/
 
 # Intermediate evaluation/debug outputs (kept separate from submission/)
 submission_dev/
+submission_dev_rag/
 score.json
 debug_outputs/
 

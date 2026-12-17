@@ -468,6 +468,49 @@ export class OfflineSyncEngine {
               row.operation_id,
             ],
           );
+          if (row.operation_type === 'care_event_record') {
+            await db.run(
+              `UPDATE care_event SET sync_status = 'synced' WHERE event_id = ?;`,
+              [row.entity_key],
+            );
+          } else if (row.operation_type === 'followup_task_upsert') {
+            await db.run(
+              `UPDATE care_event SET sync_status = 'synced' WHERE source_reference = ?;`,
+              [row.entity_key],
+            );
+          } else if (row.operation_type === 'document_verification_audit') {
+            await db.run(
+              `UPDATE verified_observation SET sync_status = 'synced' WHERE observation_id = ?;`,
+              [row.entity_key],
+            );
+            await db.run(
+              `UPDATE care_event SET sync_status = 'synced' WHERE event_id = ?;`,
+              [`CE-${row.entity_key}`],
+            );
+          } else if (row.operation_type === 'household_location_upsert') {
+            await db.run(
+              `UPDATE household_location SET sync_status = 'synced' WHERE household_id = ?;`,
+              [row.entity_key],
+            );
+            await db.run(
+              `UPDATE care_event SET sync_status = 'synced' WHERE source_reference = ?;`,
+              [row.entity_key],
+            );
+          } else if (row.operation_type === 'geo_group_upsert') {
+            await db.run(
+              `UPDATE geo_group SET sync_status = 'synced' WHERE group_id = ?;`,
+              [row.entity_key],
+            );
+          } else if (row.operation_type === 'route_plan_upsert') {
+            await db.run(
+              `UPDATE route_plan SET sync_status = 'synced' WHERE route_id = ?;`,
+              [row.entity_key],
+            );
+            await db.run(
+              `UPDATE care_event SET sync_status = 'synced' WHERE source_reference = ?;`,
+              [row.entity_key],
+            );
+          }
         } else if (receipt.status === 'conflict') {
           const detail = receipt.detail || 'Server conflict: entity already updated on server.';
           await db.run(
@@ -481,6 +524,36 @@ export class OfflineSyncEngine {
               row.operation_id,
             ],
           );
+          if (row.operation_type === 'care_event_record') {
+            await db.run(
+              `UPDATE care_event SET sync_status = 'conflict' WHERE event_id = ?;`,
+              [row.entity_key],
+            );
+          } else if (row.operation_type === 'document_verification_audit') {
+            await db.run(
+              `UPDATE verified_observation SET sync_status = 'conflict' WHERE observation_id = ?;`,
+              [row.entity_key],
+            );
+            await db.run(
+              `UPDATE care_event SET sync_status = 'conflict' WHERE event_id = ?;`,
+              [`CE-${row.entity_key}`],
+            );
+          } else if (row.operation_type === 'household_location_upsert') {
+            await db.run(
+              `UPDATE household_location SET sync_status = 'conflict' WHERE household_id = ?;`,
+              [row.entity_key],
+            );
+          } else if (row.operation_type === 'geo_group_upsert') {
+            await db.run(
+              `UPDATE geo_group SET sync_status = 'conflict' WHERE group_id = ?;`,
+              [row.entity_key],
+            );
+          } else if (row.operation_type === 'route_plan_upsert') {
+            await db.run(
+              `UPDATE route_plan SET sync_status = 'conflict' WHERE route_id = ?;`,
+              [row.entity_key],
+            );
+          }
           errorMsg = detail;
         } else {
           const detail = receipt.detail || 'Rejected by sync server.';
@@ -494,6 +567,36 @@ export class OfflineSyncEngine {
              WHERE operation_id = ?;`,
             [nextRetry, detail, updatedAt, row.operation_id],
           );
+          if (row.operation_type === 'care_event_record') {
+            await db.run(
+              `UPDATE care_event SET sync_status = 'failed' WHERE event_id = ?;`,
+              [row.entity_key],
+            );
+          } else if (row.operation_type === 'document_verification_audit') {
+            await db.run(
+              `UPDATE verified_observation SET sync_status = 'failed' WHERE observation_id = ?;`,
+              [row.entity_key],
+            );
+            await db.run(
+              `UPDATE care_event SET sync_status = 'failed' WHERE event_id = ?;`,
+              [`CE-${row.entity_key}`],
+            );
+          } else if (row.operation_type === 'household_location_upsert') {
+            await db.run(
+              `UPDATE household_location SET sync_status = 'failed' WHERE household_id = ?;`,
+              [row.entity_key],
+            );
+          } else if (row.operation_type === 'geo_group_upsert') {
+            await db.run(
+              `UPDATE geo_group SET sync_status = 'failed' WHERE group_id = ?;`,
+              [row.entity_key],
+            );
+          } else if (row.operation_type === 'route_plan_upsert') {
+            await db.run(
+              `UPDATE route_plan SET sync_status = 'failed' WHERE route_id = ?;`,
+              [row.entity_key],
+            );
+          }
           errorMsg = detail;
         }
       }
@@ -527,6 +630,12 @@ export class OfflineSyncEngine {
            WHERE operation_id = ?;`,
           [nextRetry, errorMessage, updatedAt, row.operation_id],
         );
+        if (row.operation_type === 'care_event_record') {
+          await db.run(
+            `UPDATE care_event SET sync_status = 'failed' WHERE event_id = ?;`,
+            [row.entity_key],
+          );
+        }
       }
     });
   }

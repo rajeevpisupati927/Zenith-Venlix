@@ -71,6 +71,7 @@ class VisitItemOut(BaseModel):
     is_high_risk: bool
     source_section: str
     rule_id: str
+    explanation: Optional[Dict[str, Any]] = None
 
 
 class VisitListOut(BaseModel):
@@ -154,6 +155,7 @@ class MemberProfileOut(BaseModel):
     last_bp_reading: Optional[str] = None
     last_sugar_check_date: Optional[str] = None
     last_rbs_mg_dl: Optional[float] = None
+    data_quality_flags: Optional[List[Dict[str, Any]]] = None
 
 
 class MemberDetailOut(BaseModel):
@@ -298,7 +300,17 @@ class SyncTokenOut(BaseModel):
 
 class SyncOperationIn(BaseModel):
     operation_id: str = Field(..., min_length=4, max_length=128)
-    operation_type: Literal["visit_completion", "alert_status_update", "followup_note"]
+    operation_type: Literal[
+        "visit_completion",
+        "alert_status_update",
+        "followup_note",
+        "followup_task_upsert",
+        "care_event_record",
+        "document_verification_audit",
+        "household_location_upsert",
+        "geo_group_upsert",
+        "route_plan_upsert",
+    ]
     entity_key: str = Field(..., min_length=2, max_length=160)
     asha_id: str = Field(..., min_length=2, max_length=32)
     created_at: Optional[str] = None
@@ -336,6 +348,35 @@ class SyncServerSummaryOut(BaseModel):
     visit_completions_count: int
     alert_acknowledgements_count: int
     followup_notes_count: int
+    followup_tasks_count: int = 0
+    care_events_count: int = 0
+
+
+class FollowupTaskCreateIn(BaseModel):
+    household_id: str = Field(..., min_length=2, max_length=32)
+    member_id: Optional[str] = Field(None, min_length=2, max_length=32)
+    source_record_id: Optional[str] = Field(None, max_length=128)
+    title: Optional[str] = Field(None, min_length=2, max_length=200)
+    due_date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    reason: str = Field(..., min_length=2, max_length=500)
+
+
+class FollowupTaskRescheduleIn(BaseModel):
+    rescheduled_date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    reason: Optional[str] = Field(None, max_length=500)
+
+
+class FollowupTaskListOut(BaseModel):
+    asha_id: str
+    total: int
+    tasks: List[Dict[str, Any]]
+
+
+class TimelineOut(BaseModel):
+    household_id: str
+    member_id: Optional[str] = None
+    total: int
+    events: List[Dict[str, Any]]
 
 
 @lru_cache(maxsize=1)
@@ -402,3 +443,210 @@ def get_sync_status(
     if str(claims["sub"]) != asha_id.strip():
         raise HTTPException(status_code=403, detail="Authenticated ASHA cannot query another ASHA's sync state.")
     return SyncServerSummaryOut(**store.get_asha_sync_summary(asha_id.strip()))
+
+
+# ---- V2 Phase 1: Follow-up Tasks & Household/Member Timelines ----
+
+
+def _require_sync_asha(authorization: Optional[str]) -> str:
+    try:
+        claims = get_sync_store().verify_sync_token(authorization)
+    except SyncAuthError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+    return str(claims["sub"]).strip()
+
+
+@router.get(
+    "/followup-tasks",
+    response_model=FollowupTaskListOut,
+    responses={401: {"model": ErrorDetail}},
+)
+def get_followup_tasks(
+    household_id: Optional[str] = Query(None, min_length=2, max_length=32),
+    status: Optional[str] = Query(None),
+    authorization: Optional[str] = Header(None),
+) -> FollowupTaskListOut:
+    asha_id = _require_sync_asha(authorization)
+    tasks = get_sync_store().list_followup_tasks(
+        asha_id=asha_id,
+        household_id=household_id,
+        status=status,
+    )
+    return FollowupTaskListOut(asha_id=asha_id, total=len(tasks), tasks=tasks)
+
+
+@router.post(
+    "/followup-tasks",
+    responses={400: {"model": ErrorDetail}, 401: {"model": ErrorDetail}, 403: {"model": ErrorDetail}, 404: {"model": ErrorDetail}},
+)
+def create_followup_task(
+    payload: FollowupTaskCreateIn,
+    authorization: Optional[str] = Header(None),
+) -> Dict[str, Any]:
+    asha_id = _require_sync_asha(authorization)
+    try:
+        return get_sync_store().create_followup_task(
+            svc=get_service(),
+            asha_id=asha_id,
+            household_id=payload.household_id.strip(),
+            due_date=payload.due_date.strip(),
+            reason=payload.reason.strip(),
+            title=payload.title,
+            member_id=payload.member_id.strip() if payload.member_id else None,
+            source_record_id=payload.source_record_id,
+        )
+    except SyncAuthError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ResourceNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post(
+    "/followup-tasks/{task_id}/reschedule",
+    responses={400: {"model": ErrorDetail}, 401: {"model": ErrorDetail}, 403: {"model": ErrorDetail}, 404: {"model": ErrorDetail}},
+)
+def reschedule_followup_task(
+    payload: FollowupTaskRescheduleIn,
+    task_id: str = ApiPath(..., min_length=3, max_length=128),
+    authorization: Optional[str] = Header(None),
+) -> Dict[str, Any]:
+    asha_id = _require_sync_asha(authorization)
+    try:
+        return get_sync_store().transition_followup_task(
+            asha_id=asha_id,
+            task_id=task_id.strip(),
+            next_status="RESCHEDULED",
+            rescheduled_date=payload.rescheduled_date.strip(),
+            reason=payload.reason,
+        )
+    except SyncAuthError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ResourceNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post(
+    "/followup-tasks/{task_id}/complete",
+    responses={400: {"model": ErrorDetail}, 401: {"model": ErrorDetail}, 403: {"model": ErrorDetail}, 404: {"model": ErrorDetail}},
+)
+def complete_followup_task(
+    task_id: str = ApiPath(..., min_length=3, max_length=128),
+    authorization: Optional[str] = Header(None),
+) -> Dict[str, Any]:
+    asha_id = _require_sync_asha(authorization)
+    try:
+        return get_sync_store().transition_followup_task(
+            asha_id=asha_id,
+            task_id=task_id.strip(),
+            next_status="COMPLETED",
+        )
+    except SyncAuthError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ResourceNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get(
+    "/households/{household_id}/timeline",
+    response_model=TimelineOut,
+    responses={401: {"model": ErrorDetail}, 403: {"model": ErrorDetail}, 404: {"model": ErrorDetail}},
+)
+def get_household_timeline(
+    household_id: str = ApiPath(..., min_length=2, max_length=32),
+    authorization: Optional[str] = Header(None),
+) -> TimelineOut:
+    asha_id = _require_sync_asha(authorization)
+    try:
+        events = get_sync_store().get_timeline(
+            svc=get_service(),
+            asha_id=asha_id,
+            household_id=household_id.strip(),
+        )
+    except SyncAuthError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ResourceNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return TimelineOut(household_id=household_id.strip(), member_id=None, total=len(events), events=events)
+
+
+@router.get(
+    "/members/{member_id}/timeline",
+    response_model=TimelineOut,
+    responses={400: {"model": ErrorDetail}, 401: {"model": ErrorDetail}, 403: {"model": ErrorDetail}, 404: {"model": ErrorDetail}},
+)
+def get_member_timeline(
+    member_id: str = ApiPath(..., min_length=2, max_length=32),
+    authorization: Optional[str] = Header(None),
+) -> TimelineOut:
+    asha_id = _require_sync_asha(authorization)
+    svc = get_service()
+    try:
+        mem = svc.get_member(member_id.strip())
+        hid = mem["member"]["household_id"]
+        events = get_sync_store().get_timeline(
+            svc=svc,
+            asha_id=asha_id,
+            household_id=hid,
+            member_id=member_id.strip(),
+        )
+    except SyncAuthError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ResourceNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return TimelineOut(household_id=hid, member_id=member_id.strip(), total=len(events), events=events)
+
+
+@router.get(
+    "/households/{household_id}/verified-observations",
+    responses={401: {"model": ErrorDetail}, 403: {"model": ErrorDetail}, 404: {"model": ErrorDetail}},
+)
+def list_household_verified_observations(
+    household_id: str = ApiPath(..., min_length=2, max_length=32),
+    authorization: Optional[str] = Header(None),
+) -> Dict[str, Any]:
+    asha_id = _require_sync_asha(authorization)
+    svc = get_service()
+    try:
+        hh = svc.get_household(household_id.strip())
+    except ResourceNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if hh["household"]["asha_id"] != asha_id:
+        raise HTTPException(status_code=403, detail="Authenticated ASHA cannot query another ASHA's household.")
+    items = get_sync_store().list_verified_observations(asha_id=asha_id, household_id=household_id.strip())
+    return {
+        "household_id": household_id.strip(),
+        "total": len(items),
+        "observations": items,
+    }
+
+
+@router.get(
+    "/geo/locations",
+    responses={401: {"model": ErrorDetail}},
+)
+def list_synced_household_locations(
+    authorization: Optional[str] = Header(None),
+) -> Dict[str, Any]:
+    asha_id = _require_sync_asha(authorization)
+    items = get_sync_store().list_household_locations(asha_id=asha_id)
+    return {"asha_id": asha_id, "total": len(items), "locations": items}
+
+
+@router.get(
+    "/geo/routes",
+    responses={401: {"model": ErrorDetail}},
+)
+def list_synced_route_plans(
+    authorization: Optional[str] = Header(None),
+) -> Dict[str, Any]:
+    asha_id = _require_sync_asha(authorization)
+    items = get_sync_store().list_route_plans(asha_id=asha_id)
+    return {"asha_id": asha_id, "total": len(items), "routes": items}

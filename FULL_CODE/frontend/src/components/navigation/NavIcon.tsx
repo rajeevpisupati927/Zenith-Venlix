@@ -5,6 +5,7 @@ import {
   ClipboardList,
   Home,
   LayoutDashboard,
+  MapPinned,
   UserCog,
 } from 'lucide-react';
 import { RoleNavItem } from '../../roles/roleRegistry';
@@ -24,6 +25,8 @@ export const NavIcon: React.FC<{ iconKey: RoleNavItem['iconKey']; size?: number 
       return <BotMessageSquare size={size} />;
     case 'alerts':
       return <AlertTriangle size={size} />;
+    case 'map':
+      return <MapPinned size={size} />;
     case 'profile':
       return <UserCog size={size} />;
   }

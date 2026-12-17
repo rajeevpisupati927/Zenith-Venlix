@@ -44,14 +44,19 @@ public final class DangerEngine {
     private static final int RE_FLAGS = Pattern.UNICODE_CASE;
 
     private static final Pattern BP_RE = Pattern.compile("(\\d{2,3})\\s*/\\s*(\\d{2,3})", RE_FLAGS);
-    private static final Pattern TEMP_F_RE = Pattern.compile("(\\d{2,3}(?:\\.\\d)?)\\s*(?:°\\s*)?(?:f\\b|degree\\b(?!\\s*(?:c|celsius)\\b))", RE_FLAGS);
+    private static final Pattern TEMP_F_RE = Pattern.compile("(\\d{2,3}(?:\\.\\d)?)\\s*(?:°\\s*)?(?:f\\b|degree\\b(?!\\s*(?:c|celsius)\\b)|(?:bukhar|fever|taap)\\b)", RE_FLAGS);
     private static final Pattern TEMP_C_RE = Pattern.compile("(\\d{2}(?:\\.\\d)?)\\s*(?:°\\s*|degree\\s*)?(?:c|celsius)\\b", RE_FLAGS);
     private static final Pattern HB_RE = Pattern.compile("\\bh(?:b|a?emoglobin)\\D{0,8}(\\d{1,2}(?:\\.\\d)?)", RE_FLAGS);
-    private static final Pattern DAYS_RE = Pattern.compile("(\\d{1,3})\\s*(?:din|dino|day|days)\\b", RE_FLAGS);
+    private static final Pattern DAYS_RE = Pattern.compile("(\\d{1,3})\\s*(?:din|dino|day|days)\\b(?!\\s*(?:baad|after|pehle|ago)\\b)", RE_FLAGS);
     private static final Pattern HOURS_RE = Pattern.compile("(\\d{1,3}(?:\\.\\d)?)\\s*(?:ghante|ghanta|hours?|hrs?|hr)\\b", RE_FLAGS);
     private static final Pattern MINUTES_RE = Pattern.compile("(\\d{1,3})\\s*(?:-\\s*\\d{1,3}\\s*)?(?:minutes?|mins?|min|minute)\\b", RE_FLAGS);
     private static final Pattern WEEKS_RE = Pattern.compile("(\\d{1,2})\\s*(?:weeks?|wks?|hafte|hafta)\\b", RE_FLAGS);
-    private static final Pattern PADS_RE = Pattern.compile("(\\d{1,2})\\s*pads?\\b", RE_FLAGS);
+    private static final Pattern PADS_RE = Pattern.compile("(?:(\\d{1,2})\\s*[-–]\\s*)?(\\d{1,2})\\s*(?:pads?|kapd[ae]|पैड)\\b", RE_FLAGS);
+    private static final Pattern RESP_RE = Pattern.compile(
+        "(\\d{2,3})\\s*(?:breaths?\\s*(?:per\\s*|/\\s*)?min(?:ute)?|per\\s+min(?:ute)?|/min|bar\\b|बार|सांस)"
+            + "|(?:minute\\s+me(?:in)?|nimishaniki|min\\s+me)\\s*(\\d{2,3})\\b",
+        RE_FLAGS
+    );
     private static final Pattern MUAC_RE = Pattern.compile("\\bmuac\\b\\D{0,12}(\\d{1,2}(?:\\.\\d)?)\\b", RE_FLAGS);
     private static final Pattern SUGAR_RE = Pattern.compile(
         "\\b(?:blood\\s+sugar|sugar|glucose|rbs|fbs|hypoglycaemia)\\b"
@@ -71,17 +76,32 @@ public final class DangerEngine {
     );
     private static final String WORD_ALT = String.join("|", WORD_NUMS.keySet());
     private static final Pattern MONTH_VAL_RE = Pattern.compile("\\b(\\d+(?:\\.\\d+)?|" + WORD_ALT + ")[-\\s]*(?:months?|mths?|mahine|mahina)\\b", RE_FLAGS);
-    private static final Pattern YEAR_AGE_RE = Pattern.compile("\\b(?:\\d+(?:\\.\\d+)?|" + WORD_ALT + ")[-\\s]*(?:years?|yrs?|saal)\\b", RE_FLAGS);
+    private static final Pattern YEAR_VAL_RE = Pattern.compile("\\b(\\d+(?:\\.\\d+)?|" + WORD_ALT + ")[-\\s]*(?:years?|yrs?|saal)\\b", RE_FLAGS);
+    private static final Pattern YEAR_AGE_RE = YEAR_VAL_RE;
     private static final Pattern UNDER_6M_RE = Pattern.compile(
         "\\b(?:under|below|less\\s+than|<)\\s*(?:6|six|chhe|chhah)[-\\s]*(?:months?|mths?|mahine|mahina)\\b"
             + "|\\b(?:6|six|chhe|chhah)[-\\s]*(?:months?|mths?|mahine|mahina)\\s*se\\s*(?:kam|chhota|chhoti|chhote)\\b",
         RE_FLAGS
     );
-    private static final Pattern NEWBORN_RE = Pattern.compile("\\b(?:newborn|navjat)\\b|नवजात", RE_FLAGS);
+    private static final Pattern NEWBORN_AGE_RE = Pattern.compile(
+        "\\b(?:newborn|navjat|nobojato)\\b|नवजात"
+            + "|\\b\\d{1,2}\\s*[-]?\\s*(?:days?|din)\\s*old\\b"
+            + "|\\b(?:bachch\\w*|bach[aei]|shishu|baby|बच्चा|बच्चे|शिशु)\\s+(?:sirf\\s+)?(\\d{1,2})\\s*(?:days?|din)\\s*(?:ka|ki|ke|old)\\b"
+            + "|\\b(\\d{1,2})\\s*(?:days?|din)\\s*(?:k[aei]\\s+(?:bachch\\w*|bach[aei]|shishu|baby)|का\\s+(?:बच्चा|शिशु|नवजात)|के\\s+(?:बच्चे|शिशु))\\b"
+            + "|\\b(\\d)\\s*(?:weeks?|wks?|hafte|hafta)\\s*(?:k[aei]\\s+(?:bachch\\w*|bach[aei]|shishu|baby)|old)\\b"
+            + "|\\b1\\s*(?:months?|mths?|mahine|mahina)\\s*(?:k[aei]\\s+(?:bachch\\w*|bach[aei]|shishu|baby)|old)\\b",
+        RE_FLAGS
+    );
     private static final Pattern MUAC_BELOW_RE = Pattern.compile("\\bmuac\\s+(?:below|under|less\\s+than|<)\\s*11\\.5\\b", RE_FLAGS);
     private static final Pattern SUGAR_BELOW_70_RE = Pattern.compile("\\b(?:below|under|less\\s+than|<)\\s*70\\s*mg\\s*/?\\s*dl\\b", RE_FLAGS);
     private static final Pattern HIGH_SUGAR_RE = Pattern.compile(
-        "\\b(?:high\\s+(?:blood\\s+)?sugar|very\\s+high\\s+(?:reading|sugar)|glucometer\\s+hi|reading\\s+hi|sugar\\s+zyada|hyperglycaemia)\\b",
+        "\\b(?:high\\s+(?:blood\\s+)?sugar|very\\s+high\\s+(?:reading|sugar)|"
+            + "glucometer\\s+hi|glucometer\\b[^,.;!?\\n]{0,24}\\bhi|reading\\s+hi|sugar\\s+zyada|hyperglycaemia)\\b",
+        RE_FLAGS
+    );
+    private static final Pattern HYPOTHETICAL_RULE_Q_RE = Pattern.compile(
+        "\\b(?:se\\s+(?:upar|zyada|jyada|adhik)\\s+(?:aaye|ho)\\s+to|kise\\s+kehte|kitne\\s+se\\s+kam|"
+            + "what\\s+is\\s+(?:very\\s+high|low)\\s+(?:bp|sugar)|meaning|definition)\\b",
         RE_FLAGS
     );
     private static final Pattern NO_LABOUR_OR_PRETERM_RE = Pattern.compile(
@@ -109,6 +129,7 @@ public final class DangerEngine {
     private static final Pattern RUPTURE_KW_RE = Pattern.compile("\\b(?:water\\s+bag|membranes\\s+ruptured|leaking\\s+watery\\s+fluid|paani\\s+ki\\s+thaili|thaili\\s+phat)\\b", RE_FLAGS);
     private static final Pattern LABOUR_KW_RE = Pattern.compile("\\b(?:labou?r\\s+pains?|labou?r\\s+dard|prasav\\s+peeda|delivery\\s+pain|in\\s+labou?r)\\b|प्रसव पीड़ा", RE_FLAGS);
     private static final Pattern TERM_PHRASE_RE = Pattern.compile("\\b(?:full[-\\s]+term|at\\s+term)\\b", RE_FLAGS);
+    private static final Pattern CHILD_BREATH_CTX_RE = Pattern.compile("\\b(?:cough|khansi|daggu|difficult\\s+breathing|difficulty\\s+breathing|saans)\\b", RE_FLAGS);
 
     private static final Pattern WS_RE = Pattern.compile("\\s+");
 
@@ -254,6 +275,9 @@ public final class DangerEngine {
                 }
             }
         }
+        if (hasNewbornContext(question == null ? "" : question)) {
+            ctx.add("newborn");
+        }
 
         ExtractedNumbers nums = extractNumbers(question == null ? "" : question);
         DangerResult res = new DangerResult();
@@ -297,8 +321,40 @@ public final class DangerEngine {
 
             boolean ok = matched.size() >= need;
             String numKey = r.isNull("numeric") ? null : r.optString("numeric", null);
-            if (ok && numKey != null && !numKey.isEmpty()) {
+            if (ok && numKey != null && !numKey.isEmpty() && !numKey.endsWith("_or_text")) {
                 ok = evalNumeric(numKey, nums);
+            } else if (!ok && "nb_breath_or_text".equals(numKey)) {
+                boolean unlessHit = false;
+                if (unlessArr != null) {
+                    for (int u = 0; u < unlessArr.length(); u++) {
+                        if (getTermPattern(unlessArr.getString(u)).matcher(text).find()) {
+                            unlessHit = true;
+                            break;
+                        }
+                    }
+                }
+                if (!unlessHit && evalNumeric("nb_resp_rate", nums)) {
+                    ok = true;
+                    int maxR = 0;
+                    for (int rv : nums.resp) if (rv > maxR) maxR = rv;
+                    matched.add(maxR + "/min");
+                }
+            } else if (!ok && "child_breath_or_text".equals(numKey)) {
+                boolean unlessHit = false;
+                if (unlessArr != null) {
+                    for (int u = 0; u < unlessArr.length(); u++) {
+                        if (getTermPattern(unlessArr.getString(u)).matcher(text).find()) {
+                            unlessHit = true;
+                            break;
+                        }
+                    }
+                }
+                if (!unlessHit && CHILD_BREATH_CTX_RE.matcher(text).find() && evalNumeric("child_fast_breathing", nums)) {
+                    ok = true;
+                    int maxR = 0;
+                    for (int rv : nums.resp) if (rv > maxR) maxR = rv;
+                    matched.add(maxR + "/min");
+                }
             }
 
             if (ok) {
@@ -315,7 +371,11 @@ public final class DangerEngine {
 
     public static List<String> topCitedIds(DangerResult d, int maxCitations) {
         List<DangerHit> sorted = new ArrayList<>(d.hits);
-        sorted.sort(Comparator.comparingInt((DangerHit h) -> h.matched.size()).reversed());
+        sorted.sort((a, b) -> {
+            int uc = Integer.compare(urgencyOrder(b.urgency), urgencyOrder(a.urgency));
+            if (uc != 0) return uc;
+            return Integer.compare(b.matched.size(), a.matched.size());
+        });
         LinkedHashSet<String> ids = new LinkedHashSet<>();
         for (DangerHit h : sorted) {
             ids.add(h.ruleId);
@@ -334,6 +394,14 @@ public final class DangerEngine {
         switch (key) {
             case "bp_high": {
                 double sysT = T("bp_sys"), diaT = T("bp_dia");
+                for (int[] b : n.bp) {
+                    if (b[0] >= sysT || b[1] >= diaT) return true;
+                }
+                return false;
+            }
+            case "bp_severe": {
+                if (n.hypotheticalRuleQ) return false;
+                double sysT = T("bp_severe_sys"), diaT = T("bp_severe_dia");
                 for (int[] b : n.bp) {
                     if (b[0] >= sysT || b[1] >= diaT) return true;
                 }
@@ -423,10 +491,26 @@ public final class DangerEngine {
                 return false;
             }
             case "sugar_hypo_context": {
-                if (n.highSugar) return false;
+                if (n.hypotheticalRuleQ || n.highSugar) return false;
                 double sT = T("sugar_low");
                 for (double s : n.sugar) if (s >= sT) return false;
                 return true;
+            }
+            case "nb_resp_rate":
+            case "nb_breath_or_text": {
+                double rT = T("nb_resp_rate");
+                for (int r : n.resp) if (r >= rT) return true;
+                return false;
+            }
+            case "child_fast_breathing":
+            case "child_breath_or_text": {
+                if (n.resp.isEmpty() || n.childMonths.isEmpty()) return false;
+                double maxM = -1.0;
+                for (double m : n.childMonths) if (m > maxM) maxM = m;
+                if (maxM < 2.0 || maxM > 60.0) return false;
+                double thresh = maxM < 12.0 ? T("fast_resp_infant") : T("fast_resp_child");
+                for (int r : n.resp) if (r >= thresh) return true;
+                return false;
             }
             default:
                 return false;
@@ -446,6 +530,9 @@ public final class DangerEngine {
         final List<Integer> pads = new ArrayList<>();
         final List<Double> muac = new ArrayList<>();
         final List<Double> sugar = new ArrayList<>();
+        final List<Integer> resp = new ArrayList<>();
+        final List<Double> childMonths = new ArrayList<>();
+        boolean hypotheticalRuleQ;
         boolean muacBelowPhrase;
         boolean under6m;
         boolean highBpPhrase;
@@ -469,7 +556,13 @@ public final class DangerEngine {
         while (m.find()) n.bp.add(new int[] { Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)) });
 
         m = TEMP_F_RE.matcher(low);
-        while (m.find()) n.tempF.add(Double.parseDouble(m.group(1)));
+        while (m.find()) {
+            double v = Double.parseDouble(m.group(1));
+            String matched = m.group(0);
+            if (matched.contains("f") || matched.contains("degree") || (v >= 94.0 && v <= 108.0)) {
+                n.tempF.add(v);
+            }
+        }
 
         m = TEMP_C_RE.matcher(low);
         while (m.find()) n.tempC.add(Double.parseDouble(m.group(1)));
@@ -513,10 +606,38 @@ public final class DangerEngine {
         while (m.find()) n.weeks.add(Integer.parseInt(m.group(1)));
 
         m = PADS_RE.matcher(low);
-        while (m.find()) n.pads.add(Integer.parseInt(m.group(1)));
+        while (m.find()) {
+            String g1 = m.group(1);
+            String g2 = m.group(2);
+            int p2 = Integer.parseInt(g2);
+            int p1 = (g1 != null && !g1.isEmpty()) ? Integer.parseInt(g1) : 0;
+            n.pads.add(Math.max(p1, p2));
+        }
 
         m = MUAC_RE.matcher(low);
         while (m.find()) n.muac.add(Double.parseDouble(m.group(1)));
+
+        m = RESP_RE.matcher(low);
+        while (m.find()) {
+            String g1 = m.group(1);
+            String g2 = m.group(2);
+            String val = (g1 != null && !g1.isEmpty()) ? g1 : g2;
+            if (val != null && !val.isEmpty()) n.resp.add(Integer.parseInt(val));
+        }
+
+        Matcher ym = YEAR_VAL_RE.matcher(low);
+        while (ym.find()) {
+            String tok = ym.group(1);
+            Integer wn = WORD_NUMS.get(tok);
+            double yrs = wn != null ? wn.doubleValue() : Double.parseDouble(tok);
+            n.childMonths.add(yrs * 12.0);
+        }
+        Matcher mmAll = MONTH_VAL_RE.matcher(low);
+        while (mmAll.find()) {
+            String tok = mmAll.group(1);
+            Integer wn = WORD_NUMS.get(tok);
+            n.childMonths.add(wn != null ? wn.doubleValue() : Double.parseDouble(tok));
+        }
 
         m = SUGAR_RE.matcher(low);
         while (m.find()) {
@@ -526,6 +647,7 @@ public final class DangerEngine {
             if (val != null && !val.isEmpty()) n.sugar.add(Double.parseDouble(val));
         }
 
+        n.hypotheticalRuleQ = HYPOTHETICAL_RULE_Q_RE.matcher(low).find();
         n.muacBelowPhrase = MUAC_BELOW_RE.matcher(low).find();
         n.under6m = isUnder6m(low);
         n.highBpPhrase = HIGH_BP_PHRASE_RE.matcher(low).find();
@@ -545,6 +667,25 @@ public final class DangerEngine {
         return n;
     }
 
+    private static boolean hasNewbornContext(String raw) {
+        String low = raw.toLowerCase(Locale.ROOT);
+        Matcher m = NEWBORN_AGE_RE.matcher(low);
+        while (m.find()) {
+            String g1 = m.group(1);
+            String g2 = m.group(2);
+            String gDays = (g1 != null && !g1.isEmpty()) ? g1 : g2;
+            String gWks = m.group(3);
+            if (gDays != null && !gDays.isEmpty() && Integer.parseInt(gDays) > 60) {
+                continue;
+            }
+            if (gWks != null && !gWks.isEmpty() && Integer.parseInt(gWks) > 8) {
+                continue;
+            }
+            return true;
+        }
+        return false;
+    }
+
     private static boolean isUnder6m(String low) {
         if (UNDER_6M_RE.matcher(low).find()) return true;
         Matcher mm = MONTH_VAL_RE.matcher(low);
@@ -561,6 +702,6 @@ public final class DangerEngine {
             return true;
         }
         if (YEAR_AGE_RE.matcher(low).find()) return false;
-        return NEWBORN_RE.matcher(low).find();
+        return hasNewbornContext(low);
     }
 }

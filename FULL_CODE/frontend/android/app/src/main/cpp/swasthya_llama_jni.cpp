@@ -44,6 +44,48 @@ static void throw_java_exception(JNIEnv * env, const char * class_name, const st
     }
 }
 
+static std::string sanitize_utf8(const std::string & s) {
+    std::string out;
+    out.reserve(s.size());
+    size_t i = 0;
+    const size_t n = s.size();
+    while (i < n) {
+        const unsigned char c = static_cast<unsigned char>(s[i]);
+        size_t seq_len = 0;
+        if (c < 0x80) {
+            if (c != 0) out.push_back(static_cast<char>(c));
+            i += 1;
+            continue;
+        } else if ((c & 0xE0) == 0xC0) {
+            seq_len = 2;
+        } else if ((c & 0xF0) == 0xE0) {
+            seq_len = 3;
+        } else if ((c & 0xF8) == 0xF0) {
+            seq_len = 4;
+        } else {
+            i += 1;
+            continue;
+        }
+        if (i + seq_len > n) {
+            break;
+        }
+        bool valid = true;
+        for (size_t k = 1; k < seq_len; ++k) {
+            if ((static_cast<unsigned char>(s[i + k]) & 0xC0) != 0x80) {
+                valid = false;
+                break;
+            }
+        }
+        if (valid) {
+            out.append(s, i, seq_len);
+            i += seq_len;
+        } else {
+            i += 1;
+        }
+    }
+    return out;
+}
+
 static std::string build_chatml_fallback(const std::string & system_prompt, const std::string & user_prompt) {
     return "<|im_start|>system\n" + system_prompt + "<|im_end|>\n"
          + "<|im_start|>user\n" + user_prompt + "<|im_end|>\n"
@@ -137,7 +179,7 @@ Java_org_chandrapuri_swasthyasaathi_ai_LlamaBridge_nativeInit(
     return reinterpret_cast<jlong>(state);
 }
 
-JNIEXPORT jstring JNICALL
+JNIEXPORT jbyteArray JNICALL
 Java_org_chandrapuri_swasthyasaathi_ai_LlamaBridge_nativeGenerate(
     JNIEnv * env,
     jclass /* clazz */,
@@ -302,7 +344,13 @@ Java_org_chandrapuri_swasthyasaathi_ai_LlamaBridge_nativeGenerate(
     llama_sampler_free(smpl);
     llama_batch_ext_free(batch);
 
-    return env->NewStringUTF(response.c_str());
+    const std::string clean = sanitize_utf8(response);
+    const jsize len = static_cast<jsize>(clean.size());
+    jbyteArray arr = env->NewByteArray(len);
+    if (arr && len > 0) {
+        env->SetByteArrayRegion(arr, 0, len, reinterpret_cast<const jbyte *>(clean.data()));
+    }
+    return arr;
 }
 
 JNIEXPORT void JNICALL

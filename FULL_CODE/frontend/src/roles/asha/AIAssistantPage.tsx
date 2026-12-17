@@ -3,7 +3,6 @@ import {
   BotMessageSquare,
   ChevronDown,
   ChevronUp,
-  Info,
   Send,
   Sparkles,
   Trash2,
@@ -11,7 +10,8 @@ import {
 import { useAI } from '../../hooks/useAI';
 import { useKeyboardOpen } from '../../hooks/useKeyboardOpen';
 import { aiService } from '../../services/ai/aiService';
-import { ProtocolSectionOut } from '../../types/domain';
+import { offlineVoiceService } from '../../services/voice/offlineVoiceService';
+import { ChatMessageItem, ProtocolSectionOut } from '../../types/domain';
 import {
   Button,
   Card,
@@ -31,11 +31,49 @@ export const AIAssistantPage: React.FC = () => {
   const isKeyboardOpen = useKeyboardOpen();
   const [input, setInput] = useState('');
   const [showBannerDetails, setShowBannerDetails] = useState(false);
+  const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
+  const [ttsNotice, setTtsNotice] = useState<string | null>(null);
+  const ttsSupported = offlineVoiceService.isTtsSupported();
   const voice = useOfflineVoice({
     currentValue: input,
     onInsertTranscript: (nextValue) => setInput(nextValue),
     disabled: sending,
   });
+
+  useEffect(() => {
+    const subPromise = offlineVoiceService.onTtsDone(() => {
+      setSpeakingMessageId(null);
+    });
+    return () => {
+      void offlineVoiceService.stopSpeaking();
+      void subPromise?.then((h) => h.remove());
+    };
+  }, []);
+
+  const handleToggleSpeak = async (msg: ChatMessageItem) => {
+    setTtsNotice(null);
+    if (speakingMessageId === msg.id) {
+      await offlineVoiceService.stopSpeaking();
+      setSpeakingMessageId(null);
+      return;
+    }
+    try {
+      setSpeakingMessageId(msg.id);
+      const detLang = typeof msg.metadata?.detected_language === 'string' ? msg.metadata.detected_language : '';
+      const ttsLocale =
+        detLang === 'telugu_script'
+          ? 'te-IN'
+          : detLang === 'hindi_script' || detLang === 'marathi_script'
+            ? 'hi-IN'
+            : 'en-IN';
+      await offlineVoiceService.speak(msg.text, ttsLocale);
+    } catch (err) {
+      setSpeakingMessageId(null);
+      setTtsNotice(
+        err instanceof Error ? err.message : 'Offline voice playback is unavailable on this device.',
+      );
+    }
+  };
   const [sectionModal, setSectionModal] = useState<{
     sectionId: string;
     loading: boolean;
@@ -137,8 +175,8 @@ export const AIAssistantPage: React.FC = () => {
         padding={isKeyboardOpen ? 8 : 10}
         style={{
           flexShrink: 0,
-          background: 'var(--accent-gradient-soft)',
-          borderColor: 'var(--accent-soft-border)',
+          borderColor: 'var(--ai-border)',
+          borderTop: '3px solid var(--ai-accent)',
           display: 'flex',
           flexDirection: 'column',
           gap: 6,
@@ -152,7 +190,23 @@ export const AIAssistantPage: React.FC = () => {
             gap: 8,
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 }}>
+            <span
+              style={{
+                width: 30,
+                height: 30,
+                borderRadius: 9,
+                background: 'var(--ai-surface)',
+                border: '1px solid var(--ai-border)',
+                color: 'var(--ai-accent)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <BotMessageSquare size={16} />
+            </span>
             <span
               aria-hidden="true"
               style={{
@@ -163,7 +217,7 @@ export const AIAssistantPage: React.FC = () => {
                 background: isAlertBanner
                   ? 'var(--priority-1-bg)'
                   : health?.status === 'ok'
-                    ? 'var(--accent-secondary)'
+                    ? 'var(--ai-accent)'
                     : 'var(--accent-primary)',
                 boxShadow:
                   health?.status === 'ok'
@@ -171,7 +225,6 @@ export const AIAssistantPage: React.FC = () => {
                     : undefined,
               }}
             />
-            <Info size={15} style={{ flexShrink: 0, color: 'var(--text-heading)' }} />
             <strong
               style={{
                 fontSize: 13,
@@ -183,6 +236,19 @@ export const AIAssistantPage: React.FC = () => {
             >
               {statusTitle}
             </strong>
+            <span
+              className="ss-badge"
+              style={{
+                fontSize: 10,
+                padding: '2px 7px',
+                background: 'var(--ai-badge-bg)',
+                color: 'var(--ai-badge-text)',
+                borderColor: 'var(--ai-border)',
+                flexShrink: 0,
+              }}
+            >
+              {isPreviewMode ? 'UI Preview' : health?.status === 'pending_native_ai' ? 'Pending Native AI' : 'Offline RAG'}
+            </span>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
@@ -208,7 +274,12 @@ export const AIAssistantPage: React.FC = () => {
                 type="button"
                 size="sm"
                 variant="ghost"
-                onClick={clearHistory}
+                onClick={() => {
+                  void offlineVoiceService.stopSpeaking();
+                  setSpeakingMessageId(null);
+                  setTtsNotice(null);
+                  clearHistory();
+                }}
                 leftIcon={<Trash2 size={13} />}
                 style={{
                   minHeight: 30,
@@ -225,7 +296,10 @@ export const AIAssistantPage: React.FC = () => {
 
         {(showBannerDetails || isAlertBanner) && (
           <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.4 }}>
-            {statusDetails}
+            <div>{statusDetails}</div>
+            <div style={{ marginTop: 3, color: 'var(--text-muted)' }}>
+              Clinician-assisting protocol reference only — always escalate danger signs to ANM / MO / 108.
+            </div>
           </div>
         )}
       </Card>
@@ -240,6 +314,7 @@ export const AIAssistantPage: React.FC = () => {
           flexDirection: 'column',
           gap: 8,
           overflow: 'hidden',
+          borderColor: 'var(--ai-border)',
         }}
       >
         <div className="ss-chat-scroll">
@@ -296,6 +371,9 @@ export const AIAssistantPage: React.FC = () => {
                 key={msg.id}
                 message={msg}
                 onInspectSection={handleInspectSection}
+                ttsSupported={ttsSupported}
+                isSpeaking={speakingMessageId === msg.id}
+                onToggleSpeak={(item) => void handleToggleSpeak(item)}
               />
             ))
           )}
@@ -304,6 +382,13 @@ export const AIAssistantPage: React.FC = () => {
             <div style={{ maxWidth: 320 }}>
               <LoadingSkeleton rows={1} height={56} />
             </div>
+          )}
+
+          {ttsNotice && (
+            <ErrorState
+              title="Voice playback notice"
+              message={ttsNotice}
+            />
           )}
 
           {error && (
@@ -316,14 +401,33 @@ export const AIAssistantPage: React.FC = () => {
           <div ref={bottomRef} />
         </div>
 
-        {/* Fixed Bottom Composer + Offline Telugu Voice Review */}
+        {/* Fixed Bottom Composer + Offline Voice Input (Review before Send) */}
         <div className="ss-chat-composer-wrap">
+          {!isKeyboardOpen && (
+            <div
+              className="ss-neu-inset"
+              style={{
+                padding: '6px 10px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                background: 'var(--ai-surface)',
+                borderColor: 'var(--ai-border)',
+              }}
+            >
+              <Sparkles size={13} style={{ color: 'var(--ai-accent)', flexShrink: 0 }} />
+              <span style={{ fontSize: 11.5, color: 'var(--ai-text)', fontWeight: 600 }}>
+                Citations link to protocol sections
+              </span>
+            </div>
+          )}
           <VoiceReviewPanel
             status={voice.status}
             livePartial={voice.livePartial}
             elapsedSeconds={voice.elapsedSeconds}
             draftTranscript={voice.draftTranscript}
             errorMsg={voice.errorMsg}
+            diag={voice.lastDiag}
             onChangeDraft={voice.setDraftTranscript}
             onConfirmInsert={voice.handleConfirmInsert}
             onRetry={() => void voice.handleStart()}
@@ -371,8 +475,11 @@ export const AIAssistantPage: React.FC = () => {
               compact
               status={voice.status}
               disabled={voice.disabled}
-              label="Telugu Voice Input"
-              onStart={() => void voice.handleStart()}
+              label="Speak question"
+              onStart={() => {
+                setSpeakingMessageId(null);
+                void voice.handleStart();
+              }}
               onStop={() => void voice.handleStop()}
             />
             <Button

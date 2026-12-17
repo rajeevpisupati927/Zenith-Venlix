@@ -4,6 +4,7 @@ import {
   Activity,
   AlertTriangle,
   ArrowRight,
+  BarChart3,
   BotMessageSquare,
   CheckCircle2,
   ClipboardList,
@@ -21,6 +22,7 @@ import {
   Card,
   EmptyState,
   ErrorState,
+  ExpandableSection,
   LoadingSkeleton,
   PriorityBadge,
   StatCard,
@@ -65,16 +67,15 @@ export const OverviewPage: React.FC = () => {
   const householdsCount = hhData?.total ?? visitsData?.asha.households_count ?? 0;
   const topVisits = visitsData?.items.slice(0, 4) ?? [];
   const openAlerts = alerts.filter((a) => a.status === 'open');
+  const villages = visitsData?.asha.villages || user?.assignedVillages || [];
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      {/* Welcome Banner */}
+    <div className="ss-page-stack">
+      {/* Top Section: ASHA Profile / Welcome Card */}
       <Card
-        padding={22}
+        padding={20}
         style={{
-          background: 'var(--accent-gradient)',
-          color: 'var(--text-on-brand)',
-          border: 'none',
+          borderTop: '3px solid var(--palette-deep-navy)',
         }}
       >
         <div
@@ -82,36 +83,64 @@ export const OverviewPage: React.FC = () => {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: 16,
+            gap: 14,
             flexWrap: 'wrap',
           }}
         >
-          <div>
-            <div style={{ fontSize: 12.5, opacity: 0.85, fontWeight: 600 }}>
-              ASHA WORKER WORKSPACE · {visitsData?.asha.asha_id || ashaId}
+          <div style={{ flex: '1 1 260px', minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+              <span className="ss-badge ss-badge-info">
+                {visitsData?.asha.asha_id || ashaId || 'ASHA_WORKER'}
+              </span>
+              <span className="ss-badge ss-badge-neutral">
+                {visitsData?.reference_date || operationalDate}
+              </span>
             </div>
-            <h2 style={{ fontSize: 22, color: 'var(--text-on-brand)', marginTop: 4 }}>
+            <h2
+              style={{
+                fontSize: 21,
+                lineHeight: 1.25,
+                wordBreak: 'normal',
+                overflowWrap: 'break-word',
+              }}
+            >
               Welcome, {visitsData?.asha.asha_name || user?.displayName}
             </h2>
-            <p style={{ fontSize: 13.5, opacity: 0.9, marginTop: 6 }}>
+            <p
+              style={{
+                fontSize: 13.5,
+                color: 'var(--text-secondary)',
+                marginTop: 6,
+                overflowWrap: 'break-word',
+              }}
+            >
               Assigned Villages:{' '}
-              {(visitsData?.asha.villages || user?.assignedVillages || ['Not loaded']).join(', ')} ·
-              Date: {visitsData?.reference_date || operationalDate}
+              {villages.length > 0 ? villages.join(', ') : 'Not loaded'}
             </p>
           </div>
 
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <div
+            style={{
+              display: 'flex',
+              gap: 10,
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              flexShrink: 0,
+              maxWidth: '100%',
+            }}
+          >
             <Button
-              variant="secondary"
+              size="sm"
               onClick={() => navigate('/asha/visits')}
               rightIcon={<ArrowRight size={15} />}
             >
               Open Visit List
             </Button>
             <Button
+              size="sm"
               variant="secondary"
               onClick={() => navigate('/asha/assistant')}
-              leftIcon={<BotMessageSquare size={15} />}
+              leftIcon={<BotMessageSquare size={15} style={{ color: 'var(--ai-accent)' }} />}
             >
               AI Assistant
             </Button>
@@ -127,9 +156,9 @@ export const OverviewPage: React.FC = () => {
         />
       )}
 
-      {/* Stat Cards */}
+      {/* Primary Section: Key Statistics */}
       {loading ? (
-        <LoadingSkeleton rows={2} height={110} />
+        <LoadingSkeleton rows={2} height={106} />
       ) : (
         <div className="ss-grid ss-grid-stats">
           <StatCard
@@ -175,7 +204,7 @@ export const OverviewPage: React.FC = () => {
             subtitle={
               visitsData?.completed_items_count !== undefined
                 ? 'Persisted in local SQLite'
-                : 'Visit completion write API not yet implemented'
+                : 'Completion write API pending'
             }
             icon={<CheckCircle2 size={18} />}
             highlight="neutral"
@@ -184,20 +213,13 @@ export const OverviewPage: React.FC = () => {
         </div>
       )}
 
-      {/* Recent Activity & Health Alerts */}
+      {/* Secondary Section: Critical Alerts & Top Upcoming Visits */}
       <div className="ss-grid ss-grid-2">
-        {/* Recent / Priority Visit Activity */}
-        <Card padding={18} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 10,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Activity size={18} style={{ color: 'var(--accent-primary)' }} />
+        {/* Top Scheduled Visits */}
+        <Card padding={18} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div className="ss-section-header">
+            <div className="ss-section-title-group">
+              <Activity size={18} style={{ color: 'var(--accent-primary)', flexShrink: 0 }} />
               <h3 style={{ fontSize: 16 }}>Top Scheduled Visits</h3>
             </div>
             <Button variant="ghost" size="sm" onClick={() => navigate('/asha/visits')}>
@@ -211,7 +233,7 @@ export const OverviewPage: React.FC = () => {
               description="No scheduled visit items were returned for this ASHA worker."
             />
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {topVisits.map((item) => (
                 <div
                   key={`${item.member_id}-${item.due_item}`}
@@ -225,8 +247,10 @@ export const OverviewPage: React.FC = () => {
                     flexWrap: 'wrap',
                   }}
                 >
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontWeight: 700, fontSize: 14 }}>{item.member_name}</div>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{ fontWeight: 700, fontSize: 14, overflowWrap: 'anywhere' }}>
+                      {item.member_name}
+                    </div>
                     <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
                       {item.due_item} · {item.village} ({item.house_no})
                     </div>
@@ -241,18 +265,11 @@ export const OverviewPage: React.FC = () => {
           )}
         </Card>
 
-        {/* Health Alerts */}
-        <Card padding={18} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 10,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <AlertTriangle size={18} style={{ color: 'var(--text-heading)' }} />
+        {/* Health & Escalation Alerts */}
+        <Card padding={18} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div className="ss-section-header">
+            <div className="ss-section-title-group">
+              <AlertTriangle size={18} style={{ color: 'var(--status-error-text)', flexShrink: 0 }} />
               <h3 style={{ fontSize: 16 }}>Health & Escalation Alerts</h3>
             </div>
             <Button variant="ghost" size="sm" onClick={() => navigate('/asha/alerts')}>
@@ -269,14 +286,14 @@ export const OverviewPage: React.FC = () => {
               }
             />
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {openAlerts.map((alert) => (
                 <div
                   key={alert.id}
                   className="ss-neu-inset"
                   style={{
-                    padding: '11px 13px',
-                    borderLeft: '4px solid var(--priority-1-border)',
+                    padding: '10px 12px',
+                    borderLeft: '4px solid var(--status-error-solid-bg)',
                     display: 'flex',
                     flexDirection: 'column',
                     gap: 4,
@@ -304,6 +321,44 @@ export const OverviewPage: React.FC = () => {
           )}
         </Card>
       </div>
+
+      {/* Expandable Section: Detailed Priority & Status Breakdown */}
+      {visitsData && (
+        <ExpandableSection
+          variant="card"
+          title="Priority & Schedule Breakdown"
+          subtitle="Distribution across P1/P2/P3 and Overdue/Today/This-Week windows"
+          icon={<BarChart3 size={17} />}
+          badge={<span className="ss-badge ss-badge-neutral">{visitsData.total_items} total</span>}
+        >
+          <div className="ss-kv-grid">
+            <div>
+              <div className="ss-kv-label">Priority 1 (High Risk)</div>
+              <div className="ss-kv-value">{visitsData.summary_by_priority['1'] ?? 0}</div>
+            </div>
+            <div>
+              <div className="ss-kv-label">Priority 2 (Routine)</div>
+              <div className="ss-kv-value">{visitsData.summary_by_priority['2'] ?? 0}</div>
+            </div>
+            <div>
+              <div className="ss-kv-label">Priority 3 (This Week)</div>
+              <div className="ss-kv-value">{visitsData.summary_by_priority['3'] ?? 0}</div>
+            </div>
+            <div>
+              <div className="ss-kv-label">Overdue</div>
+              <div className="ss-kv-value">{visitsData.summary_by_status.overdue ?? 0}</div>
+            </div>
+            <div>
+              <div className="ss-kv-label">Due Today</div>
+              <div className="ss-kv-value">{visitsData.summary_by_status.due_today ?? 0}</div>
+            </div>
+            <div>
+              <div className="ss-kv-label">Due This Week</div>
+              <div className="ss-kv-value">{visitsData.summary_by_status.due_this_week ?? 0}</div>
+            </div>
+          </div>
+        </ExpandableSection>
+      )}
     </div>
   );
 };

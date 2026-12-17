@@ -5,7 +5,7 @@ export interface RoleNavItem {
   label: string;
   mobileLabel: string;
   path: string;
-  iconKey: 'overview' | 'visits' | 'households' | 'ai' | 'alerts' | 'profile';
+  iconKey: 'overview' | 'visits' | 'households' | 'ai' | 'alerts' | 'map' | 'profile';
 }
 
 export interface RoleDashboardConfig {
@@ -50,11 +50,11 @@ export const ROLE_REGISTRY: Record<string, RoleDashboardConfig> = {
         iconKey: 'households',
       },
       {
-        id: 'ai',
-        label: 'AI Assistant',
-        mobileLabel: 'AI Chat',
-        path: '/asha/assistant',
-        iconKey: 'ai',
+        id: 'map',
+        label: 'Field Map & Routes',
+        mobileLabel: 'Maps',
+        path: '/asha/map',
+        iconKey: 'map',
       },
       {
         id: 'alerts',

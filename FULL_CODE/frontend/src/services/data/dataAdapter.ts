@@ -3,14 +3,29 @@ import {
   AshaListOut,
   DataHealthOut,
   DataSourceMode,
+  DocumentAuditLogOut,
   EscalationAlertItem,
   FollowupNoteOut,
+  FollowupTaskOut,
+  FollowupTaskStatus,
+  GeoGroupOut,
   HouseholdDetailOut,
   HouseholdListOut,
+  HouseholdLocationAuditOut,
+  HouseholdLocationOut,
+  LocationCaptureSource,
   MemberDetailOut,
+  OcrCandidateField,
+  OcrLanguageMode,
   OfflinePackageStatusOut,
+  RouteAuditLogOut,
+  RoutePlanOut,
+  RouteStopVisitStatus,
+  ScannedDocumentOut,
   SyncQueueItemOut,
   SyncStatusSummary,
+  TimelineEntryOut,
+  VerifiedObservationOut,
   VisitCompletionResult,
   VisitListFilters,
   VisitListOut,
@@ -67,6 +82,141 @@ export interface DataAdapter {
     householdId: string;
     memberId?: string;
   }): Promise<FollowupNoteOut[]>;
+  createFollowupTask?(params: {
+    ashaId: string;
+    householdId: string;
+    memberId?: string | null;
+    sourceRecordId?: string | null;
+    title?: string;
+    dueDate: string;
+    reason: string;
+  }): Promise<FollowupTaskOut>;
+  getFollowupTasks?(params: {
+    ashaId: string;
+    householdId?: string;
+    status?: FollowupTaskStatus;
+  }): Promise<FollowupTaskOut[]>;
+  detectAndFlagOverdueTasks?(ashaId: string): Promise<FollowupTaskOut[]>;
+  rescheduleFollowupTask?(params: {
+    taskId: string;
+    ashaId: string;
+    rescheduledDate: string;
+    reason?: string;
+  }): Promise<FollowupTaskOut>;
+  completeFollowupTask?(params: {
+    taskId: string;
+    ashaId: string;
+    notes?: string;
+  }): Promise<FollowupTaskOut>;
+  getHouseholdTimeline?(householdId: string): Promise<TimelineEntryOut[]>;
+  getMemberTimeline?(memberId: string): Promise<TimelineEntryOut[]>;
+  createScannedDocumentRecord?(params: {
+    documentId: string;
+    householdId: string;
+    memberId?: string | null;
+    ashaId: string;
+    imageRelPath: string;
+    imageSha256: string;
+    imageWidth: number;
+    imageHeight: number;
+    qualityWarnings: string[];
+    languageMode: OcrLanguageMode;
+  }): Promise<ScannedDocumentOut>;
+  saveDocumentOcrResult?(params: {
+    documentId: string;
+    ashaId: string;
+    languageMode: OcrLanguageMode;
+    detectedScript: string | null;
+    ocrEngine: string | null;
+    processingStatus: 'ocr_completed' | 'ocr_failed';
+    rawOcrText: string | null;
+    ocrConfidenceMean: number | null;
+    ocrLatencyMs: number | null;
+    candidateFields: OcrCandidateField[];
+    errorMessage?: string | null;
+  }): Promise<ScannedDocumentOut>;
+  submitDocumentVerificationDecisions?(params: {
+    documentId: string;
+    ashaId: string;
+    decisions: Array<{
+      field_id: string;
+      decision: 'CONFIRMED' | 'CORRECTED' | 'REJECTED';
+      verified_value: string;
+      notes?: string | null;
+    }>;
+  }): Promise<{
+    document: ScannedDocumentOut;
+    savedObservations: VerifiedObservationOut[];
+  }>;
+  deleteScannedDocumentRecord?(params: {
+    documentId: string;
+    ashaId: string;
+    reason?: string;
+  }): Promise<{ deleted: boolean; imageRelPath: string }>;
+  getScannedDocuments?(params: {
+    householdId: string;
+    memberId?: string;
+    includeDeleted?: boolean;
+  }): Promise<ScannedDocumentOut[]>;
+  getVerifiedObservations?(params: {
+    householdId: string;
+    memberId?: string;
+  }): Promise<VerifiedObservationOut[]>;
+  getDocumentAuditLog?(params: { documentId: string }): Promise<DocumentAuditLogOut[]>;
+  getHouseholdLocations?(params?: {
+    ashaId?: string;
+    village?: string;
+  }): Promise<HouseholdLocationOut[]>;
+  getHouseholdLocation?(householdId: string): Promise<HouseholdLocationOut>;
+  getHouseholdLocationAudit?(householdId: string): Promise<HouseholdLocationAuditOut[]>;
+  upsertHouseholdLocation?(params: {
+    householdId: string;
+    ashaId: string;
+    latitude: number;
+    longitude: number;
+    accuracyM: number | null;
+    captureSource: LocationCaptureSource;
+    deviceRef?: string | null;
+    correctionReason?: string | null;
+    verifyImmediately?: boolean;
+  }): Promise<HouseholdLocationOut>;
+  verifyHouseholdLocation?(params: {
+    householdId: string;
+    ashaId: string;
+    decision: 'VERIFIED' | 'REJECTED';
+    reason?: string | null;
+  }): Promise<HouseholdLocationOut>;
+  generateAndSaveGeoGroups?(params: {
+    ashaId: string;
+    radiusKm: number;
+  }): Promise<{ groups: GeoGroupOut[]; excludedHouseholdIds: string[] }>;
+  moveHouseholdToGeoGroup?(params: {
+    ashaId: string;
+    targetGroupId: string;
+    householdId: string;
+  }): Promise<GeoGroupOut[]>;
+  getGeoGroups?(ashaId: string): Promise<GeoGroupOut[]>;
+  createPrioritySafeRoutePlan?(params: {
+    ashaId: string;
+    name?: string;
+    householdIds?: string[];
+    startLat?: number | null;
+    startLng?: number | null;
+  }): Promise<RoutePlanOut>;
+  reorderRouteStops?(params: {
+    routeId: string;
+    ashaId: string;
+    orderedStopIds: string[];
+  }): Promise<RoutePlanOut>;
+  updateRouteStopStatus?(params: {
+    routeId: string;
+    stopId: string;
+    ashaId: string;
+    visitStatus: RouteStopVisitStatus;
+    notes?: string;
+  }): Promise<RoutePlanOut>;
+  getRoutePlans?(ashaId: string): Promise<RoutePlanOut[]>;
+  getRouteAuditLog?(routeId: string): Promise<RouteAuditLogOut[]>;
   getSyncSummary?(ashaId?: string): Promise<SyncStatusSummary>;
   listSyncOperations?(ashaId?: string, limit?: number): Promise<SyncQueueItemOut[]>;
   dismissSyncOperation?(operationId: string): Promise<void>;
@@ -154,6 +304,222 @@ export class OfflineDataAdapter implements DataAdapter {
     memberId?: string;
   }): Promise<FollowupNoteOut[]> {
     return offlineDataService.getFollowupNotes(params);
+  }
+
+  createFollowupTask(params: {
+    ashaId: string;
+    householdId: string;
+    memberId?: string | null;
+    sourceRecordId?: string | null;
+    title?: string;
+    dueDate: string;
+    reason: string;
+  }): Promise<FollowupTaskOut> {
+    return offlineDataService.createFollowupTask(params);
+  }
+
+  getFollowupTasks(params: {
+    ashaId: string;
+    householdId?: string;
+    status?: FollowupTaskStatus;
+  }): Promise<FollowupTaskOut[]> {
+    return offlineDataService.getFollowupTasks(params);
+  }
+
+  detectAndFlagOverdueTasks(ashaId: string): Promise<FollowupTaskOut[]> {
+    return offlineDataService.detectAndFlagOverdueTasks(ashaId);
+  }
+
+  rescheduleFollowupTask(params: {
+    taskId: string;
+    ashaId: string;
+    rescheduledDate: string;
+    reason?: string;
+  }): Promise<FollowupTaskOut> {
+    return offlineDataService.rescheduleFollowupTask(params);
+  }
+
+  completeFollowupTask(params: {
+    taskId: string;
+    ashaId: string;
+    notes?: string;
+  }): Promise<FollowupTaskOut> {
+    return offlineDataService.completeFollowupTask(params);
+  }
+
+  getHouseholdTimeline(householdId: string): Promise<TimelineEntryOut[]> {
+    return offlineDataService.getHouseholdTimeline(householdId);
+  }
+
+  getMemberTimeline(memberId: string): Promise<TimelineEntryOut[]> {
+    return offlineDataService.getMemberTimeline(memberId);
+  }
+
+  createScannedDocumentRecord(params: {
+    documentId: string;
+    householdId: string;
+    memberId?: string | null;
+    ashaId: string;
+    imageRelPath: string;
+    imageSha256: string;
+    imageWidth: number;
+    imageHeight: number;
+    qualityWarnings: string[];
+    languageMode: OcrLanguageMode;
+  }): Promise<ScannedDocumentOut> {
+    return offlineDataService.createScannedDocumentRecord(params);
+  }
+
+  saveDocumentOcrResult(params: {
+    documentId: string;
+    ashaId: string;
+    languageMode: OcrLanguageMode;
+    detectedScript: string | null;
+    ocrEngine: string | null;
+    processingStatus: 'ocr_completed' | 'ocr_failed';
+    rawOcrText: string | null;
+    ocrConfidenceMean: number | null;
+    ocrLatencyMs: number | null;
+    candidateFields: OcrCandidateField[];
+    errorMessage?: string | null;
+  }): Promise<ScannedDocumentOut> {
+    return offlineDataService.saveDocumentOcrResult(params);
+  }
+
+  submitDocumentVerificationDecisions(params: {
+    documentId: string;
+    ashaId: string;
+    decisions: Array<{
+      field_id: string;
+      decision: 'CONFIRMED' | 'CORRECTED' | 'REJECTED';
+      verified_value: string;
+      notes?: string | null;
+    }>;
+  }): Promise<{
+    document: ScannedDocumentOut;
+    savedObservations: VerifiedObservationOut[];
+  }> {
+    return offlineDataService.submitDocumentVerificationDecisions(params);
+  }
+
+  deleteScannedDocumentRecord(params: {
+    documentId: string;
+    ashaId: string;
+    reason?: string;
+  }): Promise<{ deleted: boolean; imageRelPath: string }> {
+    return offlineDataService.deleteScannedDocumentRecord(params);
+  }
+
+  getScannedDocuments(params: {
+    householdId: string;
+    memberId?: string;
+    includeDeleted?: boolean;
+  }): Promise<ScannedDocumentOut[]> {
+    return offlineDataService.getScannedDocuments(params);
+  }
+
+  getVerifiedObservations(params: {
+    householdId: string;
+    memberId?: string;
+  }): Promise<VerifiedObservationOut[]> {
+    return offlineDataService.getVerifiedObservations(params);
+  }
+
+  getDocumentAuditLog(params: { documentId: string }): Promise<DocumentAuditLogOut[]> {
+    return offlineDataService.getDocumentAuditLog(params);
+  }
+
+  getHouseholdLocations(params?: {
+    ashaId?: string;
+    village?: string;
+  }): Promise<HouseholdLocationOut[]> {
+    return offlineDataService.getHouseholdLocations(params);
+  }
+
+  getHouseholdLocation(householdId: string): Promise<HouseholdLocationOut> {
+    return offlineDataService.getHouseholdLocation(householdId);
+  }
+
+  getHouseholdLocationAudit(householdId: string): Promise<HouseholdLocationAuditOut[]> {
+    return offlineDataService.getHouseholdLocationAudit(householdId);
+  }
+
+  upsertHouseholdLocation(params: {
+    householdId: string;
+    ashaId: string;
+    latitude: number;
+    longitude: number;
+    accuracyM: number | null;
+    captureSource: LocationCaptureSource;
+    deviceRef?: string | null;
+    correctionReason?: string | null;
+    verifyImmediately?: boolean;
+  }): Promise<HouseholdLocationOut> {
+    return offlineDataService.upsertHouseholdLocation(params);
+  }
+
+  verifyHouseholdLocation(params: {
+    householdId: string;
+    ashaId: string;
+    decision: 'VERIFIED' | 'REJECTED';
+    reason?: string | null;
+  }): Promise<HouseholdLocationOut> {
+    return offlineDataService.verifyHouseholdLocation(params);
+  }
+
+  generateAndSaveGeoGroups(params: {
+    ashaId: string;
+    radiusKm: number;
+  }): Promise<{ groups: GeoGroupOut[]; excludedHouseholdIds: string[] }> {
+    return offlineDataService.generateAndSaveGeoGroups(params);
+  }
+
+  moveHouseholdToGeoGroup(params: {
+    ashaId: string;
+    targetGroupId: string;
+    householdId: string;
+  }): Promise<GeoGroupOut[]> {
+    return offlineDataService.moveHouseholdToGeoGroup(params);
+  }
+
+  getGeoGroups(ashaId: string): Promise<GeoGroupOut[]> {
+    return offlineDataService.getGeoGroups(ashaId);
+  }
+
+  createPrioritySafeRoutePlan(params: {
+    ashaId: string;
+    name?: string;
+    householdIds?: string[];
+    startLat?: number | null;
+    startLng?: number | null;
+  }): Promise<RoutePlanOut> {
+    return offlineDataService.createPrioritySafeRoutePlan(params);
+  }
+
+  reorderRouteStops(params: {
+    routeId: string;
+    ashaId: string;
+    orderedStopIds: string[];
+  }): Promise<RoutePlanOut> {
+    return offlineDataService.reorderRouteStops(params);
+  }
+
+  updateRouteStopStatus(params: {
+    routeId: string;
+    stopId: string;
+    ashaId: string;
+    visitStatus: RouteStopVisitStatus;
+    notes?: string;
+  }): Promise<RoutePlanOut> {
+    return offlineDataService.updateRouteStopStatus(params);
+  }
+
+  getRoutePlans(ashaId: string): Promise<RoutePlanOut[]> {
+    return offlineDataService.getRoutePlans(ashaId);
+  }
+
+  getRouteAuditLog(routeId: string): Promise<RouteAuditLogOut[]> {
+    return offlineDataService.getRouteAuditLog(routeId);
   }
 
   getSyncSummary(ashaId?: string): Promise<SyncStatusSummary> {

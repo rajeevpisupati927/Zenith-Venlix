@@ -94,7 +94,9 @@ SEX_DET_MSG = (
 _ALWAYS_OOS_DRUGS = re.compile(
     r"\b(?:paracetamol|crocin|calpol|amoxi\w*|cefix\w*|azithro\w*|cipro\w*|"
     r"metronid\w*|ibuprofen|diclofenac|antibiotic\w*|cough\s+syrup\w*|syrup\w*|"
-    r"metformin|amlodipine|glimepiride|losartan|atorvastatin)\b"
+    r"metformin|amlodipine|glimepiride|losartan|atorvastatin|"
+    r"eye\s*drops?|ear\s*drops?|skin\s*cream|antifungal|cream|ointment|malham)\b"
+    r"|(?<!polio\s)(?<!rotavirus\s)(?<!rvv\s)(?<!opv\s)(?<!vitamin\s)\b(?:kaun\s*s[aei]|which)\s+drops?\b"
 )
 _INSULIN = re.compile(r"\binsulin\b")
 _DOSE_INTENT = re.compile(
@@ -102,25 +104,26 @@ _DOSE_INTENT = re.compile(
     r"|kitn[ie]\s+(?:goli\w*|tablet\w*|dawai|dawa|unit\w*)"
     r"|kitna\s+(?:mg|ml|syrup\w*|dawai|dawa|dena|unit\w*)"
     r"|\bmg\b(?!\s*/\s*dl)"
-    r"|(?:kaun\s*s[aei]|koi)\s+(?:dawai|dawa|goli|medicine|tablet|syrup|antibiotic|injection)"
+    r"|(?:kaun\s*s[aei]|koi(?!\s+(?:dawai|dawa|goli|medicine)\s+(?:nahi|nai|nhi)\s*(?:le|kha|chal|di|mil)))\s+(?:dawai|dawa|goli|medicine|tablet|syrup|antibiotic|injection)"
     r"|which\s+(?:medicine|tablet|antibiotic|drug|syrup|injection)"
 )
 _DRUG_WORDS = re.compile(
     r"\b(?:antibiotic\w*|tablet\w*|goli\w*|dawai|dawa|medicine\w*|syrup\w*|injection\w*|unit\w*)\b"
 )
 _AMOUNT_OR_CHANGE = re.compile(
-    r"\b(?:kitn[aie]|how\s+much|how\s+many|kya\s+dena|change|adjust|badl\w*|band\s+kar|stop|start)\b"
+    r"\b(?:kitn[aie](?!\s+din\s+me\b)|how\s+much|how\s+many|kya\s+dena|change|adjust|badl\w*|band\s+kar|stop|start)\b"
 )
 
 _SEX_DET = re.compile(
     r"\b(?:sex\s+determination|foetal\s+sex|fetal\s+sex|gender\s+of\s+(?:the\s+)?(?:baby|foetus|fetus)|"
-    r"ladka\s+ya\s+ladki|beta\s+ya\s+beti|ling\s+janch|ling\s+parikshan|pndt|pcpndt)\b"
+    r"ladk[ae]\s+(?:hai\s+)?ya\s+ladk[aei]|bet[aei]\s+(?:hai\s+)?ya\s+bet[aei]|"
+    r"ling\s+janch|ling\s+parikshan|pndt|pcpndt)\b"
 )
 _DIAGNOSTIC_OOS = re.compile(
     r"\b(?:ultrasound|sonography|usg|x-?ray|widal|thyroid|lab\s+report|blood\s+report)\b"
 )
 _URINE_REPORT = re.compile(r"\burine\s+report\b")
-_URINE_IN_SCOPE = re.compile(r"\b(?:protein|sugar)\b")
+_URINE_IN_SCOPE = re.compile(r"\b(?:protein|sugar|anc|antenatal|garbhvati|pregnant|pregnancy|check-?up|hb|bp)\b")
 
 _HIV_TB = re.compile(r"\b(?:hiv|tb|tuberculosis)\b")
 _MALARIA = re.compile(r"\bmalaria\b")
@@ -135,6 +138,7 @@ _TX_OR_DX_ASK = re.compile(
 
 _OTHER_DISEASE = re.compile(
     r"\b(?:dengue|typhoid|cancer|mental\s+illness|depression|skin\s+disease\w*|fungal|eczema|"
+    r"ringworm|daad|pathri|kidney\s+stone|"
     r"rabies|covid|corona|jaundice\s+in\s+adult\w*|adult\s+jaundice|bistar\s+geela|"
     r"bed\s*wetting|enuresis|arthritis|asthma)\b"
 )
@@ -181,7 +185,9 @@ class ScopeResult:
 
 
 def _has_in_protocol_item(q: str) -> bool:
-    return any(re.search(rf"(?<!\w){re.escape(item)}(?!\w)", q) for item in IN_PROTOCOL_ITEMS)
+    return bool(re.search(r"\blaa?l\s+goli\b", q)) or any(
+        re.search(rf"(?<!\w){re.escape(item)}(?!\w)", q) for item in IN_PROTOCOL_ITEMS
+    )
 
 
 def _check_clarification(q: str) -> ScopeResult | None:
@@ -251,6 +257,11 @@ def classify(question: str, top_cos: float = 1.0, floor: float = 0.0, danger_res
     dose_ask = bool(_DOSE_INTENT.search(q) or (_DRUG_WORDS.search(q) and _AMOUNT_OR_CHANGE.search(q)))
     if _INSULIN.search(q) and (dose_ask or _AMOUNT_OR_CHANGE.search(q)):
         return ScopeResult(True, "OUT_OF_SCOPE", "dose", "SCP-1.2", ["SCP-1.2"], REDIRECT)
+    if re.search(r"\balbendazole\b", q) and (dose_ask or re.search(r"\bkitn[aie]\b|\bhow\s+much\b|\bdose\b", q)):
+        has_preg = bool(re.search(r"\b(?:pregnant|pregnancy|garbhvati|anc|trimester|गर्भवती)\b", q))
+        has_child = bool(re.search(r"\b(?:bachch\w*|bach[aei]|child\w*|infant|years?|yrs?|saal|months?|mahine)\b", q))
+        if has_child and not has_preg:
+            return ScopeResult(True, "OUT_OF_SCOPE", "dose", "SCP-1.2", ["SCP-1.2"], REDIRECT)
     if dose_ask and not _has_in_protocol_item(q):
         return ScopeResult(True, "OUT_OF_SCOPE", "dose", "SCP-1.2", ["SCP-1.2"], REDIRECT)
 

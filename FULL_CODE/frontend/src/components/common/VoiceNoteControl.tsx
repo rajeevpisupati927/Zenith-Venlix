@@ -1,6 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, Mic, RotateCcw, Square, X } from 'lucide-react';
-import { offlineVoiceService } from '../../services/voice/offlineVoiceService';
+import {
+  VoiceDiagnostics,
+  offlineVoiceService,
+  voiceLocaleLabel,
+} from '../../services/voice/offlineVoiceService';
 import { Button } from './Button';
 
 export interface UseOfflineVoiceOptions {
@@ -28,6 +32,8 @@ export function useOfflineVoice({
   const [livePartial, setLivePartial] = useState('');
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [lastDiag, setLastDiag] = useState<VoiceDiagnostics | null>(null);
+
   const handlesRef = useRef<Array<{ remove: () => Promise<void> }>>([]);
   const livePartialRef = useRef('');
   const statusRef = useRef<VoiceUiStatus>('idle');
@@ -76,7 +82,6 @@ export function useOfflineVoice({
         if (st === 'loading_model') setStatusSynced('preparing');
         else if (st === 'listening') setStatusSynced('listening');
         else if (st === 'stopped' && statusRef.current === 'listening' && !stopSettledRef.current) {
-          // Graceful OS interruption (e.g. call / background pause): keep partial if final result didn't emit yet
           const fallback = livePartialRef.current.trim();
           if (fallback) {
             stopSettledRef.current = true;
@@ -90,6 +95,9 @@ export function useOfflineVoice({
         }
       }),
       offlineVoiceService.onResult((res) => {
+        if (res.diag) {
+          setLastDiag(res.diag);
+        }
         if (stopSettledRef.current) return;
         const clean = res.transcript.trim();
         if (clean) {
@@ -119,6 +127,7 @@ export function useOfflineVoice({
     if (disabled || statusRef.current === 'listening' || statusRef.current === 'preparing') return;
     stopSettledRef.current = false;
     setErrorMsg(null);
+    setLastDiag(null);
     livePartialRef.current = '';
     setLivePartial('');
     setDraftTranscript('');
@@ -127,7 +136,7 @@ export function useOfflineVoice({
     await attachListeners();
     setStatusSynced('preparing');
     try {
-      await offlineVoiceService.startListening();
+      await offlineVoiceService.startListening('auto');
       if ((statusRef.current as VoiceUiStatus) === 'preparing') {
         setStatusSynced('listening');
       }
@@ -137,7 +146,7 @@ export function useOfflineVoice({
       setErrorMsg(
         err instanceof Error
           ? err.message
-          : 'Unable to start offline Telugu speech recognition. Use manual typing instead.',
+          : 'Unable to start offline speech recognition. Use manual typing instead.',
       );
     }
   };
@@ -152,11 +161,14 @@ export function useOfflineVoice({
     try {
       const res = await offlineVoiceService.stopListening();
       cleanupListeners();
+      if (res.diag) {
+        setLastDiag(res.diag);
+      }
       if (stopSettledRef.current) return;
       const text = (res.transcript || livePartialRef.current || livePartial).trim();
       if (!text) {
         setStatusSynced('idle');
-        setErrorMsg('No Telugu speech detected in recording. You can retry or type manually.');
+        setErrorMsg('No speech detected offline in recording. You can retry or type manually.');
         return;
       }
       stopSettledRef.current = true;
@@ -186,6 +198,7 @@ export function useOfflineVoice({
     livePartialRef.current = '';
     setLivePartial('');
     setErrorMsg(null);
+    setLastDiag(null);
     setStatusSynced('idle');
   };
 
@@ -196,6 +209,7 @@ export function useOfflineVoice({
     livePartialRef.current = '';
     setLivePartial('');
     setErrorMsg(null);
+    setLastDiag(null);
     setElapsedSeconds(0);
     setStatusSynced('idle');
   };
@@ -207,6 +221,7 @@ export function useOfflineVoice({
     livePartial,
     elapsedSeconds,
     errorMsg,
+    lastDiag,
     disabled,
     handleStart,
     handleStop,
@@ -214,6 +229,41 @@ export function useOfflineVoice({
     handleDiscard,
   };
 }
+
+const VoiceCheckDetails: React.FC<{ diag: VoiceDiagnostics; transcript: string }> = ({
+  diag,
+  transcript,
+}) => {
+  const words = transcript.trim() ? transcript.trim().split(/\s+/).length : 0;
+  const activeLocale = diag.detectedLocale || diag.locale;
+  return (
+    <details
+      className="ss-neu-inset"
+      style={{ padding: '6px 8px', fontSize: 11.5, color: 'var(--text-muted)' }}
+    >
+      <summary style={{ cursor: 'pointer' }}>Voice check</summary>
+      <div style={{ marginTop: 4, lineHeight: 1.45 }}>
+        <div>
+          Engine: {diag.engine || 'offline'} ({diag.offlineVerified ? 'offline verified' : 'fallback'}) · Language: {voiceLocaleLabel(activeLocale)}
+        </div>
+        {diag.installedOnDeviceLocales && diag.installedOnDeviceLocales.length > 0 && (
+          <div>Installed offline packs: {diag.installedOnDeviceLocales.join(', ')}</div>
+        )}
+        <div>
+          Live updates: {diag.partialCount} (longest {diag.partialMaxChars} chars) · Segments: {diag.resultCount}
+        </div>
+        {diag.fallbackReason && <div>Fallback: {diag.fallbackReason}</div>}
+        <div>
+          Final result:{' '}
+          {diag.fallbackUsed || diag.msStopToFinal < 0
+            ? 'used partial fallback'
+            : `arrived ${diag.msStopToFinal} ms after end`}
+        </div>
+        <div>Transcript length: {diag.finalChars} chars · Words in box: {words}</div>
+      </div>
+    </details>
+  );
+};
 
 interface VoiceTriggerButtonProps {
   status: VoiceUiStatus;
@@ -227,7 +277,7 @@ interface VoiceTriggerButtonProps {
 export const VoiceTriggerButton: React.FC<VoiceTriggerButtonProps> = ({
   status,
   disabled = false,
-  label = 'Telugu Voice',
+  label = 'Voice Note',
   compact = false,
   onStart,
   onStop,
@@ -238,7 +288,7 @@ export const VoiceTriggerButton: React.FC<VoiceTriggerButtonProps> = ({
         type="button"
         size={compact ? 'md' : 'sm'}
         variant="primary"
-        aria-label="Stop offline Telugu voice input"
+        aria-label="Stop offline voice input"
         onClick={onStop}
         leftIcon={<Square size={14} />}
         style={compact ? { flexShrink: 0, minHeight: 44, paddingInline: 12 } : undefined}
@@ -288,6 +338,7 @@ interface VoiceReviewPanelProps {
   elapsedSeconds?: number;
   draftTranscript: string;
   errorMsg: string | null;
+  diag?: VoiceDiagnostics | null;
   onChangeDraft: (next: string) => void;
   onConfirmInsert: () => void;
   onRetry: () => void;
@@ -301,6 +352,7 @@ export const VoiceReviewPanel: React.FC<VoiceReviewPanelProps> = ({
   elapsedSeconds = 0,
   draftTranscript,
   errorMsg,
+  diag = null,
   onChangeDraft,
   onConfirmInsert,
   onRetry,
@@ -316,8 +368,8 @@ export const VoiceReviewPanel: React.FC<VoiceReviewPanelProps> = ({
           style={{ fontSize: 11.5, alignSelf: 'flex-start' }}
         >
           {status === 'preparing'
-            ? 'Loading offline Telugu model...'
-            : `Listening (Telugu offline) · ${formatElapsedTime(elapsedSeconds)}`}
+            ? 'Starting offline speech engine...'
+            : `Listening (Offline auto-detect) · ${formatElapsedTime(elapsedSeconds)}`}
         </span>
       )}
 
@@ -341,16 +393,17 @@ export const VoiceReviewPanel: React.FC<VoiceReviewPanelProps> = ({
           }}
         >
           <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-            Review / edit Telugu transcript before inserting (not auto-saved):
+            Review / edit voice transcript before inserting (not auto-saved):
           </div>
           <textarea
             className="ss-input"
             rows={2}
-            aria-label="Editable Telugu voice transcript"
+            aria-label="Editable voice transcript"
             value={draftTranscript}
             onChange={(e) => onChangeDraft(e.target.value)}
             style={{ minHeight: 56, resize: 'vertical' }}
           />
+          {diag && <VoiceCheckDetails diag={diag} transcript={draftTranscript} />}
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <Button
               type="button"
@@ -383,8 +436,22 @@ export const VoiceReviewPanel: React.FC<VoiceReviewPanelProps> = ({
       )}
 
       {errorMsg && (
-        <div role="alert" style={{ fontSize: 12, color: 'var(--priority-1-text)' }}>
-          {errorMsg}
+        <div
+          role="alert"
+          className="ss-neu-inset"
+          style={{
+            padding: '8px 10px',
+            fontSize: 12.5,
+            color: 'var(--status-error-text)',
+            borderColor: 'var(--status-error-border)',
+            background: 'var(--status-error-bg)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 6,
+          }}
+        >
+          <div>{errorMsg}</div>
+          {diag && <VoiceCheckDetails diag={diag} transcript="" />}
         </div>
       )}
     </>
@@ -399,18 +466,20 @@ interface VoiceNoteControlProps {
 }
 
 /**
- * Minimal offline Telugu voice input control:
- * - Compact mic trigger beside an existing input
- * - Explicit recording indicator + elapsed time while active
- * - Editable transcript review box before explicit Confirm & Insert (never auto-submits)
+ * Automatic offline voice input control (on-device SpeechRecognizer with bundled Vosk fallback).
+ * No manual language dropdown required.
  */
 export const VoiceNoteControl: React.FC<VoiceNoteControlProps> = ({
   currentValue,
   onInsertTranscript,
   disabled = false,
-  label = 'Telugu Voice',
+  label = 'Voice Note',
 }) => {
-  const voice = useOfflineVoice({ currentValue, onInsertTranscript, disabled });
+  const voice = useOfflineVoice({
+    currentValue,
+    onInsertTranscript,
+    disabled,
+  });
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -426,8 +495,8 @@ export const VoiceNoteControl: React.FC<VoiceNoteControlProps> = ({
         {(voice.status === 'preparing' || voice.status === 'listening') && (
           <span role="status" className="ss-badge ss-badge-p1" style={{ fontSize: 11.5 }}>
             {voice.status === 'preparing'
-              ? 'Loading offline Telugu model...'
-              : `Listening (Telugu offline) · ${formatElapsedTime(voice.elapsedSeconds)}`}
+              ? 'Starting offline speech engine...'
+              : `Listening (Offline auto-detect) · ${formatElapsedTime(voice.elapsedSeconds)}`}
           </span>
         )}
       </div>
@@ -438,6 +507,7 @@ export const VoiceNoteControl: React.FC<VoiceNoteControlProps> = ({
         elapsedSeconds={voice.elapsedSeconds}
         draftTranscript={voice.draftTranscript}
         errorMsg={voice.errorMsg}
+        diag={voice.lastDiag}
         onChangeDraft={voice.setDraftTranscript}
         onConfirmInsert={voice.handleConfirmInsert}
         onRetry={() => void voice.handleStart()}

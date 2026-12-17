@@ -64,8 +64,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
               transition: 'all var(--transition-fast)',
             })}
           >
-            <NavIcon iconKey={item.iconKey} size={18} />
-            <span>{item.label}</span>
+            {({ isActive }) => (
+              <>
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    color: !isActive && item.iconKey === 'ai' ? 'var(--ai-accent)' : 'currentColor',
+                  }}
+                >
+                  <NavIcon iconKey={item.iconKey} size={18} />
+                </span>
+                <span>{item.label}</span>
+              </>
+            )}
           </NavLink>
         ))}
       </nav>
@@ -82,12 +93,29 @@ export const Sidebar: React.FC<SidebarProps> = ({
       >
         <div
           className="ss-neu-inset"
-          style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 3 }}
+          style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}
         >
-          <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-heading)' }}>
+          <div
+            style={{
+              fontSize: 13.5,
+              fontWeight: 700,
+              color: 'var(--text-heading)',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
             {user.displayName}
           </div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+          <div
+            style={{
+              fontSize: 11.5,
+              color: 'var(--text-muted)',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
             {user.ashaId || user.role}
             {isDevelopmentFixture ? ' · Dev Fixture' : ''}
           </div>

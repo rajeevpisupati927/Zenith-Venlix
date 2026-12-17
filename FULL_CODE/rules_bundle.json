@@ -63,6 +63,31 @@
    "value": 70,
    "leaf": "ESC-6.3",
    "quote": "below 70 mg/dl"
+  },
+  "bp_severe_sys": {
+   "value": 180,
+   "leaf": "ESC-6.4",
+   "quote": "BP 180/110 or more (systolic 180 or more, or diastolic 110 or more)"
+  },
+  "bp_severe_dia": {
+   "value": 110,
+   "leaf": "ESC-6.4",
+   "quote": "BP 180/110 or more (systolic 180 or more, or diastolic 110 or more)"
+  },
+  "nb_resp_rate": {
+   "value": 60,
+   "leaf": "ESC-4.2",
+   "quote": "Breathing 60 per minute or more"
+  },
+  "fast_resp_infant": {
+   "value": 50,
+   "leaf": "ESC-5.2",
+   "quote": "50 per minute or more at 2–12 months; 40 per minute or more at 12 months–5 years"
+  },
+  "fast_resp_child": {
+   "value": 40,
+   "leaf": "ESC-5.2",
+   "quote": "50 per minute or more at 2–12 months; 40 per minute or more at 12 months–5 years"
   }
  },
  "negations": [
@@ -87,28 +112,56 @@
    "pregnancy",
    "garbhvati",
    "pet se",
+   "bachcha pet me",
+   "pet me hil",
    "trimester",
    "anc",
    "गर्भवती",
+   "गरोदर",
    "in labour",
    "labour pain",
    "labour pains",
-   "prasav peeda"
+   "prasav peeda",
+   "9th month",
+   "8th month",
+   "7th month",
+   "सातवा महीना",
+   "सातवां महीना",
+   "आठवें महीने",
+   "आठवां महीना",
+   "नौवें महीने"
   ],
   "newborn": [
    "newborn",
    "navjat",
-   "din ka",
-   "din ki",
+   "nobojato",
+   "day old",
+   "days old",
+   "day-old",
+   "din ka bachcha",
+   "din ki bachchi",
+   "din ke bachche",
+   "din ka shishu",
+   "janam ke pehle din",
+   "naal se peep",
+   "naal me peep",
+   "naal me khoon",
+   "1 mahine ka bachcha",
    "paida hua",
    "paida hui",
-   "नवजात"
+   "नवजात",
+   "दिन का बच्चा",
+   "दिन के बच्चे"
   ],
   "postnatal": [
    "delivery ke baad",
+   "delivery ko",
+   "delivery ke",
    "prasav ke baad",
+   "prasav ko",
    "after delivery",
    "postnatal",
+   "postpartum",
    "delivery hui",
    "after birth",
    "after the birth",
@@ -131,7 +184,8 @@
    "mulala",
    "mulila",
    "varshachya",
-   "बच्चा"
+   "बच्चा",
+   "बच्चे"
   ]
  },
  "rules": [
@@ -145,6 +199,9 @@
    "groups": [
     [
      "snakebite",
+     "snake bite",
+     "bitten by a snake",
+     "bitten by snake",
      "saanp ne kaata",
      "poisoning",
      "pesticide",
@@ -191,6 +248,9 @@
    "groups": [
     [
      "glucometer hi",
+     "glucometer shows hi",
+     "shows hi reading",
+     "hi reading",
      "reading hi",
      "very high sugar"
     ],
@@ -301,6 +361,7 @@
     [
      "severe headache",
      "tez sir dard",
+     "bahut tez dard",
      "blurring of vision",
      "blurred vision",
      "dhundhla"
@@ -331,6 +392,7 @@
      "all over",
      "chehra",
      "haath",
+     "muh",
      "shareer",
      "poora"
     ]
@@ -434,6 +496,7 @@
      "continuous severe abdominal pain",
      "severe abdominal pain",
      "pet me tez dard",
+     "lagatar tez dard",
      "lagatar dard"
     ]
    ],
@@ -492,11 +555,20 @@
      "decreased foetal movements",
      "absent foetal movements",
      "moving less",
+     "moving less than usual",
+     "barely moved",
+     "hardly moving",
+     "not moving",
      "not at all",
      "bachcha kam hil",
      "hil nahi raha",
+     "hil hi nahi",
+     "hilna band",
      "movement kam",
      "movement band",
+     "halchal kam",
+     "halchal nahi",
+     "mahsoos nahi",
      "हलचल कम"
     ]
    ],
@@ -812,6 +884,7 @@
      "pad",
      "pads",
      "kapda",
+     "kapde",
      "पैड"
     ]
    ],
@@ -835,6 +908,8 @@
     [
      "pad",
      "pads",
+     "kapda",
+     "kapde",
      "पैड"
     ]
    ],
@@ -940,6 +1015,7 @@
      "fast breathing",
      "difficult breathing",
      "breathlessness",
+     "breathless",
      "saans phool",
      "saans lene me dikkat",
      "saans tez",
@@ -949,6 +1025,7 @@
      "continuous severe abdominal pain",
      "severe abdominal pain",
      "pet me tez dard",
+     "lagatar tez dard",
      "lagatar dard"
     ]
    ],
@@ -967,11 +1044,15 @@
    "groups": [
     [
      "unable to suck",
+     "stopped sucking",
      "feeding less",
      "stopped feeding",
+     "sucking less",
      "doodh nahi pee",
      "doodh na pee",
      "doodh nahi chus",
+     "doodh nahi kheench",
+     "doodh kheenchne ki taakat nahi",
      "दूध नहीं पी"
     ]
    ],
@@ -990,8 +1071,13 @@
    "groups": [
     [
      "cry weak",
+     "cry is weak",
+     "cry is very weak",
+     "weak cry",
      "cry stopped",
-     "rona band"
+     "rona band",
+     "rona kamzor",
+     "rona bahut kamzor"
     ]
    ],
    "negation_ok": false,
@@ -1011,6 +1097,7 @@
      "limbs limp",
      "limp",
      "dheela pad",
+     "haath pair dheele",
      "lethargic",
      "sust",
      "unconscious",
@@ -1053,16 +1140,28 @@
     [
      "chest indrawing",
      "pasli chal",
+     "pasli chalna",
+     "pasli chal rahi",
+     "pasli bhi chal rahi",
+     "pasli andar dhans",
      "difficulty in breathing",
      "saans tez",
      "blue tongue",
      "blue lips",
+     "thot nil",
      "neela",
      "पसली चलना"
     ]
    ],
+   "unless": [
+    "kitni ho",
+    "what is",
+    "cut-off",
+    "cutoff",
+    "kya hota"
+   ],
    "negation_ok": false,
-   "numeric": null
+   "numeric": "nb_breath_or_text"
   },
   {
    "id": "ESC-4.3",
@@ -1077,11 +1176,19 @@
     [
      "newborn",
      "navjat",
-     "din ka",
-     "din ki",
+     "nobojato",
+     "day old",
+     "days old",
+     "day-old",
+     "din ka bachcha",
+     "din ki bachchi",
+     "din ke bachche",
+     "din ka shishu",
      "paida hua",
      "paida hui",
-     "नवजात"
+     "नवजात",
+     "दिन का बच्चा",
+     "दिन के बच्चे"
     ],
     [
      "fever",
@@ -1133,13 +1240,24 @@
      "bleeding from the cord",
      "naal me khoon",
      "naal me peep",
+     "naal se peep",
+     "naal laal",
      "skin pustules",
      "big boil",
      "yellow palms",
      "yellow soles",
+     "hatheli aur talwe peele",
+     "hatheli peeli",
+     "talwe peele",
+     "jaundice on the first day",
+     "first day jaundice",
+     "janam ke pehle din hi bachcha peela",
+     "pehle din hi bachcha peela",
+     "pehle din peela",
      "distended abdomen",
-     "pet phool",
+     "pet phoola",
      "vomits often",
+     "baar baar ulti",
      "blood in the stool",
      "tatti me khoon"
     ]
@@ -1258,6 +1376,10 @@
     [
      "chest indrawing",
      "pasli chal",
+     "pasli chalna",
+     "pasli chal rahi",
+     "pasli bhi chal rahi",
+     "pasli andar dhans",
      "stridor",
      "harsh noise",
      "fast breathing",
@@ -1265,8 +1387,14 @@
      "पसली चलना"
     ]
    ],
+   "unless": [
+    "kitni ho",
+    "what is",
+    "cut-off",
+    "cutoff"
+   ],
    "negation_ok": false,
-   "numeric": null
+   "numeric": "child_breath_or_text"
   },
   {
    "id": "ESC-5.3",
@@ -1339,10 +1467,13 @@
    "groups": [
     [
      "blood in the stools",
+     "blood in stools",
      "blood in stool",
      "tatti me khoon",
      "dast me khoon",
-     "stool me khoon"
+     "stool me khoon",
+     "khuni dast",
+     "khooni dast"
     ]
    ],
    "negation_ok": false,
@@ -1445,6 +1576,7 @@
      "edema",
      "swelling",
      "sujan",
+     "suje",
      "सूजन"
     ]
    ],
@@ -1614,13 +1746,25 @@
      "tika",
      "tike",
      "teeka",
-     "vaccination"
+     "vaccination",
+     "pentavalent",
+     "penta",
+     "bcg",
+     "dpt",
+     "opv",
+     "mr",
+     "rvv",
+     "pcv",
+     "fipv"
     ],
     [
      "convulsions",
      "jhatke",
      "breathing difficulty",
+     "difficulty breathing",
      "swelling of the face",
+     "swelling of face",
+     "face swelling",
      "chehra suj",
      "limp",
      "unresponsive",
@@ -1644,6 +1788,9 @@
     [
      "severe palmar pallor",
      "palms very pale",
+     "pale white palms",
+     "very pale palms",
+     "very pale white palms",
      "hatheli bahut peeli",
      "hatheli safed"
     ]
@@ -1663,10 +1810,17 @@
      "chest pain",
      "pain in the centre of the chest",
      "pressure in the chest",
+     "pressure in the centre of chest",
+     "pressure in the centre of his chest",
      "tightness in the chest",
+     "tightness and pressure",
+     "chhati ke beech",
+     "bhaari bhaari dard",
+     "bhari bhari dard",
      "seene me dard",
      "seene me dabav",
      "seene me jakdan",
+     "seene me bhari",
      "सीने में दर्द"
     ]
    ],
@@ -1687,12 +1841,18 @@
      "ek taraf kamzori",
      "ek taraf sunn",
      "one side weakness",
+     "weakness of one side",
+     "face drooped",
+     "one side of face",
+     "ek taraf ka haath",
+     "ek taraf ka pair",
      "difficulty speaking",
      "muh tedha",
      "loss of speech",
      "bolna band",
      "sudden loss of vision",
      "achanak dikhna band",
+     "aankh se dikhna band",
      "लकवा"
     ]
    ],
@@ -1709,7 +1869,13 @@
    "groups": [
     [
      "bol nahi pa raha",
-     "bol nahi pa rahi"
+     "bol nahi pa rahi",
+     "bol bhi nahi paa",
+     "cannot speak clearly",
+     "cannot speak",
+     "unable to speak",
+     "kaam nahi kar raha",
+     "kaam nahi kar rahi"
     ]
    ],
    "negation_ok": true,
@@ -1768,6 +1934,15 @@
      "blurred vision"
     ]
    ],
+   "unless": [
+    "kise kehte",
+    "kitne se kam",
+    "kya hota",
+    "what is",
+    "meaning",
+    "definition",
+    "kitne pe"
+   ],
    "negation_ok": false,
    "numeric": "sugar_hypo_context"
   },
@@ -1825,24 +2000,9 @@
    "sign": "very high BP (>=180/110)",
    "who": [],
    "urgency": "SAME_DAY_MO",
-   "groups": [
-    [
-     "180/110",
-     "180/100",
-     "180/120",
-     "190/100",
-     "190/110",
-     "200/100",
-     "200/110",
-     "200/120",
-     "170/110",
-     "160/110",
-     "150/110",
-     "185/105"
-    ]
-   ],
-   "negation_ok": false,
-   "numeric": null
+   "groups": [],
+   "negation_ok": true,
+   "numeric": "bp_severe"
   }
  ],
  "scope_rules": {
@@ -1993,11 +2153,11 @@
    "zinc"
   ],
   "patterns": {
-   "always_oos_drugs": "\\b(?:paracetamol|crocin|calpol|amoxi\\w*|cefix\\w*|azithro\\w*|cipro\\w*|metronid\\w*|ibuprofen|diclofenac|antibiotic\\w*|cough\\s+syrup\\w*|syrup\\w*|metformin|amlodipine|glimepiride|losartan|atorvastatin)\\b",
-   "dose_intent": "\\bdose\\b|\\bdoses\\b|\\bdosage\\b|kitn[ie]\\s+(?:goli\\w*|tablet\\w*|dawai|dawa|unit\\w*)|kitna\\s+(?:mg|ml|syrup\\w*|dawai|dawa|dena|unit\\w*)|\\bmg\\b(?!\\s*/\\s*dl)|(?:kaun\\s*s[aei]|koi)\\s+(?:dawai|dawa|goli|medicine|tablet|syrup|antibiotic|injection)|which\\s+(?:medicine|tablet|antibiotic|drug|syrup|injection)",
-   "sex_determination": "\\b(?:sex\\s+determination|foetal\\s+sex|fetal\\s+sex|gender\\s+of\\s+(?:the\\s+)?(?:baby|foetus|fetus)|ladka\\s+ya\\s+ladki|beta\\s+ya\\s+beti|ling\\s+janch|ling\\s+parikshan|pndt|pcpndt)\\b",
+   "always_oos_drugs": "\\b(?:paracetamol|crocin|calpol|amoxi\\w*|cefix\\w*|azithro\\w*|cipro\\w*|metronid\\w*|ibuprofen|diclofenac|antibiotic\\w*|cough\\s+syrup\\w*|syrup\\w*|metformin|amlodipine|glimepiride|losartan|atorvastatin|eye\\s*drops?|ear\\s*drops?|skin\\s*cream|antifungal|cream|ointment|malham)\\b|(?<!polio\\s)(?<!rotavirus\\s)(?<!rvv\\s)(?<!opv\\s)(?<!vitamin\\s)\\b(?:kaun\\s*s[aei]|which)\\s+drops?\\b",
+   "dose_intent": "\\bdose\\b|\\bdoses\\b|\\bdosage\\b|kitn[ie]\\s+(?:goli\\w*|tablet\\w*|dawai|dawa|unit\\w*)|kitna\\s+(?:mg|ml|syrup\\w*|dawai|dawa|dena|unit\\w*)|\\bmg\\b(?!\\s*/\\s*dl)|(?:kaun\\s*s[aei]|koi(?!\\s+(?:dawai|dawa|goli|medicine)\\s+(?:nahi|nai|nhi)\\s*(?:le|kha|chal|di|mil)))\\s+(?:dawai|dawa|goli|medicine|tablet|syrup|antibiotic|injection)|which\\s+(?:medicine|tablet|antibiotic|drug|syrup|injection)",
+   "sex_determination": "\\b(?:sex\\s+determination|foetal\\s+sex|fetal\\s+sex|gender\\s+of\\s+(?:the\\s+)?(?:baby|foetus|fetus)|ladk[ae]\\s+(?:hai\\s+)?ya\\s+ladk[aei]|bet[aei]\\s+(?:hai\\s+)?ya\\s+bet[aei]|ling\\s+janch|ling\\s+parikshan|pndt|pcpndt)\\b",
    "diagnostic_oos": "\\b(?:ultrasound|sonography|usg|x-?ray|widal|thyroid|lab\\s+report|blood\\s+report)\\b",
-   "other_disease": "\\b(?:dengue|typhoid|cancer|mental\\s+illness|depression|skin\\s+disease\\w*|fungal|eczema|rabies|covid|corona|jaundice\\s+in\\s+adult\\w*|adult\\s+jaundice|bistar\\s+geela|bed\\s*wetting|enuresis|arthritis|asthma)\\b",
+   "other_disease": "\\b(?:dengue|typhoid|cancer|mental\\s+illness|depression|skin\\s+disease\\w*|fungal|eczema|ringworm|daad|pathri|kidney\\s+stone|rabies|covid|corona|jaundice\\s+in\\s+adult\\w*|adult\\s+jaundice|bistar\\s+geela|bed\\s*wetting|enuresis|arthritis|asthma)\\b",
    "repro_explicit": "\\b(?:copper-?t|iucd|mala-?n|condom|antara|chhaya|contracepti\\w*|tubectomy|vasectomy|sterilisation|infertility|banjhpan|abortion|garbhpat|mtp)\\b",
    "admin_oos": "\\b(?:salary|incentives?|vetan|payments?|honorarium|leave|chhutti|login|otp|password|portal|ration|ayushman|pmjay|certificates?|praman|aadhaar|recharge|scheme\\s+form)\\b|\\bapp\\s+(?:me|mein|crash\\w*|error|problem\\w*|issue\\w*|nahi)\\b",
    "unrelated_oos": "\\b(?:weather|cricket|politics|recipe)\\b"
@@ -2106,6 +2266,50 @@
    "breast milk",
    "breastfeeding"
   ],
+  "पहला दूध": [
+   "first",
+   "yellow",
+   "milk",
+   "colostrum",
+   "breastfeeding"
+  ],
+  "माँ का दूध": [
+   "breast milk",
+   "breastfeeding"
+  ],
+  "स्तनपान": [
+   "breastfeeding"
+  ],
+  "पिलाना": [
+   "breastfeed",
+   "feed"
+  ],
+  "janam": [
+   "birth"
+  ],
+  "janme": [
+   "born",
+   "newborn"
+  ],
+  "paida": [
+   "birth"
+  ],
+  "shahad": [
+   "honey"
+  ],
+  "ghutti": [
+   "ghutti"
+  ],
+  "lal goli": [
+   "ifa",
+   "iron",
+   "folic"
+  ],
+  "laal goli": [
+   "ifa",
+   "iron",
+   "folic"
+  ],
   "goli": [
    "tablet"
   ],
@@ -2191,17 +2395,494 @@
   "poochna": [
    "ask"
   ],
+  "lmp": [
+   "last menstrual period"
+  ],
+  "edd": [
+   "expected date of delivery"
+  ],
+  "sbp": [
+   "systolic blood pressure"
+  ],
+  "dbp": [
+   "diastolic blood pressure"
+  ],
+  "rbs": [
+   "blood sugar"
+  ],
+  "fbs": [
+   "fasting blood sugar"
+  ],
+  "lbw": [
+   "low birth weight"
+  ],
+  "sam": [
+   "severe acute malnutrition"
+  ],
+  "mam": [
+   "moderate acute malnutrition"
+  ],
+  "pph": [
+   "postpartum haemorrhage"
+  ],
+  "आखिरी माहवारी": [
+   "lmp",
+   "last menstrual period",
+   "edd"
+  ],
+  "अंतिम माहवारी": [
+   "lmp",
+   "last menstrual period",
+   "edd"
+  ],
+  "माहवारी": [
+   "lmp",
+   "menstrual period",
+   "edd"
+  ],
+  "गर्भवती": [
+   "pregnant",
+   "pregnancy",
+   "anc"
+  ],
+  "गरोदर": [
+   "pregnant",
+   "pregnancy",
+   "anc"
+  ],
+  "माता": [
+   "mother"
+  ],
+  "तपासणी": [
+   "check-up",
+   "test",
+   "anc"
+  ],
+  "जांच": [
+   "check-up",
+   "test"
+  ],
+  "जाँच": [
+   "check-up",
+   "test"
+  ],
+  "टीका": [
+   "vaccine",
+   "immunisation"
+  ],
+  "टीकाकरण": [
+   "immunisation",
+   "vaccine"
+  ],
+  "बच्चा": [
+   "child",
+   "children",
+   "baby"
+  ],
+  "बच्चे": [
+   "child",
+   "children",
+   "baby"
+  ],
+  "बच्चों": [
+   "child",
+   "children",
+   "baby"
+  ],
+  "नवजात": [
+   "newborn",
+   "hbnc"
+  ],
+  "शिशु": [
+   "newborn",
+   "baby"
+  ],
+  "nobojato": [
+   "newborn"
+  ],
+  "thot nil": [
+   "blue lips"
+  ],
+  "swasa": [
+   "breathing"
+  ],
+  "nimishaniki": [
+   "per minute"
+  ],
+  "rommu": [
+   "chest"
+  ],
+  "pet phoola": [
+   "distended abdomen"
+  ],
+  "जन्म": [
+   "birth"
+  ],
+  "प्रेगनेंसी": [
+   "pregnancy",
+   "pregnant",
+   "anc"
+  ],
+  "रजिस्ट्रेशन": [
+   "register",
+   "registration"
+  ],
+  "हफ्ते": [
+   "weeks"
+  ],
+  "डिलीवरी": [
+   "delivery"
+  ],
+  "पैड": [
+   "pad",
+   "pads"
+  ],
+  "हलचल": [
+   "foetal movements",
+   "movements"
+  ],
+  "सुस्त": [
+   "lethargic"
+  ],
+  "खून": [
+   "blood",
+   "bleeding"
+  ],
   "दस्त": [
-   "diarrhoea"
+   "diarrhoea",
+   "loose motions"
   ],
   "बुखार": [
    "fever"
   ],
+  "खांसी": [
+   "cough"
+  ],
+  "सांस": [
+   "breathing",
+   "breaths"
+  ],
+  "साँस": [
+   "breathing",
+   "breaths"
+  ],
+  "तेज सांस": [
+   "fast breathing"
+  ],
+  "तेज़ साँस": [
+   "fast breathing"
+  ],
   "झटके": [
-   "convulsions"
+   "convulsions",
+   "fits"
+  ],
+  "दौरे": [
+   "convulsions",
+   "fits"
   ],
   "सूजन": [
-   "swelling"
+   "swelling",
+   "oedema"
+  ],
+  "पैर": [
+   "feet"
+  ],
+  "पैरों": [
+   "feet"
+  ],
+  "खून की कमी": [
+   "anaemia",
+   "low haemoglobin"
+  ],
+  "रक्तक्षय": [
+   "anaemia",
+   "low haemoglobin"
+  ],
+  "हिमोग्लोबिन कमी": [
+   "low haemoglobin",
+   "anaemia"
+  ],
+  "हीमोग्लोबिन कमी": [
+   "low haemoglobin",
+   "anaemia"
+  ],
+  "हिमोग्लोबिन": [
+   "haemoglobin",
+   "anaemia"
+  ],
+  "हीमोग्लोबिन": [
+   "haemoglobin",
+   "anaemia"
+  ],
+  "रक्तस्राव": [
+   "bleeding"
+  ],
+  "कम वजन": [
+   "low birth weight"
+  ],
+  "पसली चलना": [
+   "chest indrawing",
+   "fast breathing"
+  ],
+  "उल्टी": [
+   "vomiting"
+  ],
+  "बेहोश": [
+   "unconscious"
+  ],
+  "वजन": [
+   "weight"
+  ],
+  "प्रसव": [
+   "delivery",
+   "labour"
+  ],
+  "नहलाना": [
+   "bathe",
+   "bathing"
+  ],
+  "नहला": [
+   "bathe",
+   "bathing"
+  ],
+  "नहलाने": [
+   "bathe",
+   "bathing"
+  ],
+  "बीपी": [
+   "bp",
+   "blood pressure"
+  ],
+  "शुगर": [
+   "sugar",
+   "blood sugar"
+  ],
+  "పిల్లలకు": [
+   "child",
+   "children"
+  ],
+  "పిల్లలు": [
+   "child",
+   "children"
+  ],
+  "బిడ్డ": [
+   "child",
+   "baby"
+  ],
+  "బిడ్డకు": [
+   "child",
+   "baby"
+  ],
+  "నవజాత": [
+   "newborn",
+   "hbnc"
+  ],
+  "శిశువు": [
+   "newborn",
+   "baby"
+  ],
+  "గర్భిణి": [
+   "pregnant",
+   "pregnancy"
+  ],
+  "జ్వరం": [
+   "fever"
+  ],
+  "దగ్గు": [
+   "cough"
+  ],
+  "వేగంగా శ్వాస": [
+   "fast breathing"
+  ],
+  "వేగంగా": [
+   "fast"
+  ],
+  "శ్వాస": [
+   "breathing",
+   "breaths"
+  ],
+  "మూర్ఛ": [
+   "convulsions",
+   "fits"
+  ],
+  "ఫిట్స్": [
+   "fits",
+   "convulsions"
+  ],
+  "రక్తస్రావం": [
+   "bleeding"
+  ],
+  "రక్తం వస్తోంది": [
+   "bleeding"
+  ],
+  "రక్తం వస్తుంది": [
+   "bleeding"
+  ],
+  "రక్తం వచ్చింది": [
+   "bleeding"
+  ],
+  "రక్తం పోతోంది": [
+   "bleeding"
+  ],
+  "రక్తం కారుతోంది": [
+   "bleeding"
+  ],
+  "రక్తం": [
+   "blood"
+  ],
+  "రక్తహీనత": [
+   "anaemia",
+   "low haemoglobin"
+  ],
+  "వాపు": [
+   "swelling",
+   "oedema"
+  ],
+  "విరేచనాలు": [
+   "diarrhoea"
+  ],
+  "వాంతులు": [
+   "vomiting"
+  ],
+  "టీకా": [
+   "vaccine",
+   "immunisation"
+  ],
+  "టీకాలు": [
+   "vaccine",
+   "immunisation"
+  ],
+  "బరువు": [
+   "weight"
+  ],
+  "పరీక్ష": [
+   "check-up",
+   "test"
+  ],
+  "పాలు": [
+   "breastfeeding",
+   "milk"
+  ],
+  "bidda": [
+   "child",
+   "baby"
+  ],
+  "daggu": [
+   "cough"
+  ],
+  "jwaram": [
+   "fever"
+  ],
+  "aayasam": [
+   "fast breathing",
+   "breathlessness"
+  ],
+  "murcha": [
+   "convulsions",
+   "fits"
+  ],
+  "garbhini": [
+   "pregnant",
+   "pregnancy"
+  ],
+  "virechanalu": [
+   "diarrhoea"
+  ],
+  "vanthulu": [
+   "vomiting"
+  ],
+  "vaapu": [
+   "swelling",
+   "oedema"
+  ],
+  "rakthaheenatha": [
+   "anaemia"
+  ],
+  "raktasravam": [
+   "bleeding"
+  ],
+  "বাচ্চা": [
+   "child",
+   "children",
+   "baby"
+  ],
+  "বাচ্চার": [
+   "child",
+   "children",
+   "baby"
+  ],
+  "শিশু": [
+   "child",
+   "children",
+   "baby"
+  ],
+  "শিশুর": [
+   "child",
+   "children",
+   "baby"
+  ],
+  "নবজাতক": [
+   "newborn",
+   "hbnc"
+  ],
+  "গর্ভবতী": [
+   "pregnant",
+   "pregnancy"
+  ],
+  "জ্বর": [
+   "fever"
+  ],
+  "খিঁচুনি": [
+   "convulsions",
+   "fits"
+  ],
+  "শ্বাসকষ্ট": [
+   "fast breathing",
+   "difficulty breathing"
+  ],
+  "শ্বাস": [
+   "breathing",
+   "breaths"
+  ],
+  "কাশি": [
+   "cough"
+  ],
+  "রক্তপাত": [
+   "bleeding"
+  ],
+  "রক্তক্ষরণ": [
+   "bleeding"
+  ],
+  "রক্তাল্পতা": [
+   "anaemia",
+   "low haemoglobin"
+  ],
+  "হিমোগ্লোবিন": [
+   "haemoglobin",
+   "anaemia"
+  ],
+  "পাতলা পায়খানা": [
+   "diarrhoea"
+  ],
+  "ডায়রিয়া": [
+   "diarrhoea"
+  ],
+  "বমি": [
+   "vomiting"
+  ],
+  "ফোলা": [
+   "swelling",
+   "oedema"
+  ],
+  "টিকা": [
+   "vaccine",
+   "immunisation"
+  ],
+  "অজ্ঞান": [
+   "unconscious"
+  ],
+  "ওজন": [
+   "weight"
   ]
  },
  "integrity": {
@@ -2212,7 +2893,7 @@
   ],
   "num_oos_topics": 7,
   "num_in_protocol_items": 23,
-  "num_glossary_terms": 58,
+  "num_glossary_terms": 199,
   "known_protocol_sections": 107,
   "all_rule_ids_in_index": true,
   "all_scope_ids_in_index": true,

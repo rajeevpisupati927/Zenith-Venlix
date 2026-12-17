@@ -21,6 +21,7 @@ import androidx.core.view.WindowInsetsCompat;
 
 import com.getcapacitor.BridgeActivity;
 import org.chandrapuri.swasthyasaathi.ai.SwasthyaAiPlugin;
+import org.chandrapuri.swasthyasaathi.ocr.OfflineOcrPlugin;
 
 public class MainActivity extends BridgeActivity {
     private static final long SPLASH_MIN_DURATION_MS = 950L;
@@ -62,6 +63,7 @@ public class MainActivity extends BridgeActivity {
 
         registerPlugin(OfflineVoicePlugin.class);
         registerPlugin(SwasthyaAiPlugin.class);
+        registerPlugin(OfflineOcrPlugin.class);
         super.onCreate(savedInstanceState);
 
         int nightMask = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;

@@ -1,13 +1,29 @@
 /**
- * Offline Telugu Voice Input Service (HC-05 Stretch Goal Part 1).
+ * Offline Voice Input & TTS Service (HC-05 Stretch Goal Part 1).
  * Bridges strictly to the native Android Vosk plugin (`OfflineVoice`) using
- * the bundled `vosk-model-small-te` acoustic/language model. Never calls cloud APIs.
+ * per-locale bundled Vosk acoustic/language models. Never calls cloud APIs.
  */
 
 import { Capacitor, PluginListenerHandle, registerPlugin } from '@capacitor/core';
 
+export type VoiceLocale = 'te-IN' | 'en-IN' | 'hi-IN';
+
+export const VOICE_LOCALES: ReadonlyArray<{ code: VoiceLocale; label: string }> = [
+  { code: 'te-IN', label: 'Telugu' },
+  { code: 'en-IN', label: 'English' },
+  { code: 'hi-IN', label: 'Hindi' },
+];
+
+export const DEFAULT_VOICE_LOCALE: VoiceLocale = 'te-IN';
+
+export function voiceLocaleLabel(code: string): string {
+  if (!code || code === 'auto') return 'Auto (Offline)';
+  return VOICE_LOCALES.find((l) => l.code === code)?.label ?? code;
+}
+
 export type VoiceErrorCode =
   | 'permission_denied'
+  | 'unsupported_locale'
   | 'model_missing'
   | 'device_unsupported'
   | 'empty_recording'
@@ -24,7 +40,17 @@ export interface VoiceCapabilities {
   modelLoadMs?: number;
   permissionState: string;
   locale: string;
+  availableLocales?: string[];
+  preferredEngine?: string;
+  onDeviceAvailable?: boolean;
+  offlineVerified?: boolean;
+  installedOnDeviceLocales?: string[];
+  installedMedshieldLocales?: string[];
+  supportedOnDeviceLocales?: string[];
+  bundledVoskLocales?: string[];
+  probeNote?: string;
   engine: string;
+  modelDir?: string;
   reason?: string;
 }
 
@@ -36,12 +62,30 @@ export interface VoiceMetrics {
   framesRead?: number;
 }
 
+export interface VoiceDiagnostics {
+  partialCount: number;
+  partialMaxChars: number;
+  resultCount: number;
+  finalChars: number;
+  msStopToFinal: number;
+  fallbackUsed: boolean;
+  locale: string;
+  detectedLocale?: string;
+  engine?: string;
+  offlineVerified?: boolean;
+  installedOnDeviceLocales?: string[];
+  fallbackReason?: string;
+  modelDir: string;
+}
+
 export interface VoiceStopResult {
   transcript: string;
   isFinal: boolean;
   isEmpty: boolean;
   locale: string;
+  engine?: string;
   metrics?: VoiceMetrics;
+  diag?: VoiceDiagnostics;
 }
 
 export interface WordErrorRateResult {
@@ -146,8 +190,12 @@ export function computeWordErrorRate(reference: string, hypothesis: string): Wor
 }
 
 interface OfflineVoicePluginContract {
-  getCapabilities(): Promise<VoiceCapabilities>;
-  preloadModel(): Promise<{ ready: boolean; modelLoadMs?: number }>;
+  getCapabilities(options?: { locale?: string }): Promise<VoiceCapabilities>;
+  preloadModel(options?: { locale?: string }): Promise<{
+    ready: boolean;
+    locale?: string;
+    modelLoadMs?: number;
+  }>;
   startListening(options?: { locale?: string }): Promise<{
     started: boolean;
     locale: string;
@@ -156,6 +204,12 @@ interface OfflineVoicePluginContract {
   }>;
   stopListening(): Promise<VoiceStopResult>;
   cancelListening(): Promise<{ cancelled: boolean }>;
+  speak(options: { text: string; locale?: string }): Promise<{
+    started: boolean;
+    utteranceId: string;
+    locale: string;
+  }>;
+  stopSpeaking(): Promise<{ stopped: boolean }>;
   addListener(
     eventName: 'voicePartial',
     listenerFunc: (event: { text: string }) => void,
@@ -171,6 +225,10 @@ interface OfflineVoicePluginContract {
   addListener(
     eventName: 'voiceError',
     listenerFunc: (event: { code: VoiceErrorCode; message: string }) => void,
+  ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'ttsDone',
+    listenerFunc: (event: { utteranceId: string }) => void,
   ): Promise<PluginListenerHandle>;
 }
 
@@ -190,9 +248,10 @@ export function normalizePluginError(err: unknown): OfflineVoiceError {
   if (err instanceof OfflineVoiceError) return err;
   const anyErr = err as { code?: string; message?: string } | undefined;
   const rawCode = String(anyErr?.code || '');
-  const msg = String(anyErr?.message || 'Offline Telugu voice recognition error.');
+  const msg = String(anyErr?.message || 'Offline voice recognition error.');
   const known: VoiceErrorCode[] = [
     'permission_denied',
+    'unsupported_locale',
     'model_missing',
     'device_unsupported',
     'empty_recording',
@@ -220,7 +279,7 @@ export const offlineVoiceService = {
     }
   },
 
-  async getCapabilities(): Promise<VoiceCapabilities> {
+  async getCapabilities(locale: string = 'auto'): Promise<VoiceCapabilities> {
     if (!this.isNativeSupported()) {
       return {
         supported: false,
@@ -229,35 +288,36 @@ export const offlineVoiceService = {
         modelPreloaded: false,
         modelState: 'missing',
         permissionState: 'unavailable',
-        locale: 'te-IN',
-        engine: 'vosk-offline-android-only',
+        locale,
+        availableLocales: [],
+        engine: 'offline-android-only',
         reason:
-          'Offline Telugu speech recognition runs on Android with the bundled Vosk model. Please type notes manually here.',
+          'Offline speech recognition runs on Android with on-device speech packs or bundled Vosk. Please type notes manually here.',
       };
     }
-    return OfflineVoice.getCapabilities();
+    return OfflineVoice.getCapabilities({ locale });
   },
 
-  async preloadModel(): Promise<{ ready: boolean; modelLoadMs?: number }> {
+  async preloadModel(locale: string = 'auto'): Promise<{ ready: boolean; modelLoadMs?: number }> {
     if (!this.isNativeSupported()) {
       return { ready: false };
     }
     try {
-      return await OfflineVoice.preloadModel();
+      return await OfflineVoice.preloadModel({ locale });
     } catch (err) {
       throw normalizePluginError(err);
     }
   },
 
-  async startListening(): Promise<{ started: boolean; locale: string }> {
+  async startListening(locale: string = 'auto'): Promise<{ started: boolean; locale: string }> {
     if (!this.isNativeSupported()) {
       throw new OfflineVoiceError(
         'device_unsupported',
-        'Offline Telugu speech recognition is available only on the Android app. Please enter notes manually.',
+        'Offline speech recognition is available only on the Android app. Please enter notes manually.',
       );
     }
     try {
-      return await OfflineVoice.startListening({ locale: 'te-IN' });
+      return await OfflineVoice.startListening({ locale });
     } catch (err) {
       throw normalizePluginError(err);
     }
@@ -265,7 +325,7 @@ export const offlineVoiceService = {
 
   async stopListening(): Promise<VoiceStopResult> {
     if (!this.isNativeSupported()) {
-      return { transcript: '', isFinal: true, isEmpty: true, locale: 'te-IN' };
+      return { transcript: '', isFinal: true, isEmpty: true, locale: DEFAULT_VOICE_LOCALE };
     }
     try {
       return await OfflineVoice.stopListening();
@@ -303,5 +363,77 @@ export const offlineVoiceService = {
     return OfflineVoice.addListener('voiceError', (e) =>
       cb(new OfflineVoiceError(e.code || 'recognition_error', e.message || 'Voice error.')),
     );
+  },
+
+  isTtsSupported(): boolean {
+    if (this.isNativeSupported()) return true;
+    return typeof window !== 'undefined' && 'speechSynthesis' in window;
+  },
+
+  async speak(text: string, locale?: string): Promise<{ locale: string; engine: 'android-tts' | 'web-speech' }> {
+    const clean = text.replace(/\s+/g, ' ').trim();
+    if (!clean) {
+      throw new OfflineVoiceError('recognition_error', 'Nothing to read aloud.');
+    }
+
+    if (this.isNativeSupported()) {
+      try {
+        const res = await OfflineVoice.speak({ text: clean, locale });
+        return { locale: res.locale || locale || 'en-IN', engine: 'android-tts' };
+      } catch (err) {
+        throw normalizePluginError(err);
+      }
+    }
+
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      const synth = window.speechSynthesis;
+      synth.cancel();
+      const speechText = clean
+        .replace(/\*\*|__|`/g, '')
+        .replace(/>=/g, ' at least ')
+        .replace(/<=/g, ' up to ')
+        .replace(/°C/g, ' degrees Celsius')
+        .replace(/°F/g, ' degrees Fahrenheit')
+        .replace(/\/min/g, ' per minute');
+      const utter = new SpeechSynthesisUtterance(speechText);
+      const detectedLocale = /[\u0C00-\u0C7F]/.test(clean)
+        ? 'te-IN'
+        : /[\u0900-\u097F]/.test(clean)
+          ? 'hi-IN'
+          : locale || 'en-IN';
+      utter.lang = detectedLocale;
+      utter.rate = 0.92;
+      utter.pitch = 1.0;
+      synth.speak(utter);
+      return { locale: detectedLocale, engine: 'web-speech' };
+    }
+
+    throw new OfflineVoiceError(
+      'device_unsupported',
+      'Offline voice playback is not supported in this browser.',
+    );
+  },
+
+  async stopSpeaking(): Promise<void> {
+    if (this.isNativeSupported()) {
+      try {
+        await OfflineVoice.stopSpeaking();
+      } catch {
+        // Ignore stop errors
+      }
+      return;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore browser TTS cancel errors
+      }
+    }
+  },
+
+  onTtsDone(cb: (utteranceId: string) => void): Promise<PluginListenerHandle> | null {
+    if (!this.isNativeSupported()) return null;
+    return OfflineVoice.addListener('ttsDone', (e) => cb(e.utteranceId || ''));
   },
 };

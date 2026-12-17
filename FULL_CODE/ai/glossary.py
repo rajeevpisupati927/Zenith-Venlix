@@ -23,6 +23,12 @@ GLOSSARY = {
     "jachcha": ["mother", "postnatal"], "maa": ["mother"],
     "operation": ["caesarean"],
     "doodh": ["breast milk", "breastfeeding"],
+    "पहला दूध": ["first", "yellow", "milk", "colostrum", "breastfeeding"],
+    "माँ का दूध": ["breast milk", "breastfeeding"],
+    "स्तनपान": ["breastfeeding"], "पिलाना": ["breastfeed", "feed"],
+    "janam": ["birth"], "janme": ["born", "newborn"], "paida": ["birth"],
+    "shahad": ["honey"], "ghutti": ["ghutti"],
+    "lal goli": ["ifa", "iron", "folic"], "laal goli": ["ifa", "iron", "folic"],
     "goli": ["tablet"], "jaanch": ["test"],
     "hb": ["haemoglobin"],
     "garbhvati": ["pregnant", "pregnancy"],
@@ -36,16 +42,277 @@ GLOSSARY = {
     "teesra": ["3rd"], "tisra": ["3rd"],
     "chautha": ["4th"], "chauthi": ["4th"],
     "poochna": ["ask"],
-    "दस्त": ["diarrhoea"], "बुखार": ["fever"], "झटके": ["convulsions"], "सूजन": ["swelling"],
+    # Clinical shortcuts
+    "lmp": ["last menstrual period"], "edd": ["expected date of delivery"],
+    "sbp": ["systolic blood pressure"], "dbp": ["diastolic blood pressure"],
+    "rbs": ["blood sugar"], "fbs": ["fasting blood sugar"],
+    "lbw": ["low birth weight"], "sam": ["severe acute malnutrition"],
+    "mam": ["moderate acute malnutrition"], "pph": ["postpartum haemorrhage"],
+    # Hindi & Marathi (Devanagari)
+    "आखिरी माहवारी": ["lmp", "last menstrual period", "edd"],
+    "अंतिम माहवारी": ["lmp", "last menstrual period", "edd"],
+    "माहवारी": ["lmp", "menstrual period", "edd"],
+    "गर्भवती": ["pregnant", "pregnancy", "anc"],
+    "गरोदर": ["pregnant", "pregnancy", "anc"],
+    "माता": ["mother"],
+    "तपासणी": ["check-up", "test", "anc"],
+    "जांच": ["check-up", "test"], "जाँच": ["check-up", "test"],
+    "टीका": ["vaccine", "immunisation"], "टीकाकरण": ["immunisation", "vaccine"],
+    "बच्चा": ["child", "children", "baby"], "बच्चे": ["child", "children", "baby"],
+    "बच्चों": ["child", "children", "baby"],
+    "नवजात": ["newborn", "hbnc"], "शिशु": ["newborn", "baby"],
+    "nobojato": ["newborn"], "thot nil": ["blue lips"],
+    "swasa": ["breathing"], "nimishaniki": ["per minute"], "rommu": ["chest"],
+    "pet phoola": ["distended abdomen"],
+    "जन्म": ["birth"], "प्रेगनेंसी": ["pregnancy", "pregnant", "anc"],
+    "रजिस्ट्रेशन": ["register", "registration"], "हफ्ते": ["weeks"],
+    "डिलीवरी": ["delivery"], "पैड": ["pad", "pads"],
+    "हलचल": ["foetal movements", "movements"], "सुस्त": ["lethargic"],
+    "खून": ["blood", "bleeding"],
+    "दस्त": ["diarrhoea", "loose motions"], "बुखार": ["fever"],
+    "खांसी": ["cough"], "सांस": ["breathing", "breaths"], "साँस": ["breathing", "breaths"],
+    "तेज सांस": ["fast breathing"], "तेज़ साँस": ["fast breathing"],
+    "झटके": ["convulsions", "fits"], "दौरे": ["convulsions", "fits"],
+    "सूजन": ["swelling", "oedema"], "पैर": ["feet"], "पैरों": ["feet"],
+    "खून की कमी": ["anaemia", "low haemoglobin"], "रक्तक्षय": ["anaemia", "low haemoglobin"],
+    "हिमोग्लोबिन कमी": ["low haemoglobin", "anaemia"], "हीमोग्लोबिन कमी": ["low haemoglobin", "anaemia"],
+    "हिमोग्लोबिन": ["haemoglobin", "anaemia"], "हीमोग्लोबिन": ["haemoglobin", "anaemia"],
+    "रक्तस्राव": ["bleeding"], "कम वजन": ["low birth weight"],
+    "पसली चलना": ["chest indrawing", "fast breathing"],
+    "उल्टी": ["vomiting"], "बेहोश": ["unconscious"], "वजन": ["weight"],
+    "प्रसव": ["delivery", "labour"], "नहलाना": ["bathe", "bathing"], "नहला": ["bathe", "bathing"], "नहलाने": ["bathe", "bathing"],
+    "बीपी": ["bp", "blood pressure"], "शुगर": ["sugar", "blood sugar"],
+    # Telugu script & Tenglish
+    "పిల్లలకు": ["child", "children"], "పిల్లలు": ["child", "children"],
+    "బిడ్డ": ["child", "baby"], "బిడ్డకు": ["child", "baby"],
+    "నవజాత": ["newborn", "hbnc"], "శిశువు": ["newborn", "baby"],
+    "గర్భిణి": ["pregnant", "pregnancy"],
+    "జ్వరం": ["fever"], "దగ్గు": ["cough"],
+    "వేగంగా శ్వాస": ["fast breathing"], "వేగంగా": ["fast"], "శ్వాస": ["breathing", "breaths"],
+    "మూర్ఛ": ["convulsions", "fits"], "ఫిట్స్": ["fits", "convulsions"],
+    "రక్తస్రావం": ["bleeding"],
+    "రక్తం వస్తోంది": ["bleeding"], "రక్తం వస్తుంది": ["bleeding"],
+    "రక్తం వచ్చింది": ["bleeding"], "రక్తం పోతోంది": ["bleeding"],
+    "రక్తం కారుతోంది": ["bleeding"], "రక్తం": ["blood"],
+    "రక్తహీనత": ["anaemia", "low haemoglobin"],
+    "వాపు": ["swelling", "oedema"], "విరేచనాలు": ["diarrhoea"], "వాంతులు": ["vomiting"],
+    "టీకా": ["vaccine", "immunisation"], "టీకాలు": ["vaccine", "immunisation"],
+    "బరువు": ["weight"], "పరీక్ష": ["check-up", "test"], "పాలు": ["breastfeeding", "milk"],
+    "bidda": ["child", "baby"], "daggu": ["cough"], "jwaram": ["fever"],
+    "aayasam": ["fast breathing", "breathlessness"], "murcha": ["convulsions", "fits"],
+    "garbhini": ["pregnant", "pregnancy"], "virechanalu": ["diarrhoea"],
+    "vanthulu": ["vomiting"], "vaapu": ["swelling", "oedema"],
+    "rakthaheenatha": ["anaemia"], "raktasravam": ["bleeding"],
+    # Bengali script
+    "বাচ্চা": ["child", "children", "baby"], "বাচ্চার": ["child", "children", "baby"],
+    "শিশু": ["child", "children", "baby"], "শিশুর": ["child", "children", "baby"],
+    "নবজাতক": ["newborn", "hbnc"], "গর্ভবতী": ["pregnant", "pregnancy"],
+    "জ্বর": ["fever"], "খিঁচুনি": ["convulsions", "fits"],
+    "শ্বাসকষ্ট": ["fast breathing", "difficulty breathing"], "শ্বাস": ["breathing", "breaths"],
+    "কাশি": ["cough"], "রক্তপাত": ["bleeding"], "রক্তক্ষরণ": ["bleeding"],
+    "রক্তাল্পতা": ["anaemia", "low haemoglobin"], "হিমোগ্লোবিন": ["haemoglobin", "anaemia"],
+    "পাতলা পায়খানা": ["diarrhoea"], "ডায়রিয়া": ["diarrhoea"], "বমি": ["vomiting"],
+    "ফোলা": ["swelling", "oedema"], "টিকা": ["vaccine", "immunisation"],
+    "অজ্ঞান": ["unconscious"], "ওজন": ["weight"],
 }
+
+
+def _has_non_ascii(s: str) -> bool:
+    return any(ord(ch) > 127 for ch in s)
 
 
 def expand(question):
     q = question.lower()
-    extra = [
-        w
-        for k, ws in GLOSSARY.items()
-        if re.search(rf"(?<!\w){re.escape(k)}(?!\w)", q)
-        for w in ws
-    ]
+    extra = []
+    for k, ws in GLOSSARY.items():
+        if _has_non_ascii(k):
+            pat = rf"(?:^|(?<=[\s.,?!;:/()\-])){re.escape(k)}(?=$|[\s.,?!;:/()\-])"
+        else:
+            pat = rf"(?<!\w){re.escape(k)}(?!\w)"
+        if re.search(pat, q):
+            extra.extend(ws)
     return question + (" " + " ".join(dict.fromkeys(extra)) if extra else "")
+
+
+# Ordered Indic (Telugu/Tenglish, Hindi, Marathi, Bengali) -> English clinical &
+# clause/negation markers for safe inline expansion prior to Gate 1 danger checks.
+INDIC_SAFETY_CONCEPTS: tuple[tuple[str, str], ...] = (
+    # Telugu script phrases & terms
+    ("గర్భిణి", "pregnant"), ("గర్భావతి", "pregnant"),
+    ("రక్తస్రావం", "bleeding"),
+    ("రక్తం వస్తోంది", "bleeding"), ("రక్తం వస్తుంది", "bleeding"),
+    ("రక్తం వచ్చింది", "bleeding"), ("రక్తం పోతోంది", "bleeding"),
+    ("రక్తం కారుతోంది", "bleeding"), ("రక్తం", "blood"),
+    ("మూర్ఛ", "convulsions fits"), ("ఫిట్స్", "fits convulsions"),
+    ("జ్వరం", "fever"), ("దగ్గు", "cough"),
+    ("వేగంగా శ్వాస", "fast breathing"), ("వేగవంతమైన శ్వాస", "fast breathing"),
+    ("వేగంగా", "fast"), ("శ్వాస", "breathing"),
+    ("ఆయాసం", "fast breathing difficulty breathing"),
+    ("పాలు తాగట్లేదు", "not breastfeeding"), ("పాలు తాగడం లేదు", "not breastfeeding"),
+    ("పాలు", "breastfeeding milk"),
+    ("అపస్మారక", "unconscious"), ("స్పృహ", "consciousness"),
+    ("వాంతులు", "vomiting"), ("విరేచనాలు", "diarrhoea"), ("వాపు", "swelling"),
+    ("నవజాత", "newborn"), ("శిశువు", "newborn child"),
+    ("పిల్లలకు", "child children"), ("పిల్లలు", "children"), ("పిల్లవాడికి", "child"), ("పిల్లాడు", "child"),
+    ("బిడ్డకు", "child baby"), ("బిడ్డ", "child baby"),
+    ("లేదు", "no"), ("కాదు", "no"), ("లేదా", "or"),
+    ("కానీ", ". but"), ("కాని", ". but"), ("మరియు", "and"),
+    ("యాంటీబయాటిక్", "antibiotic"), ("మందు", "medicine"), ("మోతాదు", "dose"), ("డోస్", "dose"),
+    ("పరీక్ష", "check-up test"), ("నెలలు", "months"), ("వారాలు", "weeks"), ("రోజులు", "days"),
+    ("గుండె నొప్పి", "chest pain heart attack"), ("కడుపు నొప్పి", "abdominal pain"),
+    ("తలతిరగడం", "dizziness"), ("నీరసం", "lethargic weakness"),
+    ("టీకాలు", "vaccine vaccination"), ("టీకా", "vaccine"),
+    ("ప్రసవం", "delivery"), ("బరువు", "weight"), ("రక్తహీనత", "anaemia"),
+    # Romanized Tenglish / Bengali-Roman / safety clinical terms
+    ("nobojato", "newborn"), ("thot nil", "blue lips"),
+    ("lal goli", "lal goli ifa iron"), ("laal goli", "laal goli ifa iron"),
+    ("paalu taagatledu", "not breastfeeding"), ("gunde noppi", "chest pain heart attack"),
+    ("kadupu noppi", "abdominal pain"), ("rakthaheenatha", "anaemia"),
+    ("raktham takkuva", "anaemia low haemoglobin"), ("raktam takkuva", "anaemia low haemoglobin"),
+    ("dastulu", "diarrhoea loose motions"),
+    ("rommu lopaliki povatledu", "no chest indrawing"), ("rommu lopaliki", "chest indrawing"),
+    ("jalubu", "cold"), ("neerasam", "lethargic weakness"),
+    ("thala noppi", "headache"), ("tala noppi", "headache"),
+    ("raktasravam", "bleeding"), ("rakthasravam", "bleeding"),
+    ("garbhini", "pregnant"), ("garbhiniki", "pregnant"), ("garbini", "pregnant"),
+    ("raktam vastondi", "bleeding"), ("raktam vastundi", "bleeding"),
+    ("raktam vachindi", "bleeding"), ("raktam potondi", "bleeding"),
+    ("raktam karutondi", "bleeding"), ("raktam kaarutondi", "bleeding"),
+    ("raktam", "blood"), ("raktham", "blood"),
+    ("murcha", "convulsions fits"), ("moorcha", "convulsions fits"),
+    ("jvaram", "fever"), ("jwaram", "fever"),
+    ("aayasam", "fast breathing difficulty breathing"),
+    ("taagatledu", "not drinking"), ("thagatledu", "not drinking"),
+    ("pillavadiki", "child baby"), ("pillavadi", "child baby"), ("pilladu", "child baby"), ("pillalu", "children"), ("bidda", "child baby"),
+    ("thalli", "mother"), ("talli", "mother"), ("prasavam", "delivery"), ("baruvu", "weight"),
+    ("vanthulu", "vomiting"), ("virechanalu", "diarrhoea"), ("vaapu", "swelling"), ("vapu", "swelling"),
+    ("spruha", "consciousness"), ("heartattack", "chest pain heart attack"),
+    ("thalatirugudu", "dizziness"), ("daggu", "cough"),
+    ("teekalu", "vaccine vaccination"), ("teeka", "vaccine"),
+    ("ekkuva", "high"), ("takkuva", "low"), ("ledu", "no"), ("ledhu", "no"),
+    ("kaani", ". but"), ("kani", ". but"),
+    ("mandulu", "medicine"), ("mandu", "medicine"),
+    ("varalu", "weeks"), ("nelalu", "months"), ("rojulu", "days"),
+    # Hindi & Marathi (Devanagari) clinical, danger, negation & clause cues
+    ("आखिरी माहवारी", "lmp last menstrual period edd"),
+    ("अंतिम माहवारी", "lmp last menstrual period edd"),
+    ("माहवारी", "lmp menstrual period edd"),
+    ("खून की कमी", "anaemia low haemoglobin"), ("रक्तक्षय", "anaemia low haemoglobin"),
+    ("हिमोग्लोबिन कमी", "low haemoglobin anaemia"), ("हीमोग्लोबिन कमी", "low haemoglobin anaemia"),
+    ("हिमोग्लोबिन", "haemoglobin anaemia"), ("हीमोग्लोबिन", "haemoglobin anaemia"),
+    ("खून की जाँच", "blood test"), ("खून की जांच", "blood test"),
+    ("तेज सांस", "fast breathing"), ("गर्भवती", "pregnant"), ("गरोदर", "pregnant"),
+    ("सातवा महीना चल रहा", "pregnant"), ("सातवां महीना चल रहा", "pregnant"),
+    ("सातवा महीना", "pregnant"), ("सातवां महीना", "pregnant"),
+    ("आठवें महीने में है", "pregnant"), ("आठवें महीने", "pregnant"), ("आठवां महीना", "pregnant"),
+    ("नौवें महीने में", "pregnant"), ("नौवां महीना", "pregnant"),
+    ("सिर मे बहुत तेज दर्द", "severe headache"), ("सिर में बहुत तेज दर्द", "severe headache"), ("तेज सिर दर्द", "severe headache"),
+    ("हाथ मुह पे सूजन", "hand face swelling"), ("हाथ मुँह पे सूजन", "hand face swelling"), ("हाथ मुंह पे सूजन", "hand face swelling"),
+    ("बच्चे की हलचल", "foetal movements"), ("हलचल", "foetal movements"),
+    ("महसूस नहीं", "absent not moving"), ("महसूस कम", "decreased moving less"),
+    ("दूध नहीं खींच", "unable to suck not breastfeeding"), ("दस्त में खून", "blood in stools diarrhoea"),
+    ("खून", "blood bleeding"), ("सुस्त", "lethargic"),
+    ("पहला दूध", "first yellow milk colostrum breastfeeding"), ("माँ का दूध", "breast milk breastfeeding"),
+    ("जन्म", "birth"), ("नहलाने", "bathe"), ("नहलाना", "bathe"), ("नहला", "bathe"),
+    ("प्रेगनेंसी", "pregnancy pregnant"), ("रजिस्ट्रेशन", "register registration"), ("हफ्ते", "weeks"),
+    ("डिलीवरी", "delivery"), ("प्रसव", "delivery"), ("पैड", "pad pads"),
+    ("महिलेला", "woman"), ("महिला", "woman"), ("माता", "mother"), ("तपासणी", "check-up test anc"),
+    ("झटके", "convulsions fits"), ("दौरे", "convulsions fits"), ("बेहोश", "unconscious"),
+    ("सांस", "breathing"), ("खांसी", "cough"), ("बुखार", "fever"),
+    ("दस्त", "diarrhoea"), ("सूजन", "swelling oedema"), ("रक्तस्राव", "bleeding"),
+    ("पैरासिटामोल", "paracetamol"), ("पॅरासिटामॉल", "paracetamol"),
+    ("कितनी मात्रा", "dose how much"), ("किती डोस", "dose how much"),
+    ("टीका", "vaccine vaccination"), ("नवजात", "newborn"), ("कम वजन", "low birth weight"),
+    ("बच्चे", "child children"), ("बच्चा", "child"),
+    ("नहीं", "no"), ("नही", "no"), ("नाही", "no"), ("नको", "no"), ("नसल्यास", "without"),
+    ("लेकिन", "but"), ("किंतु", "but"), ("पण", "but"), ("आणि", "and"), ("और", "and"),
+    # Bengali script clinical, danger, negation & clause cues
+    ("খিঁচুনি", "convulsions fits"), ("জ্বর", "fever"),
+    ("বাচ্চার", "child"), ("বাচ্চা", "child baby"), ("শিশু", "child baby"),
+    ("নবজাতক", "newborn"), ("গর্ভবতী", "pregnant"),
+    ("শ্বাসকষ্ট", "fast breathing difficulty breathing"), ("শ্বাস", "breathing"),
+    ("কাশি", "cough"), ("রক্তপাত", "bleeding"), ("রক্তক্ষরণ", "bleeding"),
+    ("রক্তাল্পতা", "anaemia low haemoglobin"), ("হিমোগ্লোবিন", "haemoglobin anaemia"),
+    ("অজ্ঞান", "unconscious"), ("ফোলা", "swelling oedema"),
+    ("ডায়রিয়া", "diarrhoea"), ("পায়খানা", "diarrhoea"), ("বমি", "vomiting"), ("টিকা", "vaccine"),
+    ("প্যারাসিটামল", "paracetamol"), ("অ্যান্টিবায়োটিক", "antibiotic"),
+    ("নেই", "no"), ("না", "no"), ("কিন্তু", "but"), ("এবং", "and"),
+)
+
+_INDIC_SCRIPT_RE = re.compile(r"[\u0900-\u0D7F]")
+_TENGLISH_TRIGGER_RE = re.compile(
+    r"\b(?:lo|mariyu|enduku|ela|epudu|eppudu|emiti|emi|enti|undi|undhi|unte|ochindi|ochindhi|"
+    r"avtundi|avtunnayi|avutondi|avutundi|vachindi|ostundi|povatledu|chesanu|nelala|"
+    r"pillavadiki|pillavadi|pilladu|pillalu|bidda|garbhiniki|garbhini|garbini|thalli|talli|prasavam|jvaram|jwaram|"
+    r"aayasam|murcha|moorcha|rakthasravam|raktasravam|raktam|raktham|vaapu|vapu|daggu|jalubu|neerasam|dastulu|teekalu|mandulu|mandu|"
+    r"cheyali|cheyyali|cheyala|cheyandi|ivvali|ledu|ledhu)\b",
+    re.IGNORECASE,
+)
+
+_SORTED_SAFETY = sorted(INDIC_SAFETY_CONCEPTS, key=lambda kv: len(kv[0]), reverse=True)
+_SPACE_RE = re.compile(r"\s+")
+_SAFETY_LOOKUP = {_SPACE_RE.sub(" ", k.lower()): v for k, v in _SORTED_SAFETY}
+
+
+def _concept_regex_part(src: str) -> str:
+    escaped = re.escape(src).replace(r"\ ", r"\s+")
+    if _INDIC_SCRIPT_RE.search(src):
+        return escaped
+    return rf"(?<!\w){escaped}(?!\w)"
+
+
+_SAFETY_INLINE_RE = re.compile(
+    "|".join(_concept_regex_part(src) for src, _ in _SORTED_SAFETY),
+    re.IGNORECASE,
+)
+
+
+_TELUGU_OR_INDIC_GLOSS_RE = re.compile(
+    "|".join(
+        [_concept_regex_part(src) for src, _ in _SORTED_SAFETY]
+        + [r"(?P<__brk>[,;!?\n]|(?<!\d)\.(?!\d)|(?<![a-z0-9])kaa?ni(?![a-z0-9])|కానీ|కాని)"]
+    ),
+    re.IGNORECASE,
+)
+
+
+def ordered_english_gloss(question: str) -> str:
+    """Emit ordered English clinical gloss preserving clause boundaries as ' . ' without cross-clause negation leaks."""
+    out: list[str] = []
+    for m in _TELUGU_OR_INDIC_GLOSS_RE.finditer(question):
+        if m.lastgroup == "__brk":
+            if out and out[-1] != ".":
+                out.append(".")
+        else:
+            key = _SPACE_RE.sub(" ", m.group(0).lower())
+            eng = _SAFETY_LOOKUP.get(key)
+            if eng:
+                out.append(eng)
+    while out and out[-1] == ".":
+        out.pop()
+    gloss = " ".join(out)
+    if not gloss.replace(".", "").strip():
+        return question
+    return f"{question} . {gloss}"
+
+
+def inline_expand_concepts(question: str) -> str:
+    """Replace matched regional/Indic terms inline (`src eng`) preserving clauses & negations."""
+    return _SAFETY_INLINE_RE.sub(
+        lambda m: f"{m.group(0)} {_SAFETY_LOOKUP[_SPACE_RE.sub(' ', m.group(0).lower())]}",
+        question,
+    )
+
+
+_TELUGU_SCRIPT_ONLY_RE = re.compile(r"[\u0C00-\u0C7F]")
+
+
+def expand_for_safety(question: str) -> str:
+    """Expand Indic/Tenglish clinical cues before Gate 1; leave English/Hinglish untouched."""
+    if not question:
+        return question
+    if _TELUGU_SCRIPT_ONLY_RE.search(question) or _TENGLISH_TRIGGER_RE.search(question):
+        return ordered_english_gloss(question)
+    if _INDIC_SCRIPT_RE.search(question):
+        return inline_expand_concepts(question)
+    return question

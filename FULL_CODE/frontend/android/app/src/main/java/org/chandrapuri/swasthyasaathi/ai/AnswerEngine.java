@@ -170,7 +170,19 @@ public final class AnswerEngine {
         }
         String core = sb.toString().trim();
         if (core.isEmpty()) core = cleanMd(sections.get(0).text);
-        return core.length() > maxChars ? core.substring(0, maxChars).trim() : core;
+        return trimWordBoundary(core, maxChars);
+    }
+
+    public static String trimWordBoundary(String text, int maxChars) {
+        if (text == null) return "";
+        String s = text.trim();
+        if (maxChars <= 0 || s.length() <= maxChars) return s;
+        String cut = s.substring(0, maxChars);
+        int sp = cut.lastIndexOf(' ');
+        if (sp >= maxChars / 2) {
+            return cut.substring(0, sp).replaceAll("[\\s,;:-]+$", "").trim();
+        }
+        return cut.trim();
     }
 
     public boolean grounded(String answer, List<ProtocolSection> sections) {

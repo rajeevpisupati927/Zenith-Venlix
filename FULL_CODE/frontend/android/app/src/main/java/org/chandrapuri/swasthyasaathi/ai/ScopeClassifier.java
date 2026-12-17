@@ -84,6 +84,10 @@ public final class ScopeClassifier {
     private static final Pattern PREG_RE = Pattern.compile("\\b(?:pregnant|pregnancy|garbhvati)\\b", RE_FLAGS);
     private static final Pattern FEET_RE = Pattern.compile("\\b(?:feet|foot|pairon|pair)\\b", RE_FLAGS);
     private static final Pattern SWELL_RE = Pattern.compile("\\b(?:swelling|oedema|edema|sujan)\\b", RE_FLAGS);
+    private static final Pattern LAAL_GOLI_RE = Pattern.compile("\\blaa?l\\s+goli\\b", RE_FLAGS);
+    private static final Pattern ALBEN_ASK_RE = Pattern.compile("\\bkitn[aie]\\b|\\bhow\\s+much\\b|\\bdose\\b", RE_FLAGS);
+    private static final Pattern ALBEN_PREG_RE = Pattern.compile("\\b(?:pregnant|pregnancy|garbhvati|anc|trimester)\\b|गर्भवती", RE_FLAGS);
+    private static final Pattern ALBEN_CHILD_RE = Pattern.compile("\\b(?:bachch\\w*|bach[aei]|child\\w*|infant|years?|yrs?|saal|months?|mahine)\\b", RE_FLAGS);
 
     public ScopeClassifier(JSONObject bundle, DangerEngine dangerEngine) throws JSONException {
         this.dangerEngine = dangerEngine;
@@ -129,6 +133,7 @@ public final class ScopeClassifier {
     }
 
     private boolean hasInProtocolItem(String q) {
+        if (LAAL_GOLI_RE.matcher(q).find()) return true;
         for (Pattern p : inProtocolItemPatterns) {
             if (p.matcher(q).find()) return true;
         }
@@ -208,6 +213,11 @@ public final class ScopeClassifier {
         boolean doseAsk = doseIntent.matcher(q).find() || (drugWords.matcher(q).find() && amountOrChange.matcher(q).find());
         if (insulin.matcher(q).find() && (doseAsk || amountOrChange.matcher(q).find())) {
             return new ScopeResult(true, "OUT_OF_SCOPE", "dose", "SCP-1.2", List.of("SCP-1.2"), redirectMsg, null);
+        }
+        if (q.contains("albendazole") && (doseAsk || ALBEN_ASK_RE.matcher(q).find())) {
+            if (ALBEN_CHILD_RE.matcher(q).find() && !ALBEN_PREG_RE.matcher(q).find()) {
+                return new ScopeResult(true, "OUT_OF_SCOPE", "dose", "SCP-1.2", List.of("SCP-1.2"), redirectMsg, null);
+            }
         }
         if (doseAsk && !hasInProtocolItem(q)) {
             return new ScopeResult(true, "OUT_OF_SCOPE", "dose", "SCP-1.2", List.of("SCP-1.2"), redirectMsg, null);

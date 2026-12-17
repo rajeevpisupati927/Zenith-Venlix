@@ -8,6 +8,10 @@ from typing import Any, Dict, List, Optional
 import pandas as pd
 
 from config import DATA_DIR, TODAY, TODAY_ISO, VIS_PROTOCOL_PATH
+from data_engine.prioritization_explain import (
+    build_visit_explanation,
+    extract_member_data_quality_flags,
+)
 from data_engine.visit_list import VisitPipelineResult, run_visit_pipeline
 
 VALID_PRIORITIES = {1, 2, 3}
@@ -69,6 +73,31 @@ class VisitDataService:
             str(row["member_id"]): row for _, row in self._reg.iterrows()
         }
 
+        self._audit_by_member: Dict[str, List[Dict[str, Any]]] = {}
+        cleaning_audit = getattr(self._res, "cleaning_audit", None)
+        if cleaning_audit is not None:
+            for ev in getattr(cleaning_audit, "events", []):
+                self._audit_by_member.setdefault(ev.member_id, []).append(
+                    {
+                        "member_id": ev.member_id,
+                        "column": ev.column,
+                        "category": ev.category,
+                        "action": ev.action,
+                        "raw_value": ev.raw_value,
+                        "cleaned_value": ev.cleaned_value,
+                        "details": ev.details,
+                    }
+                )
+
+        self._member_quality_flags: Dict[str, List[Dict[str, Any]]] = {
+            mid: extract_member_data_quality_flags(
+                row,
+                self._audit_by_member.get(mid, []),
+                TODAY_ISO,
+            )
+            for mid, row in self._member_rows.items()
+        }
+
         self._items_by_member: Dict[str, List[Dict[str, Any]]] = {}
         for item in self._res.visit_items:
             row = self._member_rows[item.member_id]
@@ -86,6 +115,7 @@ class VisitDataService:
                 "is_high_risk": bool(item.is_high_risk),
                 "source_section": item.source_section,
                 "rule_id": item.rule_id,
+                "explanation": build_visit_explanation(item, row, TODAY_ISO),
             }
             self._items_by_member.setdefault(item.member_id, []).append(rec)
 
@@ -312,6 +342,7 @@ class VisitDataService:
                 "last_bp_reading": ncd_bp.normalized_str if ncd_bp is not None else None,
                 "last_sugar_check_date": _iso_or_none(row["last_sugar_check_date_parsed"]),
                 "last_rbs_mg_dl": row["last_rbs_mg_dl_clean"],
+                "data_quality_flags": list(self._member_quality_flags.get(mid, [])),
             },
             "due_items_count": len(due_items),
             "due_items": due_items,

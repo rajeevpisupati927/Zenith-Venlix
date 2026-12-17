@@ -8,6 +8,7 @@ import {
   offlineVoiceService,
 } from '../../services/voice/offlineVoiceService';
 import { formatElapsedTime } from '../../components/common/VoiceNoteControl';
+import { buildCompactReferralSms, buildSmsLaunchUri, MAX_REFERRAL_SMS_CHARS } from '../../utils/referralSms';
 import { OfflineDataPackage } from '../dataPackageImporter';
 import { initializeOfflineDatabaseWithPackage } from '../offlineBootstrap';
 import { OfflineSqliteDataService } from '../offlineDataService';
@@ -332,7 +333,7 @@ describe('Stretch Goals: Offline Telugu Follow-up Notes, Sync Queue & Voice Safe
   it('normalizes voice plugin errors, handles non-native environments gracefully, and computes WER', async () => {
     const caps = await offlineVoiceService.getCapabilities();
     expect(caps.supported).toBe(false);
-    expect(caps.locale).toBe('te-IN');
+    expect(caps.locale).toBe('auto');
     expect(caps.modelState).toBe('missing');
 
     await expect(offlineVoiceService.startListening()).rejects.toMatchObject({
@@ -408,4 +409,50 @@ describe('Stretch Goals: Offline Telugu Follow-up Notes, Sync Queue & Voice Safe
     },
     15_000,
   );
+
+  it('auto-builds compact <=160 char referral SMS, queues offline idempotently, and handles voice output validation', async () => {
+    const longSms = buildCompactReferralSms({
+      sectionIds: ['ESC-2.2', 'ESC-2.3'],
+      ashaId: 'ASHA-096P',
+      village: 'Amrapur',
+      memberId: 'M-123456',
+      summaryHint:
+        'REFER IMMEDIATELY to Chandrapuri District Hospital for bleeding in third trimester and high BP danger signs without delay.',
+    });
+    expect(longSms.length).toBeLessThanOrEqual(MAX_REFERRAL_SMS_CHARS);
+    expect(longSms).toContain('URGENT REFERRAL -> Chandrapuri DH / 108');
+    expect(longSms).toContain('Sec:ESC-2.2,ESC-2.3');
+    expect(longSms).toContain('ASHA:ASHA-096P');
+    expect(buildSmsLaunchUri(longSms)).toContain('sms:?body=');
+
+    const db = await createInMemoryTestDatabase();
+    const dataSvc = new OfflineSqliteDataService(db, () => '2026-10-26');
+    const queued = await dataSvc.queueReferralSms({
+      sourceType: 'ai_escalation',
+      sourceRefId: 'assistant-msg-1',
+      ashaId: 'ASHA-096P',
+      memberId: 'M-123456',
+      sectionIds: ['ESC-2.2'],
+      smsBody: longSms,
+    });
+    expect(queued.status).toBe('queued');
+
+    // Idempotent duplicate sourceRefId returns existing queued entry
+    const dedup = await dataSvc.queueReferralSms({
+      sourceType: 'ai_escalation',
+      sourceRefId: 'assistant-msg-1',
+      ashaId: 'ASHA-096P',
+      sectionIds: ['ESC-2.2'],
+      smsBody: longSms,
+    });
+    expect(dedup.sms_id).toBe(queued.sms_id);
+
+    await dataSvc.markReferralSmsDispatched(queued.sms_id);
+    const outbox = await dataSvc.listReferralSmsOutbox('ASHA-096P');
+    expect(outbox).toHaveLength(1);
+    expect(outbox[0].status).toBe('dispatched_sms');
+
+    await expect(offlineVoiceService.speak('   ')).rejects.toThrow(/nothing to read aloud/i);
+    await db.close();
+  });
 });

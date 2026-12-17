@@ -376,7 +376,7 @@ export const LoginPage: React.FC = () => {
                     style={{
                       background: 'transparent',
                       border: 'none',
-                      color: 'var(--accent-primary)',
+                      color: 'var(--text-link)',
                       fontSize: 13.5,
                       fontWeight: 600,
                       cursor: 'pointer',
@@ -396,7 +396,7 @@ export const LoginPage: React.FC = () => {
                   style={{
                     background: 'transparent',
                     border: 'none',
-                    color: 'var(--accent-primary)',
+                    color: 'var(--text-link)',
                     fontSize: 13.5,
                     fontWeight: 600,
                     cursor: 'pointer',
@@ -490,7 +490,7 @@ export const LoginPage: React.FC = () => {
               style={{
                 background: 'transparent',
                 border: 'none',
-                color: 'var(--accent-primary)',
+                color: 'var(--text-link)',
                 fontSize: 12.5,
                 fontWeight: 600,
                 cursor: 'pointer',

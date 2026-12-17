@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CheckCircle2, Filter, RotateCcw, Search } from 'lucide-react';
+import { CheckCircle2, Filter, Plus, RotateCcw, Search } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
+import { useFollowupTasks } from '../../hooks/useFollowups';
+import { useOperationalDate } from '../../hooks/useOperationalDate';
 import { useVisits } from '../../hooks/useVisits';
 import { useDataMode } from '../../hooks/useDataMode';
 import { dataService } from '../../services/data/dataService';
@@ -19,12 +21,30 @@ import {
   VoiceNoteControl,
 } from '../../components/common';
 import { VisitCard } from '../../components/dashboard/VisitCard';
+import { VisitExplanationPanel } from '../../components/dashboard/VisitExplanationPanel';
+import { FollowupTasksCard } from '../../components/household/FollowupTasksCard';
 
 export const VisitListPage: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { isOfflineSqlite } = useDataMode();
+  const { operationalDate } = useOperationalDate();
   const ashaId = user?.ashaId;
+
+  const {
+    tasks: followupTasks,
+    reminders: taskReminders,
+    missedReminders,
+    loading: tasksLoading,
+    error: tasksError,
+    createTask,
+    rescheduleTask,
+    completeTask,
+  } = useFollowupTasks({ ashaId });
+  const [showFollowupsPanel, setShowFollowupsPanel] = useState(false);
+  const [quickTaskDueDate, setQuickTaskDueDate] = useState(operationalDate);
+  const [quickTaskReason, setQuickTaskReason] = useState('');
+  const [creatingQuickTask, setCreatingQuickTask] = useState(false);
 
   const [viewMode, setViewMode] = useState<'pending' | 'completed'>('pending');
   const [priorityFilter, setPriorityFilter] = useState<VisitPriority | undefined>(undefined);
@@ -103,20 +123,12 @@ export const VisitListPage: React.FC = () => {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* Filters & Search Card */}
+    <div className="ss-page-stack">
+      {/* Top Section & Filters */}
       <Card padding={16} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 10,
-            flexWrap: 'wrap',
-          }}
-        >
+        <div className="ss-page-header">
           <div>
-            <h2 style={{ fontSize: 18 }}>Daily Visit List</h2>
+            <h2 style={{ fontSize: 19 }}>Daily Visit List</h2>
             <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 2 }}>
               Prioritized home visits for {data?.asha.asha_name || ashaId} ·{' '}
               {data ? `${filteredItems.length} of ${data.total_items} items` : 'Loading...'}
@@ -216,11 +228,34 @@ export const VisitListPage: React.FC = () => {
                 >
                   Completed ({data.completed_items_count})
                 </Button>
+                {isOfflineSqlite && (
+                  <Button
+                    size="sm"
+                    variant={showFollowupsPanel ? 'primary' : 'secondary'}
+                    onClick={() => setShowFollowupsPanel((v) => !v)}
+                  >
+                    Follow-up Tasks ({followupTasks.filter((t) => t.status !== 'COMPLETED').length})
+                  </Button>
+                )}
               </div>
             )}
           </div>
         )}
       </Card>
+
+      {isOfflineSqlite && (showFollowupsPanel || missedReminders.length > 0) && (
+        <FollowupTasksCard
+          defaultDueDate={operationalDate}
+          tasks={followupTasks}
+          reminders={taskReminders}
+          missedReminders={missedReminders}
+          loading={tasksLoading}
+          error={tasksError}
+          canCreate={false}
+          onRescheduleTask={rescheduleTask}
+          onCompleteTask={completeTask}
+        />
+      )}
 
       {/* Content States */}
       {loading && <LoadingSkeleton rows={4} height={116} />}
@@ -315,7 +350,7 @@ export const VisitListPage: React.FC = () => {
               <PriorityBadge priority={selectedVisit.priority} highRisk={selectedVisit.is_high_risk} />
               <StatusBadge status={selectedVisit.status} />
               {selectedVisit.completed_at && (
-                <span className="ss-badge ss-badge-p2">
+                <span className="ss-badge ss-badge-success">
                   <CheckCircle2 size={12} /> Completed
                 </span>
               )}
@@ -359,6 +394,10 @@ export const VisitListPage: React.FC = () => {
               </div>
             </div>
 
+            {selectedVisit.explanation && (
+              <VisitExplanationPanel explanation={selectedVisit.explanation} />
+            )}
+
             {selectedVisit.completed_at ? (
               <div className="ss-neu-inset" style={{ padding: 12, fontSize: 13 }}>
                 <strong>Completed At:</strong> {new Date(selectedVisit.completed_at).toLocaleString()}
@@ -370,7 +409,7 @@ export const VisitListPage: React.FC = () => {
               </div>
             ) : (
               isOfflineSqlite && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   <Input
                     label="Visit Completion Notes (Optional)"
                     placeholder="e.g. Verified ANC card and counselled on nutrition"
@@ -382,6 +421,66 @@ export const VisitListPage: React.FC = () => {
                     onInsertTranscript={setCompletionNotes}
                     disabled={completing}
                   />
+                  <div
+                    className="ss-neu-inset"
+                    style={{ padding: 10, display: 'flex', flexDirection: 'column', gap: 8 }}
+                  >
+                    <strong style={{ fontSize: 12.5, color: 'var(--text-heading)' }}>
+                      Or Schedule a Follow-up Task & Local Reminder
+                    </strong>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                      <Input
+                        label="Follow-up Date"
+                        type="date"
+                        value={quickTaskDueDate}
+                        onChange={(e) => setQuickTaskDueDate(e.target.value)}
+                      />
+                      <Input
+                        label="Follow-up Reason"
+                        placeholder="e.g. Revisit if beneficiary unavailable"
+                        value={quickTaskReason}
+                        onChange={(e) => setQuickTaskReason(e.target.value)}
+                      />
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        loading={creatingQuickTask}
+                        disabled={!quickTaskReason.trim() || !quickTaskDueDate.trim() || creatingQuickTask}
+                        leftIcon={<Plus size={14} />}
+                        onClick={async () => {
+                          if (!selectedVisit || !quickTaskReason.trim()) return;
+                          setCreatingQuickTask(true);
+                          setCompletionFeedback(null);
+                          try {
+                            await createTask({
+                              householdId: selectedVisit.household_id,
+                              memberId: selectedVisit.member_id,
+                              sourceRecordId: `${selectedVisit.member_id}::${selectedVisit.due_item}`,
+                              title: `Follow-up: ${selectedVisit.due_item} (${selectedVisit.member_name})`,
+                              dueDate: quickTaskDueDate,
+                              reason: quickTaskReason.trim(),
+                              enableReminder: true,
+                            });
+                            setQuickTaskReason('');
+                            setCompletionFeedback({
+                              kind: 'success',
+                              message: `Follow-up task scheduled for ${quickTaskDueDate} (saved offline & local reminder reconciled).`,
+                            });
+                          } catch (err) {
+                            setCompletionFeedback({
+                              kind: 'error',
+                              message:
+                                err instanceof Error ? err.message : 'Unable to create follow-up task.',
+                            });
+                          } finally {
+                            setCreatingQuickTask(false);
+                          }
+                        }}
+                      >
+                        Schedule Follow-up
+                      </Button>
+                    </div>
+                  </div>
                 </div>
               )
             )}
@@ -395,12 +494,16 @@ export const VisitListPage: React.FC = () => {
                   fontSize: 13,
                   borderColor:
                     completionFeedback.kind === 'error'
-                      ? 'var(--priority-1-border)'
-                      : 'var(--accent-soft-border)',
+                      ? 'var(--status-error-border)'
+                      : 'var(--status-success-border)',
                   background:
                     completionFeedback.kind === 'error'
-                      ? 'var(--priority-1-surface)'
-                      : 'var(--accent-gradient-soft)',
+                      ? 'var(--status-error-bg)'
+                      : 'var(--status-success-bg)',
+                  color:
+                    completionFeedback.kind === 'error'
+                      ? 'var(--status-error-text)'
+                      : 'var(--status-success-text)',
                 }}
               >
                 {completionFeedback.message}

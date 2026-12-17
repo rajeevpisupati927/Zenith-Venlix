@@ -31,7 +31,7 @@ def test_required_resources_and_gitignore():
 
     gitignore = (ROOT / ".gitignore").read_text(encoding="utf-8")
     lines = [line.strip() for line in gitignore.splitlines() if line.strip() and not line.strip().startswith("#")]
-    assert "data/" in lines
+    assert "data/" in lines or "/data/" in lines
     assert "*.csv" not in lines
 
 

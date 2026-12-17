@@ -3,6 +3,7 @@ package org.chandrapuri.swasthyasaathi;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
@@ -11,11 +12,14 @@ import android.media.AudioManager;
 import android.media.AudioRecord;
 import android.media.MediaRecorder;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
 
 import androidx.core.content.ContextCompat;
 
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
@@ -33,20 +37,23 @@ import org.vosk.Recognizer;
 import org.vosk.android.StorageService;
 
 import java.io.IOException;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Offline Telugu speech-to-text plugin backed strictly by Vosk (assets/vosk-model-small-te).
- * - Preloads the single shared Vosk Model asynchronously on load() with retry support on failure
+ * Offline multi-locale speech-to-text plugin backed strictly by Vosk (no cloud APIs).
+ * - Maps locale -> bundled assets folder -> unpacked directory (te-IN, en-IN, hi-IN)
+ * - Keeps at most ONE Vosk Model loaded in memory; closes previous model on locale switch
  * - Captures 16 kHz mono 16-bit PCM directly via AudioRecord (MIC source, 50ms chunks)
- * - Uses gentle bounded software RMS leveling for quiet speech instead of aggressive vendor DSP
- * - Tunes Kaldi endpointer delays so brief breathing pauses stay continuous across a sentence
- * - Handles AudioManager focus loss / phone calls / app backgrounding cleanly while preserving
- *   any already captured speech transcript before releasing AudioRecord & Recognizer
+ * - Uses gentle bounded software RMS leveling and Kaldi endpointer tuning
+ * - Resolves stopListening() once after recognizer.getFinalResult() arrives (with 1500 ms fallback)
+ * - Emits non-sensitive session diagnostics ("diag") for device testing without USB debugging
  */
 @CapacitorPlugin(
     name = "OfflineVoice",
@@ -59,10 +66,19 @@ import java.util.concurrent.TimeUnit;
 )
 public class OfflineVoicePlugin extends Plugin {
     private static final String TAG = "OfflineVoicePlugin";
-    private static final String MODEL_ASSET_DIR = "vosk-model-small-te";
-    private static final String MODEL_TARGET_DIR = "vosk_model_te";
+    private static final String DEFAULT_LOCALE = "te-IN";
     private static final int SAMPLE_RATE_HZ = 16000;
     private static final int CHUNK_SHORTS = 800; // 50 ms frames at 16 kHz
+    private static final long FINAL_RESULT_FALLBACK_MS = 1500L;
+
+    /** locale -> { assets folder, unpack target folder } */
+    private static final Map<String, String[]> LOCALE_MODELS = new LinkedHashMap<>();
+
+    static {
+        LOCALE_MODELS.put("te-IN", new String[] { "vosk-model-small-te", "vosk_model_te" });
+        LOCALE_MODELS.put("en-IN", new String[] { "vosk-model-small-en-in", "vosk_model_en_in" });
+        LOCALE_MODELS.put("hi-IN", new String[] { "vosk-model-small-hi", "vosk_model_hi" });
+    }
 
     // Gentle bounded software RMS leveling for quiet conversational speech without noise-gate clipping
     private static final double MIN_SPEECH_RMS = 140.0;
@@ -70,13 +86,21 @@ public class OfflineVoicePlugin extends Plugin {
     private static final double MAX_SOFT_GAIN = 3.2;
 
     private final ExecutorService captureExecutor = Executors.newSingleThreadExecutor();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Object modelLock = new Object();
+    private final Object stopLock = new Object();
+    private final AtomicLong sessionSeq = new AtomicLong(0);
 
     private volatile Model model;
+    private volatile String modelLocale = null;
+    private volatile String loadingLocale = null;
     private volatile String modelState = "idle"; // idle | loading | ready | error | missing
     private volatile String modelError = null;
     private volatile long lastModelLoadMs = -1L;
     private CompletableFuture<Model> modelLoadingFuture;
+
+    private volatile String activeLocale = DEFAULT_LOCALE;
+    private volatile String activeModelDir = LOCALE_MODELS.get(DEFAULT_LOCALE)[0];
 
     private volatile boolean isListening = false;
     private volatile boolean isPreparing = false;
@@ -88,6 +112,22 @@ public class OfflineVoicePlugin extends Plugin {
     private volatile String lastEmittedPartial = "";
     private volatile CountDownLatch captureDoneLatch;
     private volatile AudioRecord activeRecorder;
+
+    private PluginCall stopCallPending = null;
+    private long stopCallSessionId = -1L;
+    private long resolvedSessionId = -1L;
+    private volatile Runnable finalResultFallback = null;
+
+    // Session diagnostics (counts, timings, locale, modelDir only; never transcript text)
+    private volatile long activeSessionId = 0L;
+    private volatile long sessionStartMs = 0L;
+    private volatile long stopRequestedAtMs = -1L;
+    private volatile int partialCount = 0;
+    private volatile int partialMaxChars = 0;
+    private volatile int resultCount = 0;
+    private volatile int finalChars = 0;
+    private volatile long msStopToFinal = -1L;
+    private volatile boolean fallbackUsed = false;
 
     private AudioManager audioManager;
     private AudioFocusRequest audioFocusRequest;
@@ -104,51 +144,112 @@ public class OfflineVoicePlugin extends Plugin {
     public void load() {
         LibVosk.setLogLevel(LogLevel.WARNINGS);
         audioManager = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
-        warmupModelAsync();
+        if (isModelBundled(DEFAULT_LOCALE)) {
+            warmupModelAsync(DEFAULT_LOCALE);
+        } else {
+            synchronized (modelLock) {
+                modelState = "missing";
+                modelError = "Bundled offline Telugu speech model (vosk-model-small-te) is missing.";
+            }
+        }
     }
 
-    private CompletableFuture<Model> warmupModelAsync() {
+    private boolean isDebuggableBuild() {
+        try {
+            Context ctx = getContext();
+            return ctx != null
+                && (ctx.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static String normaliseLocale(String requested) {
+        if (requested == null || requested.trim().isEmpty()) return DEFAULT_LOCALE;
+        String r = requested.trim();
+        for (String key : LOCALE_MODELS.keySet()) {
+            if (key.equalsIgnoreCase(r)) return key;
+        }
+        return null;
+    }
+
+    private static String languageName(String locale) {
+        if ("en-IN".equals(locale)) return "English";
+        if ("hi-IN".equals(locale)) return "Hindi";
+        return "Telugu";
+    }
+
+    private void closeModelLocked() {
+        if (model != null) {
+            try {
+                model.close();
+            } catch (Exception ignored) {
+            }
+            model = null;
+            modelLocale = null;
+        }
+    }
+
+    private CompletableFuture<Model> warmupModelAsync(final String locale) {
+        final String[] dirs = LOCALE_MODELS.get(locale);
         synchronized (modelLock) {
-            if (model != null) {
+            if (model != null && locale.equals(modelLocale)) {
                 modelState = "ready";
                 return CompletableFuture.completedFuture(model);
             }
-            if (modelLoadingFuture != null && !modelLoadingFuture.isCompletedExceptionally()) {
+            if (modelLoadingFuture != null
+                && locale.equals(loadingLocale)
+                && !modelLoadingFuture.isCompletedExceptionally()) {
                 return modelLoadingFuture;
             }
-            if (!isModelBundled()) {
+            if (dirs == null || !isModelBundled(locale)) {
                 modelState = "missing";
-                modelError = "Bundled offline Telugu speech model (vosk-model-small-te) is missing.";
+                modelError = "The offline " + languageName(locale) + " speech model ("
+                    + (dirs != null ? dirs[0] : locale) + ") is missing.";
                 CompletableFuture<Model> failed = new CompletableFuture<>();
                 failed.completeExceptionally(new IOException(modelError));
                 return failed;
             }
+
+            // Keep only ONE Vosk model in memory at a time (~300 MB RAM each).
+            if (model != null && !locale.equals(modelLocale)) {
+                Log.i(TAG, "Switching Vosk model from " + modelLocale + " to " + locale + "; closing old model.");
+                closeModelLocked();
+            }
+
             modelState = "loading";
+            loadingLocale = locale;
             modelError = null;
             final long t0 = SystemClock.elapsedRealtime();
             CompletableFuture<Model> future = new CompletableFuture<>();
             modelLoadingFuture = future;
             StorageService.unpack(
                 getContext(),
-                MODEL_ASSET_DIR,
-                MODEL_TARGET_DIR,
+                dirs[0],
+                dirs[1],
                 (Model unpackedModel) -> {
                     synchronized (modelLock) {
+                        if (model != null && model != unpackedModel) {
+                            closeModelLocked();
+                        }
                         model = unpackedModel;
+                        modelLocale = locale;
+                        loadingLocale = null;
                         modelState = "ready";
                         modelError = null;
                         lastModelLoadMs = SystemClock.elapsedRealtime() - t0;
                     }
-                    Log.i(TAG, "Preloaded Telugu Vosk model in " + lastModelLoadMs + " ms");
+                    Log.i(TAG, "Preloaded " + locale + " Vosk model (" + dirs[0] + ") in " + lastModelLoadMs + " ms");
                     future.complete(unpackedModel);
                 },
                 (IOException exception) -> {
-                    Log.e(TAG, "Failed to unpack Telugu Vosk model", exception);
+                    Log.e(TAG, "Failed to unpack Vosk model for " + locale, exception);
                     synchronized (modelLock) {
                         modelState = "error";
+                        loadingLocale = null;
                         modelError = exception.getMessage() != null
                             ? exception.getMessage()
-                            : "Unable to load bundled Telugu speech model.";
+                            : "Unable to load bundled " + languageName(locale) + " speech model.";
                         if (modelLoadingFuture == future) {
                             modelLoadingFuture = null;
                         }
@@ -165,9 +266,11 @@ public class OfflineVoicePlugin extends Plugin {
         return pm != null && pm.hasSystemFeature(PackageManager.FEATURE_MICROPHONE);
     }
 
-    private boolean isModelBundled() {
+    private boolean isModelBundled(String locale) {
+        String[] dirs = LOCALE_MODELS.get(locale);
+        if (dirs == null) return false;
         try {
-            String[] entries = getContext().getAssets().list(MODEL_ASSET_DIR);
+            String[] entries = getContext().getAssets().list(dirs[0]);
             return entries != null && entries.length > 0;
         } catch (IOException e) {
             return false;
@@ -176,15 +279,26 @@ public class OfflineVoicePlugin extends Plugin {
 
     @PluginMethod
     public void getCapabilities(PluginCall call) {
-        JSObject ret = new JSObject();
+        String locale = normaliseLocale(call.getString("locale", DEFAULT_LOCALE));
+        if (locale == null) locale = DEFAULT_LOCALE;
+        String[] dirs = LOCALE_MODELS.get(locale);
         boolean hasMic = hasMicrophoneFeature();
-        boolean hasModel = isModelBundled();
+        boolean hasModel = isModelBundled(locale);
         PermissionState micState = getPermissionState("microphone");
+
+        JSArray available = new JSArray();
+        for (String key : LOCALE_MODELS.keySet()) {
+            if (isModelBundled(key)) {
+                available.put(key);
+            }
+        }
+
+        JSObject ret = new JSObject();
         ret.put("supported", hasMic && hasModel);
         ret.put("hasMicrophone", hasMic);
         ret.put("modelBundled", hasModel);
-        ret.put("modelPreloaded", model != null);
-        ret.put("modelState", hasModel ? modelState : "missing");
+        ret.put("modelPreloaded", model != null && locale.equals(modelLocale));
+        ret.put("modelState", hasModel ? (locale.equals(modelLocale) || locale.equals(loadingLocale) ? modelState : "idle") : "missing");
         if (modelError != null) {
             ret.put("modelError", modelError);
         }
@@ -192,25 +306,36 @@ public class OfflineVoicePlugin extends Plugin {
             ret.put("modelLoadMs", lastModelLoadMs);
         }
         ret.put("permissionState", micState.toString().toLowerCase());
-        ret.put("locale", "te-IN");
+        ret.put("locale", locale);
+        ret.put("availableLocales", available);
         ret.put("engine", "vosk-offline");
-        ret.put("modelDir", MODEL_ASSET_DIR);
+        ret.put("modelDir", dirs[0]);
         call.resolve(ret);
     }
 
     @PluginMethod
     public void preloadModel(PluginCall call) {
-        if (!isModelBundled()) {
-            rejectTyped(call, "model_missing", "Bundled offline Telugu speech model (vosk-model-small-te) is missing.");
+        String locale = normaliseLocale(call.getString("locale", DEFAULT_LOCALE));
+        if (locale == null) {
+            rejectTyped(call, "unsupported_locale", "Voice input supports only: " + LOCALE_MODELS.keySet() + ".");
             return;
         }
-        warmupModelAsync().whenComplete((loaded, err) -> {
+        if (!isModelBundled(locale)) {
+            rejectTyped(
+                call,
+                "model_missing",
+                "Bundled offline " + languageName(locale) + " speech model (" + LOCALE_MODELS.get(locale)[0] + ") is missing."
+            );
+            return;
+        }
+        warmupModelAsync(locale).whenComplete((loaded, err) -> {
             if (err != null || loaded == null) {
                 rejectTyped(call, "model_missing", modelError != null ? modelError : "Model preload failed.");
                 return;
             }
             JSObject ok = new JSObject();
             ok.put("ready", true);
+            ok.put("locale", locale);
             ok.put("modelLoadMs", lastModelLoadMs);
             call.resolve(ok);
         });
@@ -218,18 +343,35 @@ public class OfflineVoicePlugin extends Plugin {
 
     @PluginMethod
     public void startListening(PluginCall call) {
+        String locale = normaliseLocale(call.getString("locale", DEFAULT_LOCALE));
+        if (locale == null) {
+            rejectTyped(
+                call,
+                "unsupported_locale",
+                "Voice input supports only: " + LOCALE_MODELS.keySet() + "."
+            );
+            return;
+        }
         if (!hasMicrophoneFeature()) {
             rejectTyped(call, "device_unsupported", "This device does not have a supported microphone.");
             return;
         }
-        if (!isModelBundled()) {
-            rejectTyped(call, "model_missing", "Bundled offline Telugu speech model (vosk-model-small-te) is missing.");
+        if (!isModelBundled(locale)) {
+            rejectTyped(
+                call,
+                "model_missing",
+                "The offline " + languageName(locale) + " speech model ("
+                    + LOCALE_MODELS.get(locale)[0] + ") is not bundled in this build."
+            );
             return;
         }
         if (isListening || isPreparing) {
             rejectTyped(call, "already_listening", "Offline voice recognition is already active.");
             return;
         }
+
+        activeLocale = locale;
+        activeModelDir = LOCALE_MODELS.get(locale)[0];
 
         if (getPermissionState("microphone") != PermissionState.GRANTED
             || ContextCompat.checkSelfPermission(getContext(), Manifest.permission.RECORD_AUDIO)
@@ -238,7 +380,7 @@ public class OfflineVoicePlugin extends Plugin {
             return;
         }
 
-        beginModelAndRecognition(call);
+        beginModelAndRecognition(call, locale);
     }
 
     @PermissionCallback
@@ -249,51 +391,82 @@ public class OfflineVoicePlugin extends Plugin {
             rejectTyped(
                 call,
                 "permission_denied",
-                "Microphone permission is required for offline Telugu voice input. You can still type notes manually."
+                "Microphone permission is required for offline voice input. You can still type notes manually."
             );
             return;
         }
-        beginModelAndRecognition(call);
+        String locale = normaliseLocale(call.getString("locale", activeLocale));
+        if (locale == null) locale = DEFAULT_LOCALE;
+        activeLocale = locale;
+        activeModelDir = LOCALE_MODELS.get(locale)[0];
+        beginModelAndRecognition(call, locale);
     }
 
-    private void beginModelAndRecognition(PluginCall call) {
-        isPreparing = true;
-        cancelled = false;
-        stopRequested = false;
+    private void resetSessionState(long sessionId, String locale) {
+        activeSessionId = sessionId;
+        sessionStartMs = SystemClock.elapsedRealtime();
+        stopRequestedAtMs = -1L;
+        partialCount = 0;
+        partialMaxChars = 0;
+        resultCount = 0;
+        finalChars = 0;
+        msStopToFinal = -1L;
+        fallbackUsed = false;
         synchronized (finalBuffer) {
             finalBuffer.setLength(0);
         }
         lastPartial = "";
         lastEmittedPartial = "";
+        synchronized (stopLock) {
+            stopCallPending = null;
+            stopCallSessionId = -1L;
+            resolvedSessionId = -1L;
+        }
+        cancelFinalResultFallback();
+        Log.i(TAG, "Start session #" + sessionId + " locale=" + locale + " modelDir=" + activeModelDir);
+    }
 
-        Model readyModel = model;
+    private void beginModelAndRecognition(PluginCall call, final String locale) {
+        final long sessionId = sessionSeq.incrementAndGet();
+        isPreparing = true;
+        cancelled = false;
+        stopRequested = false;
+        resetSessionState(sessionId, locale);
+
+        Model readyModel;
+        synchronized (modelLock) {
+            readyModel = (model != null && locale.equals(modelLocale)) ? model : null;
+        }
         if (readyModel != null) {
-            startCaptureWorker(readyModel, call);
+            startCaptureWorker(readyModel, call, sessionId, locale);
             return;
         }
 
         emitState("loading_model");
-        warmupModelAsync().whenComplete((loadedModel, throwable) -> {
+        warmupModelAsync(locale).whenComplete((loadedModel, throwable) -> {
             if (throwable != null || loadedModel == null) {
                 isPreparing = false;
-                String msg = modelError != null ? modelError : "Unable to load bundled offline Telugu speech model.";
+                String msg = modelError != null
+                    ? modelError
+                    : "Unable to load bundled offline " + languageName(locale) + " speech model.";
+                Log.e(TAG, "Model load error for locale=" + locale + ": " + msg);
                 emitError("model_missing", msg);
                 rejectTyped(call, "model_missing", msg);
                 return;
             }
-            if (cancelled || stopRequested) {
+            if (cancelled || stopRequested || sessionSeq.get() != sessionId) {
                 isPreparing = false;
+                Log.i(TAG, "Session #" + sessionId + " cancelled/stopped while model was loading; aborting capture.");
                 emitState("stopped");
-                call.resolve(buildResultPayload("", false, null));
+                call.resolve(buildResultPayload("", true, null, buildDiag()));
                 return;
             }
-            startCaptureWorker(loadedModel, call);
+            startCaptureWorker(loadedModel, call, sessionId, locale);
         });
     }
 
     @SuppressLint("MissingPermission")
     private AudioRecord createBestAudioRecord(int minBufBytes) {
-        // Generous ring buffer (~400ms) avoids hardware overruns during UI/GC without delaying 50ms reads
         int recBufBytes = Math.max(minBufBytes * 2, CHUNK_SHORTS * 2 * 8);
         int[] sources = new int[] {
             MediaRecorder.AudioSource.MIC,
@@ -385,12 +558,25 @@ public class OfflineVoicePlugin extends Plugin {
         return nextGain;
     }
 
-    private void startCaptureWorker(Model loadedModel, PluginCall startCall) {
+    private void startCaptureWorker(
+        final Model loadedModel,
+        final PluginCall startCall,
+        final long sessionId,
+        final String locale
+    ) {
         final CountDownLatch doneLatch = new CountDownLatch(1);
         captureDoneLatch = doneLatch;
         final long startReqMs = SystemClock.elapsedRealtime();
 
         captureExecutor.execute(() -> {
+            if (cancelled || stopRequested || sessionSeq.get() != sessionId) {
+                isPreparing = false;
+                doneLatch.countDown();
+                emitState("stopped");
+                startCall.resolve(buildResultPayload("", true, null, buildDiag()));
+                return;
+            }
+
             AudioRecord recorder = null;
             Recognizer recognizer = null;
             boolean resolvedStart = false;
@@ -415,7 +601,6 @@ public class OfflineVoicePlugin extends Plugin {
 
                 recognizer = new Recognizer(loadedModel, (float) SAMPLE_RATE_HZ);
                 try {
-                    // Keep beam/LM alive across brief 0.5-1.1s mid-sentence pauses
                     recognizer.setEndpointerDelays(5.0f, 1.2f, 25.0f);
                 } catch (Throwable ignored) {
                 }
@@ -426,6 +611,14 @@ public class OfflineVoicePlugin extends Plugin {
                     throw new IOException("Microphone audio stream failed to start recording.");
                 }
 
+                if (cancelled || stopRequested || sessionSeq.get() != sessionId) {
+                    isPreparing = false;
+                    emitState("stopped");
+                    startCall.resolve(buildResultPayload("", true, null, buildDiag()));
+                    resolvedStart = true;
+                    return;
+                }
+
                 long micInitMs = SystemClock.elapsedRealtime() - startReqMs;
                 isPreparing = false;
                 isListening = true;
@@ -433,14 +626,14 @@ public class OfflineVoicePlugin extends Plugin {
 
                 JSObject ok = new JSObject();
                 ok.put("started", true);
-                ok.put("locale", "te-IN");
+                ok.put("locale", locale);
                 ok.put("micInitMs", micInitMs);
                 ok.put("modelLoadMs", lastModelLoadMs);
                 startCall.resolve(ok);
                 resolvedStart = true;
 
                 short[] pcmBuf = new short[CHUNK_SHORTS];
-                while (!stopRequested && !cancelled) {
+                while (!stopRequested && !cancelled && sessionSeq.get() == sessionId) {
                     int readShorts = recorder.read(pcmBuf, 0, pcmBuf.length);
                     if (readShorts < 0) {
                         if (stopRequested || cancelled) break;
@@ -453,22 +646,42 @@ public class OfflineVoicePlugin extends Plugin {
                     smoothGain = applySoftRmsGain(pcmBuf, readShorts, smoothGain);
 
                     boolean phraseCommitted = recognizer.acceptWaveForm(pcmBuf, readShorts);
+                    long elapsedMs = SystemClock.elapsedRealtime() - sessionStartMs;
                     if (phraseCommitted) {
                         String text = extractJsonField(recognizer.getResult(), "text");
                         if (!text.isEmpty()) {
+                            resultCount++;
                             appendFinalSegment(text);
                             lastPartial = "";
                             if (firstPartialMs < 0) {
-                                firstPartialMs = SystemClock.elapsedRealtime() - startReqMs;
+                                firstPartialMs = elapsedMs;
+                            }
+                            if (isDebuggableBuild()) {
+                                Log.d(TAG, "onResult #" + resultCount + " (" + elapsedMs + "ms, "
+                                    + text.length() + " chars): " + text);
+                            } else {
+                                Log.i(TAG, "onResult #" + resultCount + " (" + elapsedMs + "ms, "
+                                    + text.length() + " chars)");
                             }
                             emitPartialIfChanged(collectTranscript());
                         }
                     } else {
                         String partial = extractJsonField(recognizer.getPartialResult(), "partial");
                         if (!partial.isEmpty()) {
+                            partialCount++;
+                            if (partial.length() > partialMaxChars) {
+                                partialMaxChars = partial.length();
+                            }
                             lastPartial = partial;
                             if (firstPartialMs < 0) {
-                                firstPartialMs = SystemClock.elapsedRealtime() - startReqMs;
+                                firstPartialMs = elapsedMs;
+                            }
+                            if (isDebuggableBuild()) {
+                                Log.d(TAG, "onPartial #" + partialCount + " (" + elapsedMs + "ms, "
+                                    + partial.length() + " chars): " + partial);
+                            } else {
+                                Log.d(TAG, "onPartial #" + partialCount + " (" + elapsedMs + "ms, "
+                                    + partial.length() + " chars)");
                             }
                             emitPartialIfChanged(collectTranscript());
                         }
@@ -480,36 +693,52 @@ public class OfflineVoicePlugin extends Plugin {
                 } catch (Exception ignored) {
                 }
 
-                if (!cancelled) {
+                if (!cancelled && sessionSeq.get() == sessionId) {
                     String tail = extractJsonField(recognizer.getFinalResult(), "text");
+                    long finalAtMs = SystemClock.elapsedRealtime();
+                    finalChars = tail.length();
+                    msStopToFinal = stopRequestedAtMs >= 0L
+                        ? Math.max(0L, finalAtMs - stopRequestedAtMs)
+                        : 0L;
                     if (!tail.isEmpty()) {
                         appendFinalSegment(tail);
-                        lastPartial = "";
                     }
-                }
+                    // Final result supersedes the trailing partial of the same utterance.
+                    lastPartial = "";
+                    if (isDebuggableBuild()) {
+                        Log.i(TAG, "onFinalResult session #" + sessionId + " msStopToFinal="
+                            + msStopToFinal + "ms finalChars=" + finalChars + " text=" + tail);
+                    } else {
+                        Log.i(TAG, "onFinalResult session #" + sessionId + " msStopToFinal="
+                            + msStopToFinal + "ms finalChars=" + finalChars);
+                    }
 
-                isListening = false;
-                if (!cancelled) {
                     String full = collectTranscript();
                     JSObject metrics = new JSObject();
                     metrics.put("micInitMs", micInitMs);
                     metrics.put("modelLoadMs", lastModelLoadMs);
                     metrics.put("firstPartialMs", firstPartialMs);
                     metrics.put("framesRead", framesRead);
-                    emitState("stopped");
-                    notifyListeners("voiceResult", buildResultPayload(full, true, metrics));
+                    if (stopRequestedAtMs >= 0L) {
+                        metrics.put("stopFlushMs", msStopToFinal);
+                    }
+                    resolvePendingStop(sessionId, full, metrics);
                 }
             } catch (Exception e) {
+                cancelFinalResultFallback();
                 isPreparing = false;
                 isListening = false;
-                Log.e(TAG, "Offline speech capture error", e);
+                Log.e(TAG, "Offline speech capture error on session #" + sessionId, e);
                 String msg = e.getMessage() != null ? e.getMessage() : "Offline speech recognition error.";
+                emitError("recognition_error", resolvedStart ? msg : ("Unable to start offline speech recognition: " + msg));
                 if (!resolvedStart) {
-                    emitError("recognition_error", "Unable to start offline speech recognition: " + msg);
                     rejectTyped(startCall, "recognition_error", "Unable to start offline speech recognition: " + msg);
                 } else if (!cancelled) {
-                    emitError("recognition_error", msg);
                     emitState("stopped");
+                    PluginCall pending = takePendingStopForSession(sessionId);
+                    if (pending != null) {
+                        rejectTyped(pending, "recognition_error", msg);
+                    }
                 }
             } finally {
                 activeRecorder = null;
@@ -555,42 +784,55 @@ public class OfflineVoicePlugin extends Plugin {
     @PluginMethod
     public void stopListening(PluginCall call) {
         if (!isListening && !isPreparing) {
-            call.resolve(buildResultPayload(collectTranscript(), true, null));
+            Log.i(TAG, "stopListening called while idle; returning collected buffer.");
+            call.resolve(buildResultPayload(collectTranscript(), true, null, buildDiag()));
             return;
         }
-        final long tStop = SystemClock.elapsedRealtime();
-        stopActiveCaptureAndEmit();
+        if (isPreparing && activeRecorder == null) {
+            // Stopped while the model was still unpacking/initializing; abort capture start cleanly.
+            cancelled = true;
+            stopRequested = true;
+            isPreparing = false;
+            sessionSeq.incrementAndGet();
+            cancelFinalResultFallback();
+            Log.i(TAG, "stopListening called while loading model; cancelled cleanly with empty result.");
+            emitState("stopped");
+            call.resolve(buildResultPayload("", true, null, buildDiag()));
+            return;
+        }
+
+        final long curSession = activeSessionId;
+        stopRequestedAtMs = SystemClock.elapsedRealtime();
+        Log.i(TAG, "stopListening called for session #" + curSession + " (arming "
+            + FINAL_RESULT_FALLBACK_MS + " ms fallback).");
+
+        synchronized (stopLock) {
+            stopCallPending = call;
+            stopCallSessionId = curSession;
+        }
+        // Arm fallback BEFORE stopping capture so onFinalResult can always cancel it.
+        scheduleFinalResultFallback(call, curSession);
         emitState("stopping");
-
-        CountDownLatch latch = captureDoneLatch;
-        if (latch != null) {
-            new Thread(() -> {
-                try {
-                    latch.await(2000, TimeUnit.MILLISECONDS);
-                } catch (InterruptedException ignored) {
-                }
-                isListening = false;
-                String transcript = collectTranscript();
-                JSObject metrics = new JSObject();
-                metrics.put("stopFlushMs", SystemClock.elapsedRealtime() - tStop);
-                metrics.put("modelLoadMs", lastModelLoadMs);
-                emitState("stopped");
-                call.resolve(buildResultPayload(transcript, true, metrics));
-            }, "OfflineVoiceStopWait").start();
-            return;
-        }
-
-        isListening = false;
-        emitState("stopped");
-        call.resolve(buildResultPayload(collectTranscript(), true, null));
+        stopActiveCaptureAndEmit();
     }
 
     @PluginMethod
     public void cancelListening(PluginCall call) {
+        final long oldSession = activeSessionId;
+        sessionSeq.incrementAndGet();
         cancelled = true;
         stopRequested = true;
         isPreparing = false;
         isListening = false;
+        cancelFinalResultFallback();
+
+        PluginCall pending = takePendingStopAny();
+        synchronized (finalBuffer) {
+            finalBuffer.setLength(0);
+        }
+        lastPartial = "";
+        lastEmittedPartial = "";
+
         AudioRecord rec = activeRecorder;
         if (rec != null) {
             try {
@@ -600,11 +842,6 @@ public class OfflineVoicePlugin extends Plugin {
             } catch (Exception ignored) {
             }
         }
-        synchronized (finalBuffer) {
-            finalBuffer.setLength(0);
-        }
-        lastPartial = "";
-        lastEmittedPartial = "";
 
         CountDownLatch latch = captureDoneLatch;
         if (latch != null) {
@@ -613,18 +850,102 @@ public class OfflineVoicePlugin extends Plugin {
             } catch (InterruptedException ignored) {
             }
         }
+
+        Log.i(TAG, "cancelListening completed for session #" + oldSession);
         emitState("stopped");
+        if (pending != null) {
+            pending.resolve(buildResultPayload("", true, null, buildDiag()));
+        }
         JSObject ret = new JSObject();
         ret.put("cancelled", true);
         call.resolve(ret);
     }
 
+    private void scheduleFinalResultFallback(final PluginCall forStop, final long forSession) {
+        cancelFinalResultFallback();
+        Runnable r = () -> {
+            finalResultFallback = null;
+            synchronized (stopLock) {
+                if (stopCallPending != forStop || stopCallSessionId != forSession || resolvedSessionId == forSession) {
+                    return;
+                }
+            }
+            fallbackUsed = true;
+            msStopToFinal = -1L;
+            String partialTranscript = collectTranscript();
+            Log.w(TAG, "Final result fallback fired after " + FINAL_RESULT_FALLBACK_MS
+                + " ms on session #" + forSession + " (chars=" + partialTranscript.length() + ").");
+            JSObject metrics = new JSObject();
+            metrics.put("stopFlushMs", FINAL_RESULT_FALLBACK_MS);
+            metrics.put("modelLoadMs", lastModelLoadMs);
+            resolvePendingStop(forSession, partialTranscript, metrics);
+        };
+        finalResultFallback = r;
+        mainHandler.postDelayed(r, FINAL_RESULT_FALLBACK_MS);
+    }
+
+    private void cancelFinalResultFallback() {
+        Runnable r = finalResultFallback;
+        if (r != null) {
+            mainHandler.removeCallbacks(r);
+            finalResultFallback = null;
+        }
+    }
+
+    private PluginCall takePendingStopForSession(long sessionId) {
+        synchronized (stopLock) {
+            if (stopCallSessionId == sessionId) {
+                PluginCall p = stopCallPending;
+                stopCallPending = null;
+                stopCallSessionId = -1L;
+                return p;
+            }
+            return null;
+        }
+    }
+
+    private PluginCall takePendingStopAny() {
+        synchronized (stopLock) {
+            PluginCall p = stopCallPending;
+            stopCallPending = null;
+            stopCallSessionId = -1L;
+            return p;
+        }
+    }
+
+    /** Emits voiceResult and resolves stopListening() at most once per session. */
+    private void resolvePendingStop(long sessionId, String transcript, JSObject metrics) {
+        cancelFinalResultFallback();
+        PluginCall pending;
+        synchronized (stopLock) {
+            if (resolvedSessionId == sessionId) {
+                return;
+            }
+            resolvedSessionId = sessionId;
+            if (stopCallSessionId == sessionId) {
+                pending = stopCallPending;
+                stopCallPending = null;
+                stopCallSessionId = -1L;
+            } else {
+                pending = null;
+            }
+        }
+        isListening = false;
+        isPreparing = false;
+        JSObject resultPayload = buildResultPayload(transcript, true, metrics, buildDiag());
+        emitState("stopped");
+        notifyListeners("voiceResult", resultPayload);
+        if (pending != null) {
+            pending.resolve(resultPayload);
+        }
+    }
+
     @Override
     protected void handleOnPause() {
         super.handleOnPause();
-        // Gracefully flush and stop active microphone capture on screen lock, call, or app switch
         if (isListening || isPreparing) {
             Log.i(TAG, "App paused during voice capture; stopping cleanly and preserving transcript.");
+            stopRequestedAtMs = SystemClock.elapsedRealtime();
             stopActiveCaptureAndEmit();
         }
     }
@@ -632,8 +953,10 @@ public class OfflineVoicePlugin extends Plugin {
     @Override
     protected void handleOnDestroy() {
         super.handleOnDestroy();
+        sessionSeq.incrementAndGet();
         cancelled = true;
         stopRequested = true;
+        cancelFinalResultFallback();
         AudioRecord rec = activeRecorder;
         if (rec != null) {
             try {
@@ -649,13 +972,7 @@ public class OfflineVoicePlugin extends Plugin {
             }
         }
         synchronized (modelLock) {
-            if (model != null) {
-                try {
-                    model.close();
-                } catch (Exception ignored) {
-                }
-                model = null;
-            }
+            closeModelLocked();
         }
         captureExecutor.shutdownNow();
     }
@@ -685,6 +1002,19 @@ public class OfflineVoicePlugin extends Plugin {
         notifyListeners("voicePartial", payload);
     }
 
+    private JSObject buildDiag() {
+        JSObject diag = new JSObject();
+        diag.put("partialCount", partialCount);
+        diag.put("partialMaxChars", partialMaxChars);
+        diag.put("resultCount", resultCount);
+        diag.put("finalChars", finalChars);
+        diag.put("msStopToFinal", msStopToFinal);
+        diag.put("fallbackUsed", fallbackUsed);
+        diag.put("locale", activeLocale);
+        diag.put("modelDir", activeModelDir);
+        return diag;
+    }
+
     private static String combineText(String a, String b) {
         String left = a == null ? "" : a.trim();
         String right = b == null ? "" : b.trim();
@@ -703,15 +1033,18 @@ public class OfflineVoicePlugin extends Plugin {
         }
     }
 
-    private JSObject buildResultPayload(String transcript, boolean isFinal, JSObject metrics) {
+    private JSObject buildResultPayload(String transcript, boolean isFinal, JSObject metrics, JSObject diag) {
         String clean = transcript == null ? "" : transcript.trim();
         JSObject obj = new JSObject();
         obj.put("transcript", clean);
         obj.put("isFinal", isFinal);
         obj.put("isEmpty", clean.isEmpty());
-        obj.put("locale", "te-IN");
+        obj.put("locale", activeLocale);
         if (metrics != null) {
             obj.put("metrics", metrics);
+        }
+        if (diag != null) {
+            obj.put("diag", diag);
         }
         return obj;
     }

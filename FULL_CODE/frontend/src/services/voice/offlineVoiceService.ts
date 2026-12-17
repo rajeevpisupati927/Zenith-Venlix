@@ -1,13 +1,28 @@
 /**
- * Offline Telugu Voice Input Service (HC-05 Stretch Goal Part 1).
+ * Offline Voice Input Service (HC-05 Stretch Goal Part 1).
  * Bridges strictly to the native Android Vosk plugin (`OfflineVoice`) using
- * the bundled `vosk-model-small-te` acoustic/language model. Never calls cloud APIs.
+ * per-locale bundled Vosk acoustic/language models. Never calls cloud APIs.
  */
 
 import { Capacitor, PluginListenerHandle, registerPlugin } from '@capacitor/core';
 
+export type VoiceLocale = 'te-IN' | 'en-IN' | 'hi-IN';
+
+export const VOICE_LOCALES: ReadonlyArray<{ code: VoiceLocale; label: string }> = [
+  { code: 'te-IN', label: 'Telugu' },
+  { code: 'en-IN', label: 'English' },
+  { code: 'hi-IN', label: 'Hindi' },
+];
+
+export const DEFAULT_VOICE_LOCALE: VoiceLocale = 'te-IN';
+
+export function voiceLocaleLabel(code: string): string {
+  return VOICE_LOCALES.find((l) => l.code === code)?.label ?? code;
+}
+
 export type VoiceErrorCode =
   | 'permission_denied'
+  | 'unsupported_locale'
   | 'model_missing'
   | 'device_unsupported'
   | 'empty_recording'
@@ -24,7 +39,9 @@ export interface VoiceCapabilities {
   modelLoadMs?: number;
   permissionState: string;
   locale: string;
+  availableLocales?: string[];
   engine: string;
+  modelDir?: string;
   reason?: string;
 }
 
@@ -36,12 +53,24 @@ export interface VoiceMetrics {
   framesRead?: number;
 }
 
+export interface VoiceDiagnostics {
+  partialCount: number;
+  partialMaxChars: number;
+  resultCount: number;
+  finalChars: number;
+  msStopToFinal: number;
+  fallbackUsed: boolean;
+  locale: string;
+  modelDir: string;
+}
+
 export interface VoiceStopResult {
   transcript: string;
   isFinal: boolean;
   isEmpty: boolean;
   locale: string;
   metrics?: VoiceMetrics;
+  diag?: VoiceDiagnostics;
 }
 
 export interface WordErrorRateResult {
@@ -146,8 +175,8 @@ export function computeWordErrorRate(reference: string, hypothesis: string): Wor
 }
 
 interface OfflineVoicePluginContract {
-  getCapabilities(): Promise<VoiceCapabilities>;
-  preloadModel(): Promise<{ ready: boolean; modelLoadMs?: number }>;
+  getCapabilities(options?: { locale?: string }): Promise<VoiceCapabilities>;
+  preloadModel(options?: { locale?: string }): Promise<{ ready: boolean; locale?: string; modelLoadMs?: number }>;
   startListening(options?: { locale?: string }): Promise<{
     started: boolean;
     locale: string;
@@ -190,9 +219,10 @@ export function normalizePluginError(err: unknown): OfflineVoiceError {
   if (err instanceof OfflineVoiceError) return err;
   const anyErr = err as { code?: string; message?: string } | undefined;
   const rawCode = String(anyErr?.code || '');
-  const msg = String(anyErr?.message || 'Offline Telugu voice recognition error.');
+  const msg = String(anyErr?.message || 'Offline voice recognition error.');
   const known: VoiceErrorCode[] = [
     'permission_denied',
+    'unsupported_locale',
     'model_missing',
     'device_unsupported',
     'empty_recording',
@@ -220,7 +250,7 @@ export const offlineVoiceService = {
     }
   },
 
-  async getCapabilities(): Promise<VoiceCapabilities> {
+  async getCapabilities(locale: VoiceLocale = DEFAULT_VOICE_LOCALE): Promise<VoiceCapabilities> {
     if (!this.isNativeSupported()) {
       return {
         supported: false,
@@ -229,35 +259,36 @@ export const offlineVoiceService = {
         modelPreloaded: false,
         modelState: 'missing',
         permissionState: 'unavailable',
-        locale: 'te-IN',
+        locale,
+        availableLocales: [],
         engine: 'vosk-offline-android-only',
         reason:
-          'Offline Telugu speech recognition runs on Android with the bundled Vosk model. Please type notes manually here.',
+          'Offline speech recognition runs on Android with the bundled Vosk models. Please type notes manually here.',
       };
     }
-    return OfflineVoice.getCapabilities();
+    return OfflineVoice.getCapabilities({ locale });
   },
 
-  async preloadModel(): Promise<{ ready: boolean; modelLoadMs?: number }> {
+  async preloadModel(locale: VoiceLocale = DEFAULT_VOICE_LOCALE): Promise<{ ready: boolean; modelLoadMs?: number }> {
     if (!this.isNativeSupported()) {
       return { ready: false };
     }
     try {
-      return await OfflineVoice.preloadModel();
+      return await OfflineVoice.preloadModel({ locale });
     } catch (err) {
       throw normalizePluginError(err);
     }
   },
 
-  async startListening(): Promise<{ started: boolean; locale: string }> {
+  async startListening(locale: VoiceLocale = DEFAULT_VOICE_LOCALE): Promise<{ started: boolean; locale: string }> {
     if (!this.isNativeSupported()) {
       throw new OfflineVoiceError(
         'device_unsupported',
-        'Offline Telugu speech recognition is available only on the Android app. Please enter notes manually.',
+        'Offline speech recognition is available only on the Android app. Please enter notes manually.',
       );
     }
     try {
-      return await OfflineVoice.startListening({ locale: 'te-IN' });
+      return await OfflineVoice.startListening({ locale });
     } catch (err) {
       throw normalizePluginError(err);
     }
@@ -265,7 +296,7 @@ export const offlineVoiceService = {
 
   async stopListening(): Promise<VoiceStopResult> {
     if (!this.isNativeSupported()) {
-      return { transcript: '', isFinal: true, isEmpty: true, locale: 'te-IN' };
+      return { transcript: '', isFinal: true, isEmpty: true, locale: DEFAULT_VOICE_LOCALE };
     }
     try {
       return await OfflineVoice.stopListening();

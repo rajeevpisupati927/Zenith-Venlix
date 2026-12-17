@@ -68,7 +68,14 @@ _TELUGU_CONCEPT_MAP: tuple[tuple[str, str], ...] = (
     ("గర్భిణి", "pregnant"),
     ("గర్భావతి", "pregnant"),
     ("రక్తస్రావం", "bleeding"),
-    ("రక్తం", "bleeding blood"),
+    # Bare "రక్తం" means "blood", not "bleeding". "Blood is coming/flowing" phrases mean bleeding;
+    # wording needs review by a native Telugu speaker.
+    ("రక్తం వస్తోంది", "bleeding"),
+    ("రక్తం వస్తుంది", "bleeding"),
+    ("రక్తం వచ్చింది", "bleeding"),
+    ("రక్తం పోతోంది", "bleeding"),
+    ("రక్తం కారుతోంది", "bleeding"),
+    ("రక్తం", "blood"),
     ("మూర్ఛ", "convulsions fits"),
     ("ఫిట్స్", "fits convulsions"),
     ("జ్వరం", "fever"),
@@ -108,8 +115,14 @@ _TELUGU_CONCEPT_MAP: tuple[tuple[str, str], ...] = (
     ("garbini", "pregnant"),
     ("raktasravam", "bleeding"),
     ("rakthasravam", "bleeding"),
-    ("raktam", "bleeding blood"),
-    ("raktham", "bleeding blood"),
+    ("raktam vastondi", "bleeding"),
+    ("raktam vastundi", "bleeding"),
+    ("raktam vachindi", "bleeding"),
+    ("raktam potondi", "bleeding"),
+    ("raktam karutondi", "bleeding"),
+    ("raktam kaarutondi", "bleeding"),
+    ("raktam", "blood"),
+    ("raktham", "blood"),
     ("rakthaheenatha", "anaemia"),
     ("murcha", "convulsions fits"),
     ("moorcha", "convulsions fits"),
@@ -217,25 +230,46 @@ def detect_language(question: str) -> Lang:
     return "english"
 
 
+def _build_gloss_re() -> re.Pattern[str]:
+    """One regex over every concept entry (longest first, one named group each) + clause breaks."""
+    parts = []
+    ordered = sorted(enumerate(_TELUGU_CONCEPT_MAP), key=lambda p: len(p[1][0]), reverse=True)
+    for idx, (src, _eng) in ordered:
+        pat = re.escape(src).replace(r"\ ", r"\s+")
+        if _TELUGU_SCRIPT_RE.search(src):
+            parts.append(rf"(?P<g{idx}>{pat})")
+        else:
+            parts.append(rf"(?P<g{idx}>(?<![a-z0-9]){pat}(?![a-z0-9]))")
+    parts.append(r"(?P<brk>[,;!?\n]|(?<!\d)\.(?!\d)|(?<![a-z0-9])kaa?ni(?![a-z0-9])|కానీ|కాని)")
+    return re.compile("|".join(parts), re.IGNORECASE)
+
+
+_GLOSS_RE = _build_gloss_re()
+
+
+def _english_gloss(question: str) -> str:
+    """Walk matches in order to emit an English gloss keeping clause breaks as ' . '."""
+    out: list[str] = []
+    for m in _GLOSS_RE.finditer(question):
+        name = m.lastgroup or ""
+        if name == "brk":
+            if out and out[-1] != ".":
+                out.append(".")
+        elif name.startswith("g"):
+            out.append(_TELUGU_CONCEPT_MAP[int(name[1:])][1])
+    while out and out[-1] == ".":
+        out.pop()
+    return " ".join(out)
+
+
 def expand_for_pipeline(question: str, lang: Lang) -> str:
-    """Append English clinical keywords for Telugu/Tenglish queries so safety/retrieval fire accurately."""
+    """Add ordered English clinical gloss for Telugu/Tenglish queries without leaking negation across clauses."""
     if lang not in ("telugu_script", "tenglish"):
         return question
-
-    q_lower = question.lower()
-    additions: list[str] = []
-    for src, eng in _TELUGU_CONCEPT_MAP:
-        if _TELUGU_SCRIPT_RE.search(src):
-            if src in question:
-                additions.append(eng)
-        else:
-            if re.search(rf"(?<!\w){re.escape(src)}(?!\w)", q_lower):
-                additions.append(eng)
-
-    if not additions:
+    gloss = _english_gloss(question)
+    if not gloss.replace(".", "").strip():
         return question
-    deduped = " ".join(dict.fromkeys(additions))
-    return f"{question} {deduped}"
+    return f"{question} . {gloss}"
 
 
 def _extract_danger_body(english_answer: str) -> str:

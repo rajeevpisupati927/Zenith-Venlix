@@ -329,7 +329,7 @@ export const AIAssistantPage: React.FC = () => {
           <div ref={bottomRef} />
         </div>
 
-        {/* Fixed Bottom Composer + Offline Telugu Voice Review */}
+        {/* Fixed Bottom Composer + Offline Voice Input (Review before Send) */}
         <div className="ss-chat-composer-wrap">
           <VoiceReviewPanel
             status={voice.status}
@@ -337,6 +337,12 @@ export const AIAssistantPage: React.FC = () => {
             elapsedSeconds={voice.elapsedSeconds}
             draftTranscript={voice.draftTranscript}
             errorMsg={voice.errorMsg}
+            languageName={voice.languageName}
+            diag={voice.lastDiag}
+            locale={voice.locale}
+            isBundled={voice.isBundled}
+            onChangeLocale={voice.setLocale}
+            disabled={sending}
             onChangeDraft={voice.setDraftTranscript}
             onConfirmInsert={voice.handleConfirmInsert}
             onRetry={() => void voice.handleStart()}
@@ -384,7 +390,8 @@ export const AIAssistantPage: React.FC = () => {
               compact
               status={voice.status}
               disabled={voice.disabled}
-              label="Telugu Voice Input"
+              label="Speak question"
+              languageName={voice.languageName}
               onStart={() => void voice.handleStart()}
               onStop={() => void voice.handleStop()}
             />

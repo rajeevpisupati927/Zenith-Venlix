@@ -9,5 +9,10 @@ export { LoadingSkeleton, EmptyState, ErrorState } from './States';
 export { ThemeToggle } from './ThemeToggle';
 export { AppLogo } from './AppLogo';
 export { FormattedProtocolText, renderInlineMarkdown } from './FormattedProtocolText';
-export { VoiceNoteControl } from './VoiceNoteControl';
+export {
+  VoiceNoteControl,
+  VoiceReviewPanel,
+  VoiceTriggerButton,
+  useOfflineVoice,
+} from './VoiceNoteControl';
 export { ExpandableSection } from './ExpandableSection';

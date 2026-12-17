@@ -1,3 +1,4 @@
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { API_CONFIG } from './apiConfig';
 
 export class ApiClientError extends Error {
@@ -38,6 +39,27 @@ export async function requestJson<T>(url: string, options: RequestOptions = {}):
   }
 
   try {
+    if (Capacitor.isNativePlatform()) {
+      const timeoutMs = options.timeoutMs ?? API_CONFIG.requestTimeoutMs;
+      const res = await CapacitorHttp.request({
+        url,
+        method: options.method ?? 'GET',
+        headers: options.body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+        data: options.body,
+        connectTimeout: timeoutMs,
+        readTimeout: timeoutMs,
+      });
+      if (res.status < 200 || res.status >= 300) {
+        const errPayload = res.data as { detail?: string } | undefined;
+        const detail =
+          errPayload && typeof errPayload.detail === 'string'
+            ? errPayload.detail
+            : `HTTP ${res.status}`;
+        throw new ApiClientError(detail, { status: res.status, detail });
+      }
+      return (typeof res.data === 'string' ? JSON.parse(res.data) : res.data) as T;
+    }
+
     const response = await fetch(url, {
       method: options.method ?? 'GET',
       headers: options.body !== undefined ? { 'Content-Type': 'application/json' } : undefined,

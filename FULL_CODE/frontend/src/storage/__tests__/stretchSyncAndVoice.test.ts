@@ -1,7 +1,13 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { offlineVoiceService, normalizePluginError } from '../../services/voice/offlineVoiceService';
+import { validateTrustedBackendUrl } from '../../services/api/apiConfig';
+import {
+  computeWordErrorRate,
+  normalizePluginError,
+  offlineVoiceService,
+} from '../../services/voice/offlineVoiceService';
+import { formatElapsedTime } from '../../components/common/VoiceNoteControl';
 import { OfflineDataPackage } from '../dataPackageImporter';
 import { initializeOfflineDatabaseWithPackage } from '../offlineBootstrap';
 import { OfflineSqliteDataService } from '../offlineDataService';
@@ -198,15 +204,136 @@ describe('Stretch Goals: Offline Telugu Follow-up Notes, Sync Queue & Voice Safe
       expect(noopOutcome.attempted).toBe(false);
       expect(dispatchCalls).toBe(0);
 
+      // 8. Local records survive after sync completes
+      const savedNotesAfterSync = await dataSvc.getFollowupNotes({ householdId: v0.household_id });
+      expect(savedNotesAfterSync).toHaveLength(1);
+      const savedAlertsAfterSync = await dataSvc.getEscalationAlerts('ASHA-096P');
+      expect(savedAlertsAfterSync.items.find((a) => a.id === a0.id)?.status).toBe('acknowledged');
+
       await db.close();
     },
     15_000,
   );
 
-  it('normalizes voice plugin errors and handles non-native environments gracefully', async () => {
+  it.skipIf(!HAS_PACKAGE)(
+    'rejects untrusted non-HTTPS endpoints and recovers safely from mid-sync connection interruption',
+    async () => {
+      expect(validateTrustedBackendUrl('http://evil.example.com:8001').valid).toBe(false);
+      expect(validateTrustedBackendUrl('http://user:pass@127.0.0.1:8001').valid).toBe(false);
+      expect(validateTrustedBackendUrl('ftp://192.168.1.5:8001').valid).toBe(false);
+      expect(validateTrustedBackendUrl('https://swasthya.example.org').valid).toBe(true);
+      expect(validateTrustedBackendUrl('http://192.168.1.5:8001').valid).toBe(true);
+      expect(validateTrustedBackendUrl('http://vidwan-pc.local:8001').valid).toBe(true);
+
+      const pkg = JSON.parse(readFileSync(PACKAGE_PATH, 'utf-8')) as OfflineDataPackage;
+      const db = await createInMemoryTestDatabase();
+      await initializeOfflineDatabaseWithPackage(db, pkg, '2026-10-26');
+      const dataSvc = new OfflineSqliteDataService(db, () => '2026-10-26');
+      const syncEngine = new OfflineSyncEngine();
+
+      const visits = await dataSvc.getVisitList('ASHA-096P');
+      const hhId = visits.items[0].household_id;
+      await dataSvc.addFollowupNote({
+        ashaId: 'ASHA-096P',
+        householdId: hhId,
+        noteText: 'అంతర్జాలం పోయినప్పుడు సేవ్ చేసిన నోట్',
+      });
+
+      // Untrusted HTTP public endpoint must never be contacted
+      let contacted = 0;
+      const untrustedOutcome = await syncEngine.syncNow({
+        db,
+        ashaId: 'ASHA-096P',
+        ashaName: 'Sunaina Devi',
+        baseUrl: 'http://untrusted-public.example.net:8001',
+        networkChecker: async () => ({ connected: true, connectionType: 'wifi' }),
+        fetchImpl: async () => {
+          contacted += 1;
+          return new Response('{}', { status: 200 });
+        },
+      });
+      expect(untrustedOutcome.attempted).toBe(false);
+      expect(contacted).toBe(0);
+      expect(untrustedOutcome.summary.pending).toBe(1);
+
+      // Simulate connection interruption right during /v1/data/sync POST
+      const dropOutcome = await syncEngine.syncNow({
+        db,
+        ashaId: 'ASHA-096P',
+        ashaName: 'Sunaina Devi',
+        baseUrl: 'https://trusted-sync.example.org',
+        networkChecker: async () => ({ connected: true, connectionType: 'wifi' }),
+        fetchImpl: async (input) => {
+          const url = String(input);
+          if (url.endsWith('/v1/data/health')) {
+            return new Response(JSON.stringify({ status: 'ok' }), { status: 200 });
+          }
+          if (url.endsWith('/v1/data/sync/token')) {
+            return new Response(JSON.stringify({ access_token: 'tok.drop' }), { status: 200 });
+          }
+          throw new Error('Network connection lost mid-POST');
+        },
+      });
+      expect(dropOutcome.attempted).toBe(true);
+      expect(dropOutcome.summary.failed).toBe(1);
+      expect(dropOutcome.summary.synced).toBe(0);
+
+      // Simulated retry where server already accepted the first attempt -> returns `duplicate`
+      const retryOutcome = await syncEngine.syncNow({
+        db,
+        ashaId: 'ASHA-096P',
+        ashaName: 'Sunaina Devi',
+        baseUrl: 'https://trusted-sync.example.org',
+        force: true,
+        networkChecker: async () => ({ connected: true, connectionType: 'wifi' }),
+        fetchImpl: async (input, init) => {
+          const url = String(input);
+          if (url.endsWith('/v1/data/health')) {
+            return new Response(JSON.stringify({ status: 'ok' }), { status: 200 });
+          }
+          if (url.endsWith('/v1/data/sync/token')) {
+            return new Response(JSON.stringify({ access_token: 'tok.retry' }), { status: 200 });
+          }
+          const body = JSON.parse(String(init?.body || '{}')) as {
+            operations: Array<{ operation_id: string; operation_type: string; entity_key: string }>;
+          };
+          const op = body.operations[0];
+          return new Response(
+            JSON.stringify({
+              server_time: '2026-12-16T12:05:00Z',
+              asha_id: 'ASHA-096P',
+              total_received: 1,
+              accepted_count: 0,
+              duplicate_count: 1,
+              conflict_count: 0,
+              rejected_count: 0,
+              receipts: [
+                {
+                  operation_id: op.operation_id,
+                  operation_type: op.operation_type,
+                  entity_key: op.entity_key,
+                  status: 'duplicate',
+                  server_ack_id: 'ACK-ORIG-01',
+                },
+              ],
+            }),
+            { status: 200 },
+          );
+        },
+      });
+      expect(retryOutcome.summary.failed).toBe(0);
+      expect(retryOutcome.summary.synced).toBe(1);
+
+      await db.close();
+    },
+    15_000,
+  );
+
+  it('normalizes voice plugin errors, handles non-native environments gracefully, and computes WER', async () => {
     const caps = await offlineVoiceService.getCapabilities();
     expect(caps.supported).toBe(false);
     expect(caps.locale).toBe('te-IN');
+    expect(caps.modelState).toBe('missing');
 
     await expect(offlineVoiceService.startListening()).rejects.toMatchObject({
       code: 'device_unsupported',
@@ -216,5 +343,69 @@ describe('Stretch Goals: Offline Telugu Follow-up Notes, Sync Queue & Voice Safe
       'permission_denied',
     );
     expect(normalizePluginError(new Error('Vosk model missing')).code).toBe('model_missing');
+
+    expect(formatElapsedTime(0)).toBe('0:00');
+    expect(formatElapsedTime(65)).toBe('1:05');
+
+    const exact = computeWordErrorRate('గర్భిణి మహిళకు రక్త పరీక్ష', 'గర్భిణి మహిళకు రక్త పరీక్ష');
+    expect(exact.wer).toBe(0);
+    expect(exact.referenceWords).toBe(4);
+
+    const partial = computeWordErrorRate(
+      'గర్భిణి మహిళకు రక్త పరీక్ష చేయాలి',
+      'గర్భిణి పరీక్ష చేయాలి',
+    );
+    expect(partial.deletions).toBe(2);
+    expect(partial.wer).toBeCloseTo(0.4, 4);
   });
+
+  it.skipIf(!HAS_PACKAGE)(
+    'surfaces follow-up note validation/write errors cleanly without losing existing notes',
+    async () => {
+      const pkg = JSON.parse(readFileSync(PACKAGE_PATH, 'utf-8')) as OfflineDataPackage;
+      const db = await createInMemoryTestDatabase();
+      await initializeOfflineDatabaseWithPackage(db, pkg, '2026-10-26');
+      const dataSvc = new OfflineSqliteDataService(db, () => '2026-10-26');
+
+      const visits = await dataSvc.getVisitList('ASHA-096P');
+      const hhId = visits.items[0].household_id;
+
+      await dataSvc.addFollowupNote({
+        ashaId: 'ASHA-096P',
+        householdId: hhId,
+        memberId: null,
+        noteText: 'First preserved note',
+      });
+
+      await expect(
+        dataSvc.addFollowupNote({
+          ashaId: 'ASHA-096P',
+          householdId: hhId,
+          memberId: null,
+          noteText: '   ',
+        }),
+      ).rejects.toThrow(/must not be empty/i);
+
+      await expect(
+        dataSvc.addFollowupNote({
+          ashaId: 'WRONG-ASHA',
+          householdId: hhId,
+          memberId: null,
+          noteText: 'Unauthorized write',
+        }),
+      ).rejects.toThrow(/not assigned/i);
+
+      const remaining = await dataSvc.getFollowupNotes({ householdId: hhId });
+      expect(remaining).toHaveLength(1);
+      expect(remaining[0].note_text).toBe('First preserved note');
+
+      const qAfterFailure = await db.query<{ cnt: number }>(
+        `SELECT COUNT(*) AS cnt FROM sync_queue;`,
+      );
+      expect(Number(qAfterFailure[0].cnt)).toBe(1);
+
+      await db.close();
+    },
+    15_000,
+  );
 });

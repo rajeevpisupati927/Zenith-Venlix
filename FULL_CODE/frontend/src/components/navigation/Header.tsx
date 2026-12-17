@@ -56,10 +56,17 @@ export const Header: React.FC<HeaderProps> = ({
         title: 'Saved locally — waiting to sync with backend',
       };
     }
+    if (syncSummary.synced > 0) {
+      return {
+        className: 'ss-badge ss-badge-success',
+        label: 'Synced',
+        title: 'All queued updates synced with trusted backend',
+      };
+    }
     return {
-      className: 'ss-badge ss-badge-success',
-      label: 'Synced',
-      title: 'All queued updates synced with trusted backend',
+      className: 'ss-badge ss-badge-neutral',
+      label: 'Local',
+      title: 'Saved locally on device — no pending sync items',
     };
   })();
 
@@ -82,14 +89,7 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </div>
 
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 8,
-          flexShrink: 0,
-        }}
-      >
+      <div className="ss-header-badges" style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
         <span
           className={`${isDevDateOverride ? 'ss-badge ss-badge-warning' : 'ss-badge ss-badge-info'} ss-header-meta-hide-md`}
           title={
@@ -114,7 +114,15 @@ export const Header: React.FC<HeaderProps> = ({
         >
           <Database size={12} />
           <span>
-            {isDevelopmentFixture ? 'Dev Fixtures' : isOfflineSqlite ? 'Offline SQLite' : 'Live API'}
+            {isDevelopmentFixture ? (
+              'Dev Fixtures'
+            ) : isOfflineSqlite ? (
+              <>
+                <span className="ss-hide-xs">Offline </span>SQLite
+              </>
+            ) : (
+              'Live API'
+            )}
           </span>
         </span>
 
@@ -125,7 +133,7 @@ export const Header: React.FC<HeaderProps> = ({
             title={syncBadge.title}
             style={{ textDecoration: 'none', minHeight: 30 }}
           >
-            <RefreshCw size={11} />
+            <RefreshCw size={11} className={syncing ? 'ss-spin' : undefined} />
             <span>{syncBadge.label}</span>
           </Link>
         )}

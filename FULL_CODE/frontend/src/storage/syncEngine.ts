@@ -7,8 +7,9 @@
  * - Server-verified Bearer token + per-operation idempotency & conflict handling
  */
 
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { Network } from '@capacitor/network';
-import { getDataApiBaseUrl } from '../services/api/apiConfig';
+import { getDataApiBaseUrl, validateTrustedBackendUrl } from '../services/api/apiConfig';
 import {
   SyncBatchResponse,
   SyncOperationStatus,
@@ -201,14 +202,45 @@ export class OfflineSyncEngine {
   }
 
   private async fetchWithTimeout(
-    fetchImpl: typeof fetch,
+    fetchImpl: typeof fetch | undefined,
     url: string,
     init: RequestInit,
   ): Promise<Response> {
+    if (!fetchImpl && Capacitor.isNativePlatform()) {
+      const headers: Record<string, string> = {};
+      if (init.headers && typeof init.headers === 'object' && !Array.isArray(init.headers)) {
+        for (const [k, v] of Object.entries(init.headers as Record<string, string>)) {
+          if (typeof v === 'string') headers[k] = v;
+        }
+      }
+      let data: unknown = undefined;
+      if (typeof init.body === 'string' && init.body.trim()) {
+        try {
+          data = JSON.parse(init.body);
+        } catch {
+          data = init.body;
+        }
+      }
+      const res = await CapacitorHttp.request({
+        url,
+        method: init.method ?? 'GET',
+        headers,
+        data,
+        connectTimeout: SYNC_HTTP_TIMEOUT_MS,
+        readTimeout: SYNC_HTTP_TIMEOUT_MS,
+      });
+      const bodyStr = typeof res.data === 'string' ? res.data : JSON.stringify(res.data ?? {});
+      return new Response(bodyStr, {
+        status: res.status,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    const activeFetch = fetchImpl ?? globalThis.fetch.bind(globalThis);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), SYNC_HTTP_TIMEOUT_MS);
     try {
-      return await fetchImpl(url, { ...init, signal: controller.signal });
+      return await activeFetch(url, { ...init, signal: controller.signal });
     } finally {
       clearTimeout(timer);
     }
@@ -216,7 +248,7 @@ export class OfflineSyncEngine {
 
   private async executeSyncCycle(options: SyncCycleOptions): Promise<SyncCycleOutcome> {
     const db = options.db ?? (await offlineDataService.resolveDb());
-    const fetchImpl = options.fetchImpl ?? globalThis.fetch.bind(globalThis);
+    const fetchImpl = options.fetchImpl;
     const networkChecker = options.networkChecker ?? getDeviceNetworkStatus;
     const ashaId = options.ashaId.trim();
     const ashaName = options.ashaName.trim();
@@ -235,14 +267,23 @@ export class OfflineSyncEngine {
       return { attempted: false, summary };
     }
 
-    const baseUrl = (options.baseUrl ?? getDataApiBaseUrl()).trim().replace(/\/+$/, '');
-    if (!baseUrl) {
+    const rawBaseUrl = (options.baseUrl ?? getDataApiBaseUrl()).trim().replace(/\/+$/, '');
+    if (!rawBaseUrl) {
       this.lastReachable = false;
       this.lastError = 'No trusted sync backend URL configured. Saved records stay queued on device.';
       const summary = await this.getStatusSummary(ashaId, db, networkChecker);
       offlineDataService.notifyMutations();
       return { attempted: false, summary };
     }
+    const urlCheck = validateTrustedBackendUrl(rawBaseUrl);
+    if (!urlCheck.valid) {
+      this.lastReachable = false;
+      this.lastError = urlCheck.error || 'Untrusted sync backend URL rejected. Records remain queued locally.';
+      const summary = await this.getStatusSummary(ashaId, db, networkChecker);
+      offlineDataService.notifyMutations();
+      return { attempted: false, summary };
+    }
+    const baseUrl = urlCheck.normalized;
 
     // Check if there are actually any eligible items before touching backend
     const eligibleRows = await db.query<SyncQueueRow>(

@@ -24,6 +24,7 @@ export interface AuthAdapter {
     ashaId: string;
     ashaName: string;
     password: string;
+    currentPassword?: string;
   }): Promise<{ ashaId: string; displayName: string; villages: string[] }>;
   checkProvisioningStatus?(ashaId: string): Promise<{
     existsInRegister: boolean;

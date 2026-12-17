@@ -353,8 +353,12 @@ export const ProfilePage: React.FC = () => {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                setRuntimeApiUrls({ dataBaseUrl: dataUrlInput, aiBaseUrl: aiUrlInput });
-                setUrlsSavedMsg('Saved local backend URLs for this device.');
+                try {
+                  setRuntimeApiUrls({ dataBaseUrl: dataUrlInput, aiBaseUrl: aiUrlInput });
+                  setUrlsSavedMsg('Saved local backend URLs for this device.');
+                } catch (err) {
+                  setUrlsSavedMsg(err instanceof Error ? err.message : 'Untrusted URL.');
+                }
               }}
               style={{
                 display: 'grid',
@@ -430,9 +434,13 @@ export const ProfilePage: React.FC = () => {
                   size="sm"
                   variant="secondary"
                   onClick={() => {
-                    setRuntimeApiUrls({ dataBaseUrl: dataUrlInput });
-                    setSyncActionMsg('Saved trusted sync URL.');
-                    void refreshSync();
+                    try {
+                      setRuntimeApiUrls({ dataBaseUrl: dataUrlInput });
+                      setSyncActionMsg('Saved trusted sync URL.');
+                      void refreshSync();
+                    } catch (err) {
+                      setSyncActionMsg(err instanceof Error ? err.message : 'Untrusted URL.');
+                    }
                   }}
                 >
                   Save URL
@@ -443,7 +451,12 @@ export const ProfilePage: React.FC = () => {
                   loading={syncing}
                   leftIcon={<RefreshCw size={14} />}
                   onClick={async () => {
-                    setRuntimeApiUrls({ dataBaseUrl: dataUrlInput });
+                    try {
+                      setRuntimeApiUrls({ dataBaseUrl: dataUrlInput });
+                    } catch (err) {
+                      setSyncActionMsg(err instanceof Error ? err.message : 'Untrusted URL.');
+                      return;
+                    }
                     setSyncActionMsg(null);
                     const out = await triggerSync(true);
                     if (!out) return;

@@ -14,11 +14,12 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, onInspectSect
 
   return (
     <div
+      className="ss-msg-enter"
       style={{
         display: 'flex',
         flexDirection: 'column',
         alignItems: isUser ? 'flex-end' : 'flex-start',
-        gap: 6,
+        gap: 5,
       }}
     >
       <div
@@ -27,13 +28,15 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, onInspectSect
           alignItems: 'center',
           gap: 6,
           fontSize: 11.5,
+          fontWeight: 500,
           color: 'var(--text-muted)',
+          paddingInline: 2,
         }}
       >
         {isUser ? (
-          <User size={13} />
+          <User size={12.5} />
         ) : (
-          <Bot size={13} style={{ color: 'var(--ai-accent)' }} />
+          <Bot size={12.5} style={{ color: 'var(--ai-accent)' }} />
         )}
         <span>{isUser ? 'You (ASHA Worker)' : 'MedShield AI Assistant'}</span>
         {!isUser && !message.isPreviewOnly && (
@@ -68,8 +71,8 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, onInspectSect
 
       <div
         style={{
-          maxWidth: 'min(680px, 92%)',
-          padding: '12px 15px',
+          maxWidth: 'min(680px, 90%)',
+          padding: '11px 14px',
           borderRadius: isUser ? '14px 14px 4px 14px' : '14px 14px 14px 4px',
           background: isUser ? 'var(--btn-primary-bg)' : 'var(--bg-surface)',
           color: isUser ? 'var(--btn-primary-text)' : 'var(--text-primary)',
@@ -78,7 +81,9 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, onInspectSect
           boxShadow: 'var(--shadow-card)',
           display: 'flex',
           flexDirection: 'column',
-          gap: 10,
+          gap: 9,
+          overflowWrap: 'anywhere',
+          wordBreak: 'break-word',
         }}
       >
         {!isUser && message.escalate && (
@@ -122,15 +127,21 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, onInspectSect
         )}
 
         {!isUser && message.cited_section_ids && message.cited_section_ids.length > 0 && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Citations:</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', paddingTop: 2 }}>
+            <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--text-muted)' }}>Citations:</span>
             {message.cited_section_ids.map((secId) => (
               <button
                 key={secId}
                 type="button"
                 className="ss-badge ss-badge-soft"
                 onClick={() => onInspectSection?.(secId)}
-                style={{ cursor: onInspectSection ? 'pointer' : 'default' }}
+                style={{
+                  cursor: onInspectSection ? 'pointer' : 'default',
+                  minHeight: 28,
+                  padding: '3px 9px',
+                  fontFamily: 'var(--font-mono)',
+                  fontSize: 11.5,
+                }}
               >
                 <BookOpen size={11} />
                 <span>{secId}</span>
@@ -142,9 +153,11 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, onInspectSect
         <div
           style={{
             fontSize: 11,
+            fontVariantNumeric: 'tabular-nums',
             color: isUser ? 'rgba(255,255,255,0.78)' : 'var(--text-muted)',
             display: 'flex',
             justifyContent: 'space-between',
+            alignItems: 'center',
             gap: 10,
           }}
         >

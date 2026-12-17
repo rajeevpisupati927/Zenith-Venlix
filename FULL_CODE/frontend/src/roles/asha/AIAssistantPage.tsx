@@ -1,6 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { BotMessageSquare, Info, Send, Sparkles, Trash2 } from 'lucide-react';
+import {
+  BotMessageSquare,
+  ChevronDown,
+  ChevronUp,
+  Info,
+  Send,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
 import { useAI } from '../../hooks/useAI';
+import { useKeyboardOpen } from '../../hooks/useKeyboardOpen';
 import { aiService } from '../../services/ai/aiService';
 import { ProtocolSectionOut } from '../../types/domain';
 import {
@@ -8,16 +17,25 @@ import {
   Card,
   EmptyState,
   ErrorState,
-  ExpandableSection,
   FormattedProtocolText,
   LoadingSkeleton,
   Modal,
+  VoiceReviewPanel,
+  VoiceTriggerButton,
+  useOfflineVoice,
 } from '../../components/common';
 import { ChatMessage } from '../../components/dashboard/ChatMessage';
 
 export const AIAssistantPage: React.FC = () => {
   const { messages, sending, error, health, isPreviewMode, sendMessage, clearHistory } = useAI();
+  const isKeyboardOpen = useKeyboardOpen();
   const [input, setInput] = useState('');
+  const [showBannerDetails, setShowBannerDetails] = useState(false);
+  const voice = useOfflineVoice({
+    currentValue: input,
+    onInsertTranscript: (nextValue) => setInput(nextValue),
+    disabled: sending,
+  });
   const [sectionModal, setSectionModal] = useState<{
     sectionId: string;
     loading: boolean;
@@ -26,10 +44,26 @@ export const AIAssistantPage: React.FC = () => {
   } | null>(null);
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const composerRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length, sending]);
+
+  useEffect(() => {
+    if (!isKeyboardOpen) return;
+    const timer = window.setTimeout(() => {
+      bottomRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [isKeyboardOpen]);
+
+  useEffect(() => {
+    const el = composerRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(92, Math.max(44, el.scrollHeight))}px`;
+  }, [input]);
 
   const handleSend = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -37,6 +71,16 @@ export const AIAssistantPage: React.FC = () => {
     const text = input;
     setInput('');
     await sendMessage(text);
+  };
+
+  const handleComposerKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+      // Preserve desktop Enter-to-send without interfering with Shift+Enter multiline
+      if (window.innerWidth > 920) {
+        e.preventDefault();
+        void handleSend();
+      }
+    }
   };
 
   const handleInspectSection = async (sectionId: string) => {
@@ -54,67 +98,123 @@ export const AIAssistantPage: React.FC = () => {
     }
   };
 
+  const statusTitle = isPreviewMode
+    ? 'AI Health Assistant — UI Preview Mode'
+    : health?.status === 'pending_native_ai'
+      ? 'AI Health Assistant — Native AI Pending'
+      : health?.service === 'swasthya-saathi-ai-native'
+        ? health.status === 'ok'
+          ? 'AI Health Assistant — On-Device Offline RAG'
+          : health.status === 'loading'
+            ? 'AI Health Assistant — Loading Models...'
+            : 'AI Health Assistant — On-Device Error'
+        : 'AI Health Assistant — Live /v1/ask Endpoint';
+
+  const statusDetails = isPreviewMode
+    ? 'Akhil’s POST /v1/ask and GET /v1/sections/{id} services are not yet connected. Preview responses validate chat, citation, escalation, and refusal layouts without generating clinical medical advice.'
+    : health?.status === 'pending_native_ai' || health?.service === 'swasthya-saathi-ai-native'
+      ? String(health.note || `On-device status: ${health.status}`)
+      : `Backend status: ${health?.status || 'checking...'}`;
+
+  const isAlertBanner =
+    health?.status === 'error' ||
+    health?.status === 'model_missing' ||
+    health?.status === 'pending_native_ai';
+
   return (
-    <div className="ss-page-stack">
-      {/* Compact Top Header + Progressive Integration Status (AI-Accent Differentiated) */}
+    <div
+      style={{
+        flex: 1,
+        minHeight: 0,
+        display: 'flex',
+        flexDirection: 'column',
+        gap: isKeyboardOpen ? 6 : 8,
+        overflow: 'hidden',
+      }}
+    >
+      {/* Compact Collapsible Integration Status Banner (AI-Accent Differentiated) */}
       <Card
-        padding={14}
+        padding={isKeyboardOpen ? 8 : 10}
         style={{
+          flexShrink: 0,
           borderTop: '3px solid var(--ai-accent)',
           background: 'var(--bg-surface-elevated)',
+          borderColor: 'var(--ai-border)',
           display: 'flex',
           flexDirection: 'column',
-          gap: 10,
+          gap: 6,
         }}
       >
-        <div className="ss-page-header" style={{ alignItems: 'center' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
             <span
+              aria-hidden="true"
               style={{
-                width: 38,
-                height: 38,
-                borderRadius: 10,
-                background: 'var(--ai-surface)',
-                border: '1px solid var(--ai-border)',
-                color: 'var(--ai-accent)',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
+                width: 8,
+                height: 8,
+                borderRadius: '50%',
                 flexShrink: 0,
+                background: isAlertBanner
+                  ? 'var(--status-error-solid-bg)'
+                  : 'var(--ai-accent)',
+                boxShadow:
+                  health?.status === 'ok'
+                    ? '0 0 0 3px rgba(0, 180, 216, 0.22)'
+                    : undefined,
+              }}
+            />
+            <Info size={15} style={{ flexShrink: 0, color: 'var(--text-heading)' }} />
+            <strong
+              style={{
+                fontSize: 13,
+                color: 'var(--text-heading)',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
               }}
             >
-              <BotMessageSquare size={19} />
-            </span>
-            <div style={{ minWidth: 0 }}>
-              <h2 style={{ fontSize: 18 }}>AI Health Assistant</h2>
-              <p style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-                Protocol-grounded guidance with automatic danger-sign escalation
-              </p>
-            </div>
+              {statusTitle}
+            </strong>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span
-              className="ss-badge"
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              aria-expanded={showBannerDetails || isAlertBanner}
+              aria-label={showBannerDetails ? 'Hide AI details' : 'Show AI details'}
+              onClick={() => setShowBannerDetails((v) => !v)}
+              leftIcon={showBannerDetails ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
               style={{
-                background: 'var(--ai-badge-bg)',
-                color: 'var(--ai-badge-text)',
-                borderColor: 'var(--ai-border)',
+                minHeight: 30,
+                padding: '3px 9px',
+                fontSize: 12,
+                borderRadius: 'var(--radius-pill)',
               }}
             >
-              {isPreviewMode
-                ? 'AI UI Preview'
-                : health?.status === 'pending_native_ai'
-                  ? 'Native AI Pending'
-                  : `AI Status: ${health?.status || 'checking'}`}
-            </span>
-
+              Details
+            </Button>
             {messages.length > 0 && (
               <Button
+                type="button"
                 size="sm"
                 variant="ghost"
                 onClick={clearHistory}
-                leftIcon={<Trash2 size={14} />}
+                leftIcon={<Trash2 size={13} />}
+                style={{
+                  minHeight: 30,
+                  padding: '3px 9px',
+                  fontSize: 12,
+                  borderRadius: 'var(--radius-pill)',
+                }}
               >
                 Clear
               </Button>
@@ -122,42 +222,26 @@ export const AIAssistantPage: React.FC = () => {
           </div>
         </div>
 
-        {(isPreviewMode || health?.status === 'pending_native_ai') && (
-          <ExpandableSection
-            title="Integration & Safety Notice"
-            subtitle="View backend connection status details"
-            icon={<Info size={15} />}
-          >
-            <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-              {isPreviewMode
-                ? 'Akhil’s POST /v1/ask and GET /v1/sections/{id} services are not yet connected. Preview responses validate chat, citation, escalation, and refusal layouts without generating clinical medical advice.'
-                : String(health?.note || 'Waiting for Akhil’s native on-device AI plugin.')}
-            </p>
-          </ExpandableSection>
+        {(showBannerDetails || isAlertBanner) && (
+          <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+            {statusDetails}
+          </div>
         )}
       </Card>
 
-      {/* Chat Container */}
+      {/* Responsive Chat Container — Fills remaining viewport cleanly */}
       <Card
-        padding={16}
+        padding={isKeyboardOpen ? '8px 10px' : 12}
         style={{
+          flex: 1,
+          minHeight: 0,
           display: 'flex',
           flexDirection: 'column',
-          gap: 16,
-          minHeight: 'clamp(360px, 56dvh, 580px)',
-          maxHeight: '72dvh',
+          gap: 8,
+          overflow: 'hidden',
         }}
       >
-        <div
-          style={{
-            flex: 1,
-            overflowY: 'auto',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 14,
-            paddingRight: 4,
-          }}
-        >
+        <div className="ss-chat-scroll">
           {messages.length === 0 ? (
             <div style={{ margin: 'auto 0' }}>
               <EmptyState
@@ -166,7 +250,7 @@ export const AIAssistantPage: React.FC = () => {
                 description={
                   isPreviewMode
                     ? 'Ask a sample question or trigger a UI preview layout below. Real clinical answers require connecting POST /v1/ask.'
-                    : 'Ask a frontline protocol question in English or Hinglish. Answers cite the official protocol sections.'
+                    : 'Ask a frontline protocol question in English, Hinglish, Hindi, or Telugu. Answers cite the official protocol sections.'
                 }
                 action={
                   isPreviewMode ? (
@@ -245,40 +329,76 @@ export const AIAssistantPage: React.FC = () => {
           <div ref={bottomRef} />
         </div>
 
-        {/* Input Form */}
-        <form
-          onSubmit={handleSend}
-          style={{
-            display: 'flex',
-            gap: 10,
-            paddingTop: 12,
-            borderTop: '1px solid var(--border-subtle)',
-            alignItems: 'center',
-          }}
-        >
-          <input
-            type="text"
-            className="ss-input"
-            placeholder={
-              isPreviewMode
-                ? 'Type a question to preview chat UI (no AI backend connected)...'
-                : 'Ask a protocol question (e.g. 3rd ANC kab hota hai?)...'
-            }
-            aria-label="Ask Swasthya Saathi AI Assistant"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            disabled={sending}
-            style={{ flex: 1, minWidth: 0 }}
+        {/* Fixed Bottom Composer + Offline Telugu Voice Review */}
+        <div className="ss-chat-composer-wrap">
+          <VoiceReviewPanel
+            status={voice.status}
+            livePartial={voice.livePartial}
+            elapsedSeconds={voice.elapsedSeconds}
+            draftTranscript={voice.draftTranscript}
+            errorMsg={voice.errorMsg}
+            onChangeDraft={voice.setDraftTranscript}
+            onConfirmInsert={voice.handleConfirmInsert}
+            onRetry={() => void voice.handleStart()}
+            onDiscard={voice.handleDiscard}
           />
-          <Button
-            type="submit"
-            disabled={!input.trim() || sending}
-            loading={sending}
-            leftIcon={<Send size={16} />}
+          <form
+            onSubmit={handleSend}
+            style={{
+              display: 'flex',
+              gap: 8,
+              alignItems: 'flex-end',
+            }}
           >
-            Send
-          </Button>
-        </form>
+            <textarea
+              ref={composerRef}
+              rows={1}
+              className="ss-input ss-chat-composer-input"
+              placeholder={
+                isPreviewMode
+                  ? 'Type a question to preview chat UI...'
+                  : 'Ask a protocol question...'
+              }
+              aria-label="Ask MedShield AI Assistant"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={handleComposerKeyDown}
+              onFocus={() => {
+                window.setTimeout(() => {
+                  bottomRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
+                }, 120);
+              }}
+              disabled={sending}
+              style={{
+                flex: 1,
+                minWidth: 0,
+                minHeight: 44,
+                maxHeight: 96,
+                padding: '10px 12px',
+                lineHeight: 1.38,
+                resize: 'none',
+                overflowY: 'auto',
+              }}
+            />
+            <VoiceTriggerButton
+              compact
+              status={voice.status}
+              disabled={voice.disabled}
+              label="Telugu Voice Input"
+              onStart={() => void voice.handleStart()}
+              onStop={() => void voice.handleStop()}
+            />
+            <Button
+              type="submit"
+              disabled={!input.trim() || sending}
+              loading={sending}
+              leftIcon={<Send size={16} />}
+              style={{ minHeight: 44, paddingInline: 14, flexShrink: 0 }}
+            >
+              Send
+            </Button>
+          </form>
+        </div>
       </Card>
 
       {/* Protocol Section Modal */}

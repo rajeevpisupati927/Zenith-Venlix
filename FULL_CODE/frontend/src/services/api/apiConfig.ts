@@ -77,12 +77,77 @@ export function getAiApiBaseUrl(): string {
   return isNativeAndroidApp() ? '' : resolveWebDefaultUrl(8000);
 }
 
+function isPrivateOrLocalHostname(hostname: string): boolean {
+  const host = hostname.trim().toLowerCase();
+  if (
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host === '10.0.2.2' ||
+    host === '10.0.3.2' ||
+    host.endsWith('.local')
+  ) {
+    return true;
+  }
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (!m) return false;
+  const a = Number(m[1]);
+  const b = Number(m[2]);
+  if (a === 10) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  return false;
+}
+
+/**
+ * Validates that a configured backend URL is safe to transmit authenticated health/sync data to:
+ * - Rejects credentials in URLs and non-HTTP(S) schemes.
+ * - Requires HTTPS for public hostnames; permits HTTP only for trusted local/mDNS/RFC-1918 hosts.
+ */
+export function validateTrustedBackendUrl(rawUrl: string): {
+  valid: boolean;
+  normalized: string;
+  error?: string;
+} {
+  const trimmed = normalizeBaseUrl(rawUrl);
+  if (!trimmed) {
+    return { valid: true, normalized: '' };
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return { valid: false, normalized: '', error: 'Invalid backend URL format.' };
+  }
+  if (parsed.username || parsed.password) {
+    return { valid: false, normalized: '', error: 'Backend URL must not include embedded credentials.' };
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    return { valid: false, normalized: '', error: 'Backend URL must use https:// or local http://.' };
+  }
+  if (parsed.protocol === 'http:' && !isPrivateOrLocalHostname(parsed.hostname)) {
+    return {
+      valid: false,
+      normalized: '',
+      error: 'Untrusted endpoint rejected: non-local backends must use HTTPS.',
+    };
+  }
+  return { valid: true, normalized: parsed.origin + (parsed.pathname === '/' ? '' : parsed.pathname.replace(/\/+$/, '')) };
+}
+
 export function setRuntimeApiUrls(urls: { dataBaseUrl?: string; aiBaseUrl?: string }): void {
   if (urls.dataBaseUrl !== undefined) {
-    writeStoredUrl(DATA_URL_STORAGE_KEY, urls.dataBaseUrl);
+    const check = validateTrustedBackendUrl(urls.dataBaseUrl);
+    if (!check.valid) {
+      throw new Error(check.error || 'Untrusted Data API URL.');
+    }
+    writeStoredUrl(DATA_URL_STORAGE_KEY, check.normalized);
   }
   if (urls.aiBaseUrl !== undefined) {
-    writeStoredUrl(AI_URL_STORAGE_KEY, urls.aiBaseUrl);
+    const check = validateTrustedBackendUrl(urls.aiBaseUrl);
+    if (!check.valid) {
+      throw new Error(check.error || 'Untrusted AI API URL.');
+    }
+    writeStoredUrl(AI_URL_STORAGE_KEY, check.normalized);
   }
 }
 

@@ -25,7 +25,14 @@ def create_app() -> FastAPI:
             "households, and member context (synthetic hackathon data; fixed reference date 2026-10-26)."
         ),
     )
-    allowed = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",") if o.strip()]
+    allowed = [
+        o.strip()
+        for o in os.getenv(
+            "ALLOWED_ORIGINS",
+            "https://localhost,capacitor://localhost,http://localhost,http://localhost:3000,http://127.0.0.1:3000",
+        ).split(",")
+        if o.strip()
+    ]
     app.add_middleware(
         CORSMiddleware,
         allow_origins=allowed,

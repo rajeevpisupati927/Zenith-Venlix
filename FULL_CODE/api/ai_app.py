@@ -26,7 +26,10 @@ def create_app() -> FastAPI:
     )
     allowed = [
         o.strip()
-        for o in os.getenv("ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",")
+        for o in os.getenv(
+            "ALLOWED_ORIGINS",
+            "https://localhost,capacitor://localhost,http://localhost,http://localhost:3000,http://127.0.0.1:3000",
+        ).split(",")
         if o.strip()
     ]
     app.add_middleware(

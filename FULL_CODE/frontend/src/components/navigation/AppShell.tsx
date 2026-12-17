@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Info } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { useDataMode } from '../../hooks/useDataMode';
 import { useOperationalDate } from '../../hooks/useOperationalDate';
+import { useKeyboardOpen } from '../../hooks/useKeyboardOpen';
 import { useSyncStatus } from '../../hooks/useSyncStatus';
 import { resolveRoleConfig } from '../../roles/roleRegistry';
 import { Sidebar } from './Sidebar';
@@ -15,7 +16,17 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const { isDevelopmentFixture, isOfflineSqlite } = useDataMode();
   const { operationalDate, isDevOverride } = useOperationalDate();
   const { summary: syncSummary, syncing } = useSyncStatus();
+  const isKeyboardOpen = useKeyboardOpen();
   const location = useLocation();
+  const isChatRoute = location.pathname.includes('/assistant');
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.documentElement.classList.toggle('ss-route-chat', isChatRoute);
+    return () => {
+      document.documentElement.classList.remove('ss-route-chat');
+    };
+  }, [isChatRoute]);
 
   if (!user) return null;
   const roleConfig = resolveRoleConfig(user.role);
@@ -27,7 +38,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const pageTitle = activeNav?.label || 'MedShield';
 
   return (
-    <div className="ss-shell">
+    <div className={`ss-shell${isChatRoute ? ' ss-shell--chat' : ''}`}>
       <Sidebar
         roleConfig={roleConfig}
         user={user}
@@ -35,7 +46,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         isDevelopmentFixture={isDevelopmentFixture}
       />
 
-      <div className="ss-main-area">
+      <div className={`ss-main-area${isChatRoute ? ' ss-main-area--chat' : ''}`}>
         <Header
           title={pageTitle}
           user={user}
@@ -48,7 +59,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           profilePath="/asha/profile"
         />
 
-        <main className="ss-content ss-page-enter">
+        <main className={`ss-content ss-page-enter${isChatRoute ? ' ss-content--chat' : ''}`}>
           {(isDevelopmentFixture || user.isDevelopmentPreview) && (
             <div
               role="note"
@@ -80,7 +91,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         </main>
       </div>
 
-      <BottomNavigation roleConfig={roleConfig} />
+      <BottomNavigation roleConfig={roleConfig} hidden={isKeyboardOpen} />
     </div>
   );
 };

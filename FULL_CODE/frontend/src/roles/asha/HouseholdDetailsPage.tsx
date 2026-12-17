@@ -214,10 +214,18 @@ export const HouseholdDetailsPage: React.FC = () => {
     try {
       const notes = await dataService.getFollowupNotes({ householdId });
       setFollowupNotes(notes);
-    } catch {
-      // Ignore transient load error
+    } catch (err) {
+      setHouseholdNoteFeedback({
+        kind: 'error',
+        message: err instanceof Error ? err.message : 'Unable to load saved follow-up notes from SQLite.',
+      });
     }
   }, [isOfflineSqlite, householdId]);
+
+  useEffect(() => {
+    setMemberNoteText('');
+    setMemberNoteFeedback(null);
+  }, [selectedMemberId]);
 
   useEffect(() => {
     setCompletionError(null);

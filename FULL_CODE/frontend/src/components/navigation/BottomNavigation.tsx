@@ -22,6 +22,7 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = ({
         <NavLink
           key={item.id}
           to={item.path}
+          title={item.label}
           className={({ isActive }) =>
             `ss-bottom-nav-link ${isActive ? 'ss-bottom-nav-link-active' : ''}`.trim()
           }

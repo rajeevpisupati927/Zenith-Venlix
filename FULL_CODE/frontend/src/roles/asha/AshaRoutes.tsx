@@ -5,6 +5,7 @@ import { OverviewPage } from './OverviewPage';
 import { VisitListPage } from './VisitListPage';
 import { HouseholdsPage } from './HouseholdsPage';
 import { HouseholdDetailsPage } from './HouseholdDetailsPage';
+import { FieldMapsPage } from './FieldMapsPage';
 import { AIAssistantPage } from './AIAssistantPage';
 import { AlertsPage } from './AlertsPage';
 import { ProfilePage } from './ProfilePage';
@@ -17,6 +18,7 @@ export const AshaRoutes: React.FC = () => {
         <Route path="visits" element={<VisitListPage />} />
         <Route path="households" element={<HouseholdsPage />} />
         <Route path="households/:householdId" element={<HouseholdDetailsPage />} />
+        <Route path="field-maps" element={<FieldMapsPage />} />
         <Route path="assistant" element={<AIAssistantPage />} />
         <Route path="alerts" element={<AlertsPage />} />
         <Route path="profile" element={<ProfilePage />} />

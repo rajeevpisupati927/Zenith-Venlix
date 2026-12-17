@@ -859,3 +859,147 @@ html.ss-route-chat #root {
     transform: none !important;
   }
 }
+
+
+/* ==========================================================================
+   Navigation Reorganization & Floating AI Assistant Polish
+   ========================================================================== */
+
+.ss-surface-supporting {
+  background: var(--palette-pale-cyan);
+  border-color: var(--accent-soft-border);
+}
+
+[data-theme='dark'] .ss-surface-supporting {
+  background: rgba(202, 240, 248, 0.06);
+  border-color: rgba(144, 224, 239, 0.2);
+}
+
+/* Scroll clearance so floating AI button never covers bottom actions/cards */
+.ss-content:not(.ss-content--chat) {
+  padding-bottom: 84px;
+}
+
+@media (max-width: 920px) {
+  .ss-content:not(.ss-content--chat) {
+    padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 78px);
+  }
+}
+
+/* Floating AI Assistant Action Button */
+.ss-fab-ai {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 45;
+  height: 46px;
+  padding: 0 18px 0 14px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(0, 180, 216, 0.55);
+  background: var(--palette-deep-navy);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(3, 4, 94, 0.22), 0 0 0 1px rgba(0, 180, 216, 0.14);
+  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease, background-color 180ms ease;
+}
+
+.ss-fab-ai-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ai-accent-soft, #90e0ef);
+  flex-shrink: 0;
+}
+
+.ss-fab-ai-label {
+  white-space: nowrap;
+  line-height: 1;
+}
+
+@media (hover: hover) {
+  .ss-fab-ai:hover {
+    transform: translateY(-2px);
+    border-color: var(--ai-accent, #00b4d8);
+    box-shadow: 0 10px 24px rgba(3, 4, 94, 0.28), 0 0 0 3px rgba(0, 180, 216, 0.16);
+  }
+}
+
+.ss-fab-ai:active {
+  transform: scale(0.97);
+}
+
+.ss-fab-ai:focus-visible {
+  outline: 2px solid var(--ai-accent, #00b4d8);
+  outline-offset: 3px;
+}
+
+[data-theme='dark'] .ss-fab-ai {
+  background: var(--palette-deep-navy);
+  border-color: rgba(144, 224, 239, 0.5);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(0, 180, 216, 0.25);
+}
+
+@media (hover: hover) {
+  [data-theme='dark'] .ss-fab-ai:hover {
+    border-color: var(--ai-accent-soft, #90e0ef);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.8), 0 0 0 3px rgba(144, 224, 239, 0.2);
+  }
+}
+
+@media (max-width: 920px) {
+  .ss-fab-ai {
+    right: 14px;
+    bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 14px);
+  }
+}
+
+@media (max-width: 639px) {
+  .ss-fab-ai {
+    width: 48px;
+    height: 48px;
+    padding: 0;
+  }
+
+  .ss-fab-ai-label {
+    display: none;
+  }
+}
+
+/* Crisp bottom navigation active top indicator bar */
+.ss-bottom-nav-link {
+  position: relative;
+}
+
+.ss-bottom-nav-link-active::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 24%;
+  right: 24%;
+  height: 2.5px;
+  border-radius: 999px;
+  background: var(--palette-deep-navy);
+}
+
+[data-theme='dark'] .ss-bottom-nav-link-active::after {
+  background: var(--palette-pale-cyan, #caf0f8);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ss-fab-ai {
+    transition: none;
+  }
+
+  .ss-fab-ai:hover,
+  .ss-fab-ai:active {
+    transform: none;
+  }
+}

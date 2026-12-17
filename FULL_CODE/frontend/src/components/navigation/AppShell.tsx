@@ -10,6 +10,7 @@ import { resolveRoleConfig } from '../../roles/roleRegistry';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { BottomNavigation } from './BottomNavigation';
+import { FloatingAIButton } from './FloatingAIButton';
 
 export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, logout } = useAuth();
@@ -35,7 +36,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const activeNav = roleConfig.navItems.find((item) =>
     location.pathname.startsWith(item.path),
   );
-  const pageTitle = activeNav?.label || 'MedShield';
+  const pageTitle = isChatRoute ? 'AI Health Assistant' : activeNav?.label || 'MedShield';
 
   return (
     <div className={`ss-shell${isChatRoute ? ' ss-shell--chat' : ''}`}>
@@ -92,6 +93,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       </div>
 
       <BottomNavigation roleConfig={roleConfig} hidden={isKeyboardOpen} />
+      <FloatingAIButton hidden={isChatRoute || isKeyboardOpen} />
     </div>
   );
 };

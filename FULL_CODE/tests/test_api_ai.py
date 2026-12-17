@@ -54,7 +54,13 @@ def test_health_and_cors_never_wildcard(monkeypatch):
     with TestClient(app) as client:
         res = client.get("/v1/health")
         assert res.status_code == 200
-        assert res.json() == {"status": "ok", "offline": True}
+        body = res.json()
+        assert body["status"] == "ok"
+        assert body["offline"] is True
+        assert body["service"] == "swasthya-saathi-ai"
+        assert body["model"]
+        assert body["llm_loaded"] is False
+        assert isinstance(body["sections_count"], int) and body["sections_count"] > 0
 
     monkeypatch.setenv("ALLOWED_ORIGINS", "*, http://localhost:3000, http://127.0.0.1:3000")
     origins = _allowed_origins()
@@ -68,7 +74,7 @@ def test_ask_both_request_shapes_and_frontend_contract(monkeypatch):
     app.dependency_overrides[get_assistant] = lambda: bot
     try:
         with TestClient(app) as client:
-            # 1) Prompt 7 format: {"question": ...}
+            # 1) Prompt 7 format: {"question": ...} (Hinglish localized + English protocol preserved)
             r1 = client.post("/v1/ask", json={"question": "3rd ANC kab hota hai?"})
             assert r1.status_code == 200
             d1 = r1.json()
@@ -77,8 +83,17 @@ def test_ask_both_request_shapes_and_frontend_contract(monkeypatch):
             assert d1["cited_section_ids"] == ["ANC-1.2"]
             assert d1["citations"] == [{"id": "ANC-1.2", "title": SECTIONS["ANC-1.2"]["title"]}]
             assert d1["notice"] == NOTICE
-            assert "28 and 34 weeks" in d1["answer_text"]
+            assert "28–34 hafte" in d1["answer_text"]
+            assert d1["metadata"]["detected_language"] == "hinglish"
+            assert "28 and 34 weeks" in d1["metadata"]["english_protocol_answer"]
             assert isinstance(d1["latency_ms"], float)
+
+            # 1b) English query preserves English answer_text
+            r_en = client.post("/v1/ask", json={"question": "When is the 3rd ANC check-up?"})
+            assert r_en.status_code == 200
+            d_en = r_en.json()
+            assert "28 and 34 weeks" in d_en["answer_text"]
+            assert d_en["metadata"]["detected_language"] == "english"
 
             # 2) Frontend format: {"question_text": ..., "member_id": ...}
             r2 = client.post("/v1/ask", json={"question_text": "3rd ANC kab hota hai?", "member_id": "M-123"})
@@ -232,3 +247,105 @@ def test_lifecycle_shared_assistant_lazy_mode_and_openapi_export(monkeypatch):
     assert "/v1/ask" in spec["paths"]
     assert "/v1/sections/{sid}" in spec["paths"]
     assert "torch" not in sys.modules and "transformers" not in sys.modules
+
+
+def test_canonical_main_and_ai_app_share_single_assistant(monkeypatch):
+    import api.ai_app as ai_app
+    import api.main as api_main
+
+    assert ai_app.app is api_main.app
+    assert ai_app.create_app is api_main.create_app
+
+    calls = 0
+
+    class _SpyAssistant:
+        use_llm = False
+
+        def __init__(self, **_kwargs):
+            nonlocal calls
+            calls += 1
+
+        def ask(self, _q):
+            return {
+                "category": "IN_SCOPE",
+                "urgency": None,
+                "answer_text": "3rd ANC is between 28 and 34 weeks (ANC-1.2).",
+                "cited_section_ids": ["ANC-1.2"],
+                "escalate": False,
+                "refused": False,
+                "reason": "ok",
+                "danger_hits": [],
+                "latency_ms": 1.0,
+            }
+
+    api_main.get_assistant.cache_clear()
+    monkeypatch.setattr(api_main, "Assistant", _SpyAssistant)
+    monkeypatch.setenv("H5_LAZY_LOAD", "0")
+
+    with TestClient(api_main.app) as c_main, TestClient(ai_app.app) as c_compat:
+        assert calls == 1
+        r1 = c_main.post("/v1/ask", json={"question": "When is the 3rd ANC check-up?"})
+        r2 = c_compat.post("/v1/ask", json={"question_text": "When is the 3rd ANC check-up?"})
+        assert r1.status_code == 200 and r2.status_code == 200
+        assert calls == 1
+
+    api_main.get_assistant.cache_clear()
+
+
+def test_multilingual_ask_supports_all_five_languages(monkeypatch):
+    import api.main as api_main
+
+    class _Stub:
+        use_llm = False
+
+        def ask(self, _q):
+            return {
+                "category": "IN_SCOPE",
+                "urgency": None,
+                "answer_text": "3rd ANC is between 28 and 34 weeks (ANC-1.2).",
+                "cited_section_ids": ["ANC-1.2"],
+                "escalate": False,
+                "refused": False,
+                "reason": "ok",
+                "danger_hits": [],
+                "latency_ms": 1.0,
+            }
+
+    app.dependency_overrides[api_main.get_assistant] = lambda: _Stub()
+    monkeypatch.setenv("H5_LAZY_LOAD", "1")
+    cases = [
+        ("When is the 3rd ANC check-up?", "english"),
+        ("तीसरा ANC चेकअप कब होता है?", "hindi_script"),
+        ("3rd ANC kab hota hai?", "hinglish"),
+        ("మూడవ ANC పరీక్ష ఎప్పుడు చేస్తారు?", "telugu_script"),
+        ("3rd ANC checkup eppudu chestaru?", "tenglish"),
+    ]
+    try:
+        with TestClient(app) as client:
+            for query, expected_lang in cases:
+                res = client.post("/v1/ask", json={"question": query})
+                assert res.status_code == 200, query
+                data = res.json()
+                assert data["metadata"]["detected_language"] == expected_lang
+                assert "28 and 34 weeks" in data["metadata"]["english_protocol_answer"]
+                assert data["cited_section_ids"] == ["ANC-1.2"]
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_clean_imports_without_circular_dependency():
+    import subprocess
+
+    fc_dir = str(ROOT / "FULL_CODE")
+    for stmt in (
+        "import api.ai_routes, api.main, api.ai_app; assert api.ai_app.app is api.main.app",
+        "import api.ai_app, api.main, api.ai_routes; assert api.ai_app.app is api.main.app",
+    ):
+        proc = subprocess.run(
+            [sys.executable, "-c", stmt],
+            cwd=fc_dir,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert proc.returncode == 0, proc.stderr

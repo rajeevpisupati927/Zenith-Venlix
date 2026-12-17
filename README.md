@@ -89,7 +89,7 @@ Zenith-Venlix/
     ├── footprint_details.json        # Detailed CPU/memory/latency benchmark report
     ├── ai/                           # Offline RAG, deterministic safety & rules modules
     ├── data_engine/                  # Deterministic VIS data cleaning & visit-list engine
-    ├── api/                          # FastAPI AI service (main.py) & Data service (data_app.py)
+    ├── api/                          # FastAPI AI service (main.py + ai_routes.py; ai_app.py wrapper) & Data service (data_app.py)
     ├── frontend/                     # React 19 + TypeScript + Vite 8 application
     ├── index/                        # Prebuilt FAISS + sections metadata (107 leaf sections)
     ├── notes/                        # Source-traceable rule tables, dev logs & sync audits
@@ -104,7 +104,7 @@ Zenith-Venlix/
 | Team Member | Owned Areas | Scope & Deliverables |
 | --- | --- | --- |
 | **Vidwan** | Backend & Data Engineering | `FULL_CODE/data_engine/*`, `FULL_CODE/api/visit_routes.py`, `FULL_CODE/api/data_app.py`, `FULL_CODE/scripts/generate_visit_list.py`, `FULL_CODE/scripts/validate_phase5.py`, `docs/*`, and `submission/H5_visit_list.csv` (`346` data rows; isolated `visit_list_score = 1.0000`). |
-| **Akhil** | AI / ML, RAG & Safety | `FULL_CODE/ai/*`, `FULL_CODE/api/main.py`, `FULL_CODE/api/openapi.json`, AI scripts/tests, `FULL_CODE/index/*`, `FULL_CODE/rules_bundle.json`, `FULL_CODE/footprint_details.json`, `submission/H5_answers.jsonl`, and `submission/H5_footprint.json`. |
+| **Akhil** | AI / ML, RAG & Safety | `FULL_CODE/ai/*`, `FULL_CODE/api/main.py`, `FULL_CODE/api/ai_routes.py`, `FULL_CODE/api/ai_app.py` (compat wrapper), `FULL_CODE/api/multilingual*.py`, `FULL_CODE/api/openapi.json`, AI scripts/tests, `FULL_CODE/index/*`, `FULL_CODE/rules_bundle.json`, `FULL_CODE/footprint_details.json`, `submission/H5_answers.jsonl`, and `submission/H5_footprint.json`. |
 | **Rajeev** | Frontend | `FULL_CODE/frontend/*` and `FRONTEND_INTEGRATION_HANDOFF.md` — React/TypeScript ASHA worker dashboard, AI chat UI, escalation alert & refusal cards, and HTTP service adapters. |
 
 ---
@@ -205,11 +205,13 @@ The AI service and Data service run as two clean, collision-free localhost FastA
 
 | Service | Entry Point | Bind Address | Key Endpoints |
 | --- | --- | --- | --- |
-| **AI Service** (Akhil) | `api.main:app` | `http://127.0.0.1:8000` | `GET /v1/health`, `POST /v1/ask`, `GET /v1/sections/{sid}` |
+| **AI Service** (Akhil) | `api.main:app` *(canonical; `api.ai_app:app` aliases it)* | `http://127.0.0.1:8000` | `GET /v1/health`, `POST /v1/ask`, `GET /v1/sections/{sid}` |
 | **Data Service** (Vidwan) | `api.data_app:app` | `http://127.0.0.1:8001` | `GET /v1/data/health`, `GET /v1/data/ashas`, `GET /v1/data/visit-list`, `GET /v1/data/households`, `GET /v1/data/households/{household_id}`, `GET /v1/data/members/{member_id}` |
-| **Frontend Web App** (Rajeev) | Vite dev server | `http://127.0.0.1:3000` | Configured via `VITE_AI_API_BASE_URL` (`:8000`), `VITE_DATA_API_BASE_URL` (`:8001`), CORS restricted to `http://localhost:3000` and `http://127.0.0.1:3000` (never wildcard `*`). |
+| **Frontend Web App** (Rajeev) | Vite dev server | `http://127.0.0.1:3000` | Configured via `VITE_AI_API_BASE_URL` (`:8000`), `VITE_DATA_API_BASE_URL` (`:8001`), CORS restricted to localhost dev & Capacitor origins (`http://localhost:3000`, `http://127.0.0.1:3000`, `https://localhost`, `capacitor://localhost`, `http://localhost`; never wildcard `*`). |
 
-`POST /v1/ask` accepts both `{"question": "..."}` and frontend `{"question_text": "...", "member_id": "..."}` payloads (2–1000 chars) and returns `answer_text`, `cited_section_ids`, `citations` (`{id, title}`), `escalate`, `refused`, `route`, `urgency`, `category`, `latency_ms`, `redirect_target`, `metadata`, and the mandatory notice: `"Clinician-assisting tool based on the provided protocols. It does not replace the ANM or MO."`
+`GET /v1/health` returns `{status, offline, service, model, llm_loaded, sections_count}` cleanly in lazy mode (`H5_LAZY_LOAD=1`) without forcing model initialization. `POST /v1/ask` runs the multilingual wrapper (`detect_language -> expand_for_pipeline -> Assistant.ask -> localize_reply` for English, Hindi, Hinglish, Telugu, Tenglish), accepts both `{"question": "..."}` and frontend `{"question_text": "...", "member_id": "..."}` payloads (trimmed 2–1000 chars), and returns `question_id`, `answer_text`, `cited_section_ids`, `citations` (`{id, title}`), `escalate`, `refused`, `route`, `urgency`, `category`, `latency_ms`, `redirect_target`, `metadata` (including `detected_language` and `english_protocol_answer`), and the mandatory notice: `"Clinician-assisting tool based on the provided protocols. It does not replace the ANM or MO."`
+
+*(Note: The standalone Android APK performs on-device AI and voice inference natively via `SwasthyaAiPlugin` / `SwasthyaAiEngine` and `OfflineVoicePlugin` without requiring the Python AI backend.)*
 
 The checked-in AI OpenAPI specification is stored at `FULL_CODE/api/openapi.json` (`H5_LAZY_LOAD=1` supported for schema export and mocked API tests without loading weights).
 
@@ -320,7 +322,7 @@ Open separate terminals (each with `. .\FULL_CODE\env.ps1` run from project root
    Set-Location FULL_CODE
    python -m uvicorn api.main:app --host 127.0.0.1 --port 8000
    ```
-   *(Use single worker—no `--workers`—so GGUF and ONNX models load once. Optional lite mode without LLM: `$env:USE_LLM = "0"`.)*
+   *(Use single worker—no `--workers`—so GGUF and ONNX models load once. `api.ai_app:app` remains as a backward-compatible alias to `api.main:app`. Optional lite mode without LLM: `$env:USE_LLM = "0"`.)*
 2. **Terminal 2 — Backend Data Service (`127.0.0.1:8001`):**
    ```powershell
    Set-Location FULL_CODE

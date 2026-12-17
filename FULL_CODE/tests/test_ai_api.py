@@ -101,7 +101,7 @@ def test_ai_health_ask_and_sections(monkeypatch):
     assert r3["metadata"]["redirect_target"] == r3["redirect_target"]
 
     empty_res = client.post("/v1/ask", json={"question_text": "   "})
-    assert empty_res.status_code == 400
+    assert empty_res.status_code == 422
 
     sec = client.get("/v1/sections/ANC-1.2")
     assert sec.status_code == 200

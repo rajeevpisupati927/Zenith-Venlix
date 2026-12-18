@@ -1689,3 +1689,48 @@ html.ss-route-chat #root {
   padding: 0 4px;
   overflow-wrap: break-word;
 }
+
+/* Phase 3c — Household Segmented Control & Member Initials */
+.ss-segmented {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 4px;
+  border-radius: var(--radius-control);
+  background: var(--bg-surface-muted);
+  scrollbar-width: none;
+}
+
+.ss-segmented::-webkit-scrollbar {
+  display: none;
+}
+
+.ss-segmented-btn {
+  flex: 1 0 auto;
+  min-height: var(--touch-min);
+  padding: 6px 12px;
+  border: none;
+  border-radius: var(--radius-chip);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.ss-segmented-btn--active {
+  background: var(--bg-surface);
+  color: var(--text-heading);
+  border: 1px solid var(--border-subtle);
+}
+
+.ss-avatar-initials {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-heading);
+  letter-spacing: 0.02em;
+}

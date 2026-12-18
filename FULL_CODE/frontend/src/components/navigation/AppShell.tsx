@@ -33,18 +33,22 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const roleConfig = resolveRoleConfig(user.role);
   if (!roleConfig) return null;
 
+  const isHouseholdDetailRoute = /^\/asha\/households\/[^/]+/.test(location.pathname);
+
   const activeNav = roleConfig.navItems.find((item) =>
     location.pathname.startsWith(item.path),
   );
   const pageTitle = isChatRoute
     ? t('nav.askAi')
-    : location.pathname.startsWith('/asha/visits')
-      ? t('nav.allVisits')
-      : location.pathname.startsWith('/asha/field-maps')
-        ? t('nav.mapAndRoutes')
-        : location.pathname.startsWith('/asha/profile')
-          ? t('nav.profile')
-          : activeNav?.label || 'MedShield';
+    : isHouseholdDetailRoute
+      ? 'Household'
+      : location.pathname.startsWith('/asha/visits')
+        ? t('nav.allVisits')
+        : location.pathname.startsWith('/asha/field-maps')
+          ? t('nav.mapAndRoutes')
+          : location.pathname.startsWith('/asha/profile')
+            ? t('nav.profile')
+            : activeNav?.label || 'MedShield';
 
   return (
     <div className={`ss-shell${isChatRoute ? ' ss-shell--chat' : ''}`}>
@@ -66,6 +70,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           syncSummary={syncSummary}
           syncing={syncing}
           profilePath="/asha/profile"
+          backTo={isHouseholdDetailRoute ? '/asha/households' : undefined}
+          backLabel="Back to households"
         />
 
         <main className={`ss-content ss-page-enter${isChatRoute ? ' ss-content--chat' : ''}`}>

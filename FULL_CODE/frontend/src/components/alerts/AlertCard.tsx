@@ -9,7 +9,9 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { AlertStatus, EscalationAlertItem } from '../../types/domain';
-import { Button, Card } from '../common';
+import { humanize, t } from '../../i18n/strings';
+import { formatDay, formatTime } from '../../utils/formatDate';
+import { Button, Card, StatusChip, TechnicalDetails } from '../common';
 
 interface AlertCardProps {
   alert: EscalationAlertItem;
@@ -27,73 +29,62 @@ export const AlertCard: React.FC<AlertCardProps> = ({
   const isCritical = alert.severity === 'critical';
   const isHighOrMod = alert.severity === 'high' || alert.severity === 'moderate';
 
-  const severityBadgeClass = isCritical
-    ? 'ss-badge ss-badge-p1'
-    : isHighOrMod
-      ? 'ss-badge ss-badge-warning'
-      : 'ss-badge ss-badge-info';
-
-  const statusBadgeClass =
+  const severityVariant = isCritical ? 'danger' : isHighOrMod ? 'warn' : 'info';
+  const statusVariant =
     alert.status === 'referred' || alert.status === 'resolved'
-      ? 'ss-badge ss-badge-success'
+      ? 'success'
       : alert.status === 'acknowledged'
-        ? 'ss-badge ss-badge-info'
-        : 'ss-badge ss-badge-warning';
+        ? 'neutral'
+        : 'warn';
 
   return (
     <Card
       padding={16}
       style={{
         borderLeft: isCritical
-          ? '4px solid var(--status-error-solid-bg)'
+          ? '4px solid var(--status-danger-fg)'
           : isHighOrMod
-            ? '4px solid var(--status-warning-text)'
+            ? '4px solid var(--status-warn-fg)'
             : '4px solid var(--accent-primary)',
-        background: isCritical ? 'var(--status-error-bg)' : undefined,
+        background: isCritical ? 'var(--status-danger-bg)' : undefined,
         display: 'flex',
         flexDirection: 'column',
         gap: 10,
       }}
     >
-      {/* Level 1 — Compact Summary View */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'flex-start',
-          justifyContent: 'space-between',
-          gap: 10,
-          flexWrap: 'wrap',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
+      {/* Level 1 — Full-width title row, wrapping chip row below */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, minWidth: 0 }}>
           <span
             style={{
               width: 36,
               height: 36,
-              borderRadius: 10,
+              borderRadius: 'var(--radius-control)',
               background: isCritical
                 ? 'var(--status-error-solid-bg)'
                 : isHighOrMod
-                  ? 'var(--status-warning-bg)'
+                  ? 'var(--status-warn-bg)'
                   : 'var(--status-info-bg)',
               color: isCritical
                 ? 'var(--status-error-solid-text)'
                 : isHighOrMod
-                  ? 'var(--status-warning-text)'
-                  : 'var(--status-info-text)',
+                  ? 'var(--status-warn-fg)'
+                  : 'var(--status-info-fg)',
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
               flexShrink: 0,
             }}
           >
-            {isCritical ? <ShieldAlert size={18} /> : <AlertTriangle size={18} />}
+            {isCritical ? <ShieldAlert size={18} strokeWidth={1.75} /> : <AlertTriangle size={18} strokeWidth={1.75} />}
           </span>
-          <div style={{ minWidth: 0 }}>
-            <h3 style={{ fontSize: 15.5, overflowWrap: 'anywhere' }}>{alert.title}</h3>
+          <div className="ss-card-title-row">
+            <h3 style={{ fontSize: 15.5, overflowWrap: 'break-word', wordBreak: 'normal' }}>
+              {alert.title}
+            </h3>
             <div
               style={{
-                fontSize: 12.5,
+                fontSize: 13,
                 color: 'var(--text-secondary)',
                 marginTop: 2,
                 display: 'flex',
@@ -105,19 +96,22 @@ export const AlertCard: React.FC<AlertCardProps> = ({
               {alert.member_name && <span>{alert.member_name}</span>}
               {alert.village && (
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                  <MapPin size={12} />
+                  <MapPin size={13} strokeWidth={1.75} />
                   {alert.village}
                 </span>
               )}
+              <span className="ss-date-nowrap">
+                {formatDay(alert.recorded_at)} · {formatTime(alert.recorded_at)}
+              </span>
             </div>
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-          <span className={severityBadgeClass}>{alert.severity.toUpperCase()}</span>
-          <span className={statusBadgeClass}>{alert.status.toUpperCase()}</span>
+        <div className="ss-chips-row">
+          <StatusChip variant={severityVariant}>{humanize(alert.severity)}</StatusChip>
+          <StatusChip variant={statusVariant}>{humanize(alert.status)}</StatusChip>
           {alert.isDevelopmentFixture && (
-            <span className="ss-badge ss-badge-neutral">Dev Preview</span>
+            <StatusChip variant="neutral">{t('ai.badgePreview')}</StatusChip>
           )}
         </div>
       </div>
@@ -130,49 +124,24 @@ export const AlertCard: React.FC<AlertCardProps> = ({
         aria-hidden={!expanded}
       >
         <div className="ss-disclosure-inner">
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 4 }}>
+          <div className="ss-inner-section">
             <p style={{ fontSize: 13.5, color: 'var(--text-primary)', lineHeight: 1.5 }}>
               {alert.description}
             </p>
 
             {alert.recommended_action && (
-              <div
-                className="ss-neu-inset"
-                style={{ padding: '10px 12px', fontSize: 13, color: 'var(--text-secondary)' }}
-              >
-                <strong style={{ color: 'var(--text-heading)' }}>Guidance Note:</strong>{' '}
+              <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+                <strong style={{ color: 'var(--text-heading)' }}>What to do:</strong>{' '}
                 {alert.recommended_action}
               </div>
             )}
 
-            <div className="ss-neu-inset" style={{ padding: 12 }}>
-              <div className="ss-kv-grid">
-                <div>
-                  <div className="ss-kv-label">Trigger Source</div>
-                  <div className="ss-kv-value">{alert.trigger_source}</div>
-                </div>
-                {alert.member_id && (
-                  <div>
-                    <div className="ss-kv-label">Member ID</div>
-                    <div className="ss-kv-value" style={{ fontFamily: 'var(--font-mono)' }}>
-                      {alert.member_id}
-                    </div>
-                  </div>
-                )}
-                {alert.source_section && (
-                  <div>
-                    <div className="ss-kv-label">Protocol Section</div>
-                    <div className="ss-kv-value">{alert.source_section}</div>
-                  </div>
-                )}
-                <div>
-                  <div className="ss-kv-label">Recorded</div>
-                  <div className="ss-kv-value">
-                    {new Date(alert.recorded_at).toLocaleString()}
-                  </div>
-                </div>
-              </div>
-            </div>
+            <TechnicalDetails>
+              <div>Trigger source: <code>{humanize(alert.trigger_source)}</code></div>
+              {alert.member_id && <div>Member ID: <code>{alert.member_id}</code></div>}
+              {alert.source_section && <div>Protocol section: <code>{alert.source_section}</code></div>}
+              <div>Recorded timestamp: <code>{alert.recorded_at}</code></div>
+            </TechnicalDetails>
 
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {alert.status === 'open' && onStatusChange && (
@@ -180,9 +149,9 @@ export const AlertCard: React.FC<AlertCardProps> = ({
                   size="sm"
                   variant="secondary"
                   onClick={() => onStatusChange(alert.id, 'acknowledged')}
-                  leftIcon={<CheckCircle2 size={14} />}
+                  leftIcon={<CheckCircle2 size={15} />}
                 >
-                  Acknowledge
+                  {t('alerts.acknowledge')}
                 </Button>
               )}
               {alert.status !== 'referred' && onStatusChange && (
@@ -191,7 +160,7 @@ export const AlertCard: React.FC<AlertCardProps> = ({
                   variant="primary"
                   onClick={() => onStatusChange(alert.id, 'referred')}
                 >
-                  Mark Referred
+                  {t('alerts.markReferred')}
                 </Button>
               )}
             </div>
@@ -218,9 +187,9 @@ export const AlertCard: React.FC<AlertCardProps> = ({
           aria-expanded={expanded}
           aria-controls={detailsId}
           onClick={() => setExpanded((v) => !v)}
-          rightIcon={expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          rightIcon={expanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
         >
-          {expanded ? 'Hide Details' : 'View Details'}
+          {expanded ? t('common.hideDetails') : t('common.viewDetails')}
         </Button>
 
         {alert.household_id && onOpenHousehold && (
@@ -228,9 +197,9 @@ export const AlertCard: React.FC<AlertCardProps> = ({
             size="sm"
             variant="ghost"
             onClick={() => onOpenHousehold(alert.household_id!)}
-            leftIcon={<ExternalLink size={14} />}
+            leftIcon={<ExternalLink size={15} />}
           >
-            Open Household
+            {t('common.openHousehold')}
           </Button>
         )}
       </div>

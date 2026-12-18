@@ -2,12 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import {
   Activity,
-  AlertTriangle,
   Database,
   LogOut,
   Palette,
   RefreshCw,
-  Shield,
   UserCheck,
   Wrench,
 } from 'lucide-react';
@@ -24,7 +22,18 @@ import { VIS_EVALUATION_DATE_ISO } from '../../data_engine/config';
 import { setDevOperationalDateOverride } from '../../utils/operationalDate';
 import { dataService } from '../../services/data/dataService';
 import { DataHealthOut, OfflinePackageStatusOut } from '../../types/domain';
-import { Button, Card, ExpandableSection, Input, ThemeToggle } from '../../components/common';
+import { humanize, t } from '../../i18n/strings';
+import { formatDay, formatTime } from '../../utils/formatDate';
+import {
+  Banner,
+  Button,
+  Card,
+  ExpandableSection,
+  Input,
+  StatusChip,
+  TechnicalDetails,
+  ThemeToggle,
+} from '../../components/common';
 import { useTheme } from '../../theme/ThemeProvider';
 
 export const ProfilePage: React.FC = () => {
@@ -94,12 +103,12 @@ export const ProfilePage: React.FC = () => {
       {/* Top Section: Header & Status */}
       <div className="ss-page-header">
         <div>
-          <h2 style={{ fontSize: 20 }}>Profile & Settings</h2>
+          <h2 style={{ fontSize: 20 }}>{t('nav.profile')}</h2>
           <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 2 }}>
-            Worker account details, theme preferences, and offline data synchronization controls.
+            Worker details, theme preferences, and sync controls.
           </p>
         </div>
-        <span className="ss-badge ss-badge-info">{user?.role || 'ASHA_WORKER'}</span>
+        <StatusChip variant="info">{humanize(user?.role || 'ASHA_WORKER')}</StatusChip>
       </div>
 
       {/* Primary Section: Clean Profile Summary Card */}
@@ -118,7 +127,7 @@ export const ProfilePage: React.FC = () => {
               style={{
                 width: 44,
                 height: 44,
-                borderRadius: 12,
+                borderRadius: 'var(--radius-control)',
                 background: 'var(--accent-gradient)',
                 color: 'var(--text-on-brand)',
                 display: 'inline-flex',
@@ -127,17 +136,18 @@ export const ProfilePage: React.FC = () => {
                 flexShrink: 0,
               }}
             >
-              <UserCheck size={20} />
+              <UserCheck size={20} strokeWidth={1.75} />
             </span>
             <div style={{ minWidth: 0 }}>
-              <h3 style={{ fontSize: 17, overflowWrap: 'anywhere' }}>{user?.displayName}</h3>
-              <p style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
-                ID: <span style={{ fontFamily: 'var(--font-mono)' }}>{user?.identifier}</span> ·{' '}
+              <h3 style={{ fontSize: 17, overflowWrap: 'break-word', wordBreak: 'normal' }}>
+                {user?.displayName}
+              </h3>
+              <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 2 }}>
                 {session?.source === 'offline_sqlite'
-                  ? 'Offline Device SQLite'
+                  ? 'Signed in offline on this phone'
                   : user?.isDevelopmentPreview
-                    ? 'Development Preview'
-                    : 'Backend Auth'}
+                    ? 'Development preview session'
+                    : 'Signed in'}
               </p>
             </div>
           </div>
@@ -148,26 +158,18 @@ export const ProfilePage: React.FC = () => {
             onClick={() => void logout()}
             leftIcon={<LogOut size={15} />}
           >
-            Sign Out
+            Sign out
           </Button>
         </div>
 
-        <div className="ss-neu-inset" style={{ padding: 12 }}>
+        <div className="ss-inner-section">
           <div className="ss-kv-grid">
             <div>
-              <div className="ss-kv-label">Assigned Role</div>
-              <div className="ss-kv-value" style={{ fontFamily: 'var(--font-mono)' }}>
-                {user?.role}
-              </div>
+              <div className="ss-kv-label">Role</div>
+              <div className="ss-kv-value">{humanize(user?.role || 'ASHA_WORKER')}</div>
             </div>
             <div>
-              <div className="ss-kv-label">ASHA ID</div>
-              <div className="ss-kv-value" style={{ fontFamily: 'var(--font-mono)' }}>
-                {user?.ashaId || 'Not assigned'}
-              </div>
-            </div>
-            <div>
-              <div className="ss-kv-label">Assigned Villages</div>
+              <div className="ss-kv-label">Assigned villages</div>
               <div className="ss-kv-value">
                 {user?.assignedVillages?.join(', ') || 'Pending backend profile'}
               </div>
@@ -175,27 +177,23 @@ export const ProfilePage: React.FC = () => {
           </div>
         </div>
 
-        <ExpandableSection
-          title="Session & Role Security Details"
-          subtitle="Session expiry and authorization boundaries"
-          icon={<Shield size={16} />}
-        >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, color: 'var(--text-secondary)' }}>
-            <div>
-              <strong>Session Issued:</strong>{' '}
-              {session?.issuedAt ? new Date(session.issuedAt).toLocaleString() : 'Active session'}
-            </div>
-            {session?.expiresAt && (
-              <div>
-                <strong>Session Expires:</strong> {new Date(session.expiresAt).toLocaleString()}
-              </div>
-            )}
-            <div>
-              Frontend role routing is for UI organization only; authorization is enforced by backend
-              services.
-            </div>
+        <TechnicalDetails label="Session & role details">
+          <div>Identifier: <code>{user?.identifier}</code></div>
+          <div>Role code: <code>{user?.role}</code></div>
+          <div>ASHA ID: <code>{user?.ashaId || 'Not assigned'}</code></div>
+          <div>
+            Session issued:{' '}
+            <code>{session?.issuedAt ? session.issuedAt : 'Active session'}</code>
           </div>
-        </ExpandableSection>
+          {session?.expiresAt && (
+            <div>
+              Session expires: <code>{session.expiresAt}</code>
+            </div>
+          )}
+          <div>
+            Frontend role routing is for UI organization only; authorization is enforced by backend services.
+          </div>
+        </TechnicalDetails>
       </Card>
 
       {/* Secondary Section: Appearance & Theme */}
@@ -222,38 +220,38 @@ export const ProfilePage: React.FC = () => {
             <Database size={18} style={{ color: 'var(--accent-primary)', flexShrink: 0 }} />
             <div>
               <h3 style={{ fontSize: 16 }}>
-                {isOfflineSqlite ? 'Offline SQLite & Sync Status' : 'Backend Data & AI Integration'}
+                {isOfflineSqlite ? t('more.syncTitle') : 'Data & AI connection'}
               </h3>
               <p style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
                 {isOfflineSqlite
-                  ? 'On-device SQLite storage active — works without internet.'
-                  : 'Connected to local FastAPI endpoints.'}
+                  ? t('sync.local')
+                  : 'Connected to backend endpoints.'}
               </p>
             </div>
           </div>
 
-          <span className={isOfflineSqlite ? 'ss-badge ss-badge-success' : 'ss-badge ss-badge-info'}>
-            {isOfflineSqlite ? 'Offline Ready' : mode === 'dev_mock' ? 'Dev Fixtures' : 'Live API'}
-          </span>
+          <StatusChip variant={isOfflineSqlite ? 'success' : 'info'}>
+            {isOfflineSqlite ? t('ai.worksOffline') : mode === 'dev_mock' ? t('ai.badgePreview') : 'Connected'}
+          </StatusChip>
         </div>
 
         {/* Always-visible compact summary row */}
-        <div className="ss-neu-inset" style={{ padding: 12 }}>
+        <div className="ss-inner-section">
           <div className="ss-kv-grid">
             <div>
               <div className="ss-kv-label">Mode</div>
               <div className="ss-kv-value">
-                {isOfflineSqlite ? 'Offline SQLite' : mode === 'dev_mock' ? 'Dev Fixtures' : 'Live HTTP API'}
+                {isOfflineSqlite ? t('ai.worksOffline') : mode === 'dev_mock' ? t('ai.badgePreview') : 'Live'}
               </div>
             </div>
             {isOfflineSqlite && (
               <div>
-                <div className="ss-kv-label">SQLite Integrity</div>
+                <div className="ss-kv-label">Local data check</div>
                 <div className="ss-kv-value">
                   {pkgStatus ? (
-                    <span className={pkgStatus.integrity_ok ? 'ss-badge ss-badge-success' : 'ss-badge ss-badge-error'}>
-                      {pkgStatus.integrity_ok ? 'PASS' : 'FAILED'}
-                    </span>
+                    <StatusChip variant={pkgStatus.integrity_ok ? 'success' : 'danger'}>
+                      {pkgStatus.integrity_ok ? 'Checked' : t('sync.needsReview')}
+                    </StatusChip>
                   ) : (
                     'Checking...'
                   )}
@@ -263,19 +261,25 @@ export const ProfilePage: React.FC = () => {
             {isOfflineSqlite && syncSummary && (
               <>
                 <div>
-                  <div className="ss-kv-label">Pending Sync</div>
+                  <div className="ss-kv-label">{t('sync.waiting')}</div>
                   <div className="ss-kv-value">
-                    <span className={syncSummary.pending > 0 ? 'ss-badge ss-badge-warning' : 'ss-badge ss-badge-success'}>
-                      {syncSummary.pending} item{syncSummary.pending === 1 ? '' : 's'}
-                    </span>
+                    <StatusChip variant={syncSummary.pending > 0 ? 'warn' : 'success'}>
+                      {syncSummary.pending > 0
+                        ? t('sync.pending', { count: syncSummary.pending })
+                        : t('sync.synced')}
+                    </StatusChip>
                   </div>
                 </div>
                 <div>
-                  <div className="ss-kv-label">Last Sync</div>
+                  <div className="ss-kv-label">Last sync</div>
                   <div className="ss-kv-value">
-                    {syncSummary.lastSuccessfulSyncAt
-                      ? new Date(syncSummary.lastSuccessfulSyncAt).toLocaleString()
-                      : 'Not synced yet'}
+                    {syncSummary.lastSuccessfulSyncAt ? (
+                      <span className="ss-date-nowrap">
+                        {formatDay(syncSummary.lastSuccessfulSyncAt)} · {formatTime(syncSummary.lastSuccessfulSyncAt)}
+                      </span>
+                    ) : (
+                      'Not synced yet'
+                    )}
                   </div>
                 </div>
               </>
@@ -285,62 +289,28 @@ export const ProfilePage: React.FC = () => {
 
         {/* Never hide sync errors or conflicts */}
         {hasSyncAttention && syncSummary && (
-          <div
-            role="alert"
-            className="ss-neu-inset"
-            style={{
-              padding: '10px 12px',
-              borderColor: 'var(--status-error-border)',
-              background: 'var(--status-error-bg)',
-              color: 'var(--status-error-text)',
-              display: 'flex',
-              alignItems: 'flex-start',
-              gap: 10,
-              fontSize: 13,
-            }}
-          >
-            <AlertTriangle size={17} style={{ flexShrink: 0, marginTop: 2 }} />
-            <div>
-              <strong>Sync Attention Needed:</strong> {syncSummary.failed} failed,{' '}
-              {syncSummary.conflict} conflict{syncSummary.conflict === 1 ? '' : 's'}.
-              {syncSummary.lastError ? ` ${syncSummary.lastError}` : ''}
-            </div>
-          </div>
+          <Banner variant="warn">
+            <strong>{t('sync.needsReview')}:</strong> {syncSummary.failed} failed,{' '}
+            {syncSummary.conflict} conflict{syncSummary.conflict === 1 ? '' : 's'}.
+            {syncSummary.lastError ? ` ${syncSummary.lastError}` : ''}
+          </Banner>
         )}
 
-        {/* Expandable 1: Database Information */}
+        {/* Technical Details Fold for database checksums, versions & counts */}
         {isOfflineSqlite && pkgStatus && (
-          <ExpandableSection
-            title="Database Information"
-            subtitle={`Package v${pkgStatus.package_version} · ${pkgStatus.counts.households} HH · ${pkgStatus.counts.visits} visits`}
-            icon={<Database size={16} />}
-          >
-            <div className="ss-kv-grid">
-              <div>
-                <div className="ss-kv-label">Operational Date</div>
-                <div className="ss-kv-value">{pkgStatus.last_evaluated_date || operationalDate}</div>
-              </div>
-              <div>
-                <div className="ss-kv-label">Package Version</div>
-                <div className="ss-kv-value">
-                  v{pkgStatus.package_version} ({pkgStatus.reference_date})
-                </div>
-              </div>
-              <div>
-                <div className="ss-kv-label">Loaded Record Counts</div>
-                <div className="ss-kv-value">
-                  {pkgStatus.counts.households} HH · {pkgStatus.counts.members} Members ·{' '}
-                  {pkgStatus.counts.visits} Visits
-                </div>
-              </div>
-              <div>
-                <div className="ss-kv-label">Source Checksum</div>
-                <div className="ss-kv-value" style={{ fontFamily: 'var(--font-mono)' }}>
-                  {pkgStatus.source_checksum.slice(0, 12)}...
-                </div>
-              </div>
+          <TechnicalDetails label="Database technical details">
+            <div>Operational date: <code className="ss-date-nowrap">{pkgStatus.last_evaluated_date || operationalDate}</code></div>
+            <div>Package version: <code>v{pkgStatus.package_version}</code> ({pkgStatus.reference_date})</div>
+            <div>Schema version: <code>v{pkgStatus.schema_version}</code></div>
+            <div>
+              Counts: {pkgStatus.counts.households} households · {pkgStatus.counts.members} members ·{' '}
+              {pkgStatus.counts.visits} visits
             </div>
-          </ExpandableSection>
+            <div>Source checksum: <code>{pkgStatus.source_checksum}</code></div>
+            {syncSummary?.lastSuccessfulSyncAt && (
+              <div>Last synced timestamp: <code>{syncSummary.lastSuccessfulSyncAt}</code></div>
+            )}
+          </TechnicalDetails>
         )}
 
         {/* Expandable 2: Sync Configuration */}

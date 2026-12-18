@@ -1,7 +1,9 @@
 import React from 'react';
 import { AlertTriangle, BookOpen, Bot, User } from 'lucide-react';
 import { ChatMessageItem } from '../../types/domain';
-import { renderInlineMarkdown } from '../common';
+import { t } from '../../i18n/strings';
+import { formatTime } from '../../utils/formatDate';
+import { renderInlineMarkdown, TechnicalDetails } from '../common';
 import { RefusalCard } from '../alerts/RefusalCard';
 
 interface ChatMessageProps {
@@ -50,7 +52,7 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, onInspectSect
               borderColor: 'var(--ai-border)',
             }}
           >
-            AI Guidance
+            {t('ai.badgeGuidance')}
           </span>
         )}
         {!isUser && message.isPreviewOnly && (
@@ -64,7 +66,7 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, onInspectSect
               borderColor: 'var(--ai-border)',
             }}
           >
-            AI UI Preview
+            {t('ai.badgePreview')}
           </span>
         )}
       </div>
@@ -82,8 +84,8 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, onInspectSect
           display: 'flex',
           flexDirection: 'column',
           gap: 9,
-          overflowWrap: 'anywhere',
-          wordBreak: 'break-word',
+          overflowWrap: 'break-word',
+          wordBreak: 'normal',
         }}
       >
         {!isUser && message.escalate && (
@@ -161,16 +163,16 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, onInspectSect
             gap: 10,
           }}
         >
-          <span>
-            {new Date(message.timestamp).toLocaleTimeString([], {
-              hour: '2-digit',
-              minute: '2-digit',
-            })}
+          <span className="ss-date-nowrap">
+            {formatTime(message.timestamp)}
           </span>
-          {!isUser && typeof message.latency_ms === 'number' && message.latency_ms > 0 && (
-            <span>{Math.round(message.latency_ms)} ms</span>
-          )}
         </div>
+        {!isUser && typeof message.latency_ms === 'number' && message.latency_ms > 0 && (
+          <TechnicalDetails>
+            <div>Response time: {Math.round(message.latency_ms)} ms</div>
+            <div>Timestamp: <code>{message.timestamp}</code></div>
+          </TechnicalDetails>
+        )}
       </div>
     </div>
   );

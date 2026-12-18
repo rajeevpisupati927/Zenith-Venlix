@@ -572,7 +572,8 @@ html.ss-route-chat #root {
 .ss-kv-value {
   font-weight: 600;
   color: var(--text-primary);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 /* Smooth CSS grid-row progressive disclosure */
@@ -1374,6 +1375,70 @@ html.ss-route-chat #root {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+/* Phase 2 Card Title/Chip Layout, No-Midword Wrapping & Divider List Rows */
+.ss-card-title-row {
+  width: 100%;
+  min-width: 0;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.ss-chips-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ss-date-nowrap {
+  white-space: nowrap;
+}
+
+.ss-divider-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.ss-divider-row {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ss-divider-row:first-child {
+  padding-top: 2px;
+}
+
+.ss-divider-row:last-child {
+  border-bottom: none;
+  padding-bottom: 2px;
+}
+
+.ss-divider-row--edge-danger {
+  border-left: 3px solid var(--status-danger-fg);
+  padding-left: 10px;
+}
+
+.ss-divider-row--edge-warn {
+  border-left: 3px solid var(--status-warn-fg);
+  padding-left: 10px;
+}
+
+.ss-divider-row--edge-success {
+  border-left: 3px solid var(--status-success-fg);
+  padding-left: 10px;
+}
+
+.ss-inner-section {
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 @media (prefers-reduced-motion: reduce) {

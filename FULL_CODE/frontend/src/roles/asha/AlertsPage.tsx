@@ -6,6 +6,7 @@ import { useDataMode } from '../../hooks/useDataMode';
 import { dataService } from '../../services/data/dataService';
 import { DEV_REFUSAL_EXAMPLES } from '../../mocks/development/alertsAndRefusalData';
 import { AlertStatus, EscalationAlertItem } from '../../types/domain';
+import { t } from '../../i18n/strings';
 import { Card, EmptyState, ErrorState, ExpandableSection, LoadingSkeleton } from '../../components/common';
 import { AlertCard } from '../../components/alerts/AlertCard';
 import { RefusalCard } from '../../components/alerts/RefusalCard';
@@ -90,9 +91,9 @@ export const AlertsPage: React.FC = () => {
           <div className="ss-section-title-group">
             <AlertTriangle size={20} style={{ color: 'var(--status-error-text)', flexShrink: 0 }} />
             <div>
-              <h2 style={{ fontSize: 19 }}>Escalation Alerts</h2>
+              <h2 style={{ fontSize: 19 }}>{t('alerts.title')}</h2>
               <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 2 }}>
-                {note || 'Danger-sign referrals and escalation notifications.'}
+                {note || 'Urgent danger-sign referrals and alerts.'}
               </p>
             </div>
           </div>
@@ -104,10 +105,10 @@ export const AlertsPage: React.FC = () => {
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as 'all' | AlertStatus)}
           >
-            <option value="all">All Statuses</option>
-            <option value="open">Open</option>
-            <option value="acknowledged">Acknowledged</option>
-            <option value="referred">Referred</option>
+            <option value="all">{t('alerts.all')}</option>
+            <option value="open">{t('status.new')}</option>
+            <option value="acknowledged">{t('status.seen')}</option>
+            <option value="referred">{t('status.referred')}</option>
           </select>
         </div>
       </Card>

@@ -1,7 +1,6 @@
 import React, { useId, useState } from 'react';
 import {
   Calendar,
-  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Home,
@@ -9,7 +8,16 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { VisitItemOut } from '../../types/domain';
-import { Button, Card, PriorityBadge, StatusBadge } from '../common';
+import { t } from '../../i18n/strings';
+import { formatDay, formatTime } from '../../utils/formatDate';
+import {
+  Banner,
+  Button,
+  Card,
+  StatusBadge,
+  StatusChip,
+  TechnicalDetails,
+} from '../common';
 
 interface VisitCardProps {
   visit: VisitItemOut;
@@ -25,6 +33,14 @@ export const VisitCard: React.FC<VisitCardProps> = ({
   const [expanded, setExpanded] = useState(false);
   const detailsId = useId();
 
+  const leftEdgeColor = visit.completed_at
+    ? 'var(--status-success-fg)'
+    : visit.priority === 1
+      ? 'var(--status-danger-fg)'
+      : visit.priority === 2
+        ? 'var(--status-warn-fg)'
+        : 'var(--border-strong)';
+
   return (
     <Card
       interactive
@@ -33,46 +49,34 @@ export const VisitCard: React.FC<VisitCardProps> = ({
         display: 'flex',
         flexDirection: 'column',
         gap: 10,
-        borderLeft:
-          visit.priority === 1 && !visit.completed_at
-            ? '4px solid var(--status-error-solid-bg)'
-            : visit.completed_at
-              ? '4px solid var(--status-success-text)'
-              : undefined,
+        borderLeft: `4px solid ${leftEdgeColor}`,
       }}
     >
-      {/* Level 1 — Compact Summary View */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'flex-start',
-          justifyContent: 'space-between',
-          gap: 10,
-          flexWrap: 'wrap',
-        }}
-      >
-        <div style={{ minWidth: 0, flex: 1 }}>
-          <h3 style={{ fontSize: 16, overflowWrap: 'anywhere' }}>{visit.member_name}</h3>
+      {/* Level 1 — Title on full-width line, single status chip row below */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
+        <div className="ss-card-title-row">
+          <h3 style={{ fontSize: 16, overflowWrap: 'break-word', wordBreak: 'normal' }}>
+            {visit.member_name}
+          </h3>
           <div
             style={{
               marginTop: 4,
-              fontSize: 13.5,
-              fontWeight: 700,
+              fontSize: 14,
+              fontWeight: 600,
               color: 'var(--text-link)',
+              overflowWrap: 'break-word',
+              wordBreak: 'normal',
             }}
           >
             {visit.due_item}
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-          <PriorityBadge priority={visit.priority} highRisk={visit.is_high_risk} />
+        <div className="ss-chips-row">
           {visit.completed_at ? (
-            <span className="ss-badge ss-badge-success">
-              <CheckCircle2 size={12} /> Completed
-            </span>
+            <StatusChip variant="success">{t('status.done')}</StatusChip>
           ) : (
-            <StatusBadge status={visit.status} />
+            <StatusBadge status={visit.status} dueDate={visit.due_date} />
           )}
         </div>
       </div>
@@ -88,12 +92,12 @@ export const VisitCard: React.FC<VisitCardProps> = ({
         }}
       >
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-          <MapPin size={14} />
+          <MapPin size={15} strokeWidth={1.75} />
           {visit.village} · House {visit.house_no}
         </span>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-          <Calendar size={14} />
-          {visit.due_date ? `Due ${visit.due_date}` : 'Date not recorded'}
+        <span className="ss-date-nowrap" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+          <Calendar size={15} strokeWidth={1.75} />
+          {visit.due_date ? formatDay(visit.due_date) : t('status.noDate')}
         </span>
       </div>
 
@@ -105,84 +109,47 @@ export const VisitCard: React.FC<VisitCardProps> = ({
         aria-hidden={!expanded}
       >
         <div className="ss-disclosure-inner">
-          <div
-            className="ss-neu-inset"
-            style={{
-              padding: 12,
-              marginTop: 2,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 10,
-            }}
-          >
+          <div className="ss-inner-section" style={{ marginTop: 2 }}>
             <div className="ss-kv-grid">
               <div>
-                <div className="ss-kv-label">Member ID</div>
-                <div className="ss-kv-value" style={{ fontFamily: 'var(--font-mono)' }}>
-                  {visit.member_id}
-                </div>
-              </div>
-              <div>
-                <div className="ss-kv-label">Household ID</div>
-                <div className="ss-kv-value" style={{ fontFamily: 'var(--font-mono)' }}>
-                  {visit.household_id}
-                </div>
-              </div>
-              <div>
-                <div className="ss-kv-label">Protocol Section</div>
-                <div className="ss-kv-value">{visit.source_section}</div>
-              </div>
-              <div>
-                <div className="ss-kv-label">Rule ID</div>
-                <div className="ss-kv-value" style={{ fontFamily: 'var(--font-mono)' }}>
-                  {visit.rule_id}
-                </div>
-              </div>
-              <div>
-                <div className="ss-kv-label">Risk Classification</div>
+                <div className="ss-kv-label">Care plan</div>
                 <div className="ss-kv-value">
-                  {visit.is_high_risk ? 'High-Risk Follow-up' : 'Routine Protocol Follow-up'}
+                  {visit.is_high_risk ? 'High-risk follow-up' : 'Routine follow-up'}
                 </div>
               </div>
-              <div>
-                <div className="ss-kv-label">Assigned ASHA</div>
-                <div className="ss-kv-value" style={{ fontFamily: 'var(--font-mono)' }}>
-                  {visit.asha_id}
+              {visit.completed_at && (
+                <div>
+                  <div className="ss-kv-label">Done</div>
+                  <div className="ss-kv-value">
+                    <span className="ss-date-nowrap">
+                      {formatDay(visit.completed_at)} · {formatTime(visit.completed_at)}
+                    </span>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
 
-            {visit.is_high_risk && !visit.completed_at && (
-              <div
-                style={{
-                  padding: '8px 10px',
-                  borderRadius: 10,
-                  background: 'var(--status-warning-bg)',
-                  border: '1px solid var(--status-warning-border)',
-                  color: 'var(--status-warning-text)',
-                  fontSize: 12.5,
-                }}
-              >
-                <strong>Guidance Note:</strong> Prioritize home visit and screen for danger signs;
-                refer to ANM / Medical Officer if clinical escalation criteria are present.
+            {visit.completion_notes && (
+              <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+                <strong>Notes:</strong> {visit.completion_notes}
               </div>
             )}
 
-            {visit.completed_at && (
-              <div
-                style={{
-                  padding: '8px 10px',
-                  borderRadius: 10,
-                  background: 'var(--status-success-bg)',
-                  border: '1px solid var(--status-success-border)',
-                  color: 'var(--status-success-text)',
-                  fontSize: 12.5,
-                }}
-              >
-                <strong>Completed:</strong> {new Date(visit.completed_at).toLocaleString()}
-                {visit.completion_notes ? ` — ${visit.completion_notes}` : ''}
-              </div>
+            {visit.is_high_risk && !visit.completed_at && (
+              <Banner variant="warn">
+                Prioritize this home visit and check for danger signs. Refer to ANM or Medical Officer if needed.
+              </Banner>
             )}
+
+            <TechnicalDetails>
+              <div>Member ID: <code>{visit.member_id}</code></div>
+              <div>Household ID: <code>{visit.household_id}</code></div>
+              <div>Protocol section: <code>{visit.source_section}</code></div>
+              <div>Rule ID: <code>{visit.rule_id}</code></div>
+              <div>Assigned ASHA: <code>{visit.asha_id}</code></div>
+              {visit.due_date && <div>Raw due date: <code>{visit.due_date}</code></div>}
+              {visit.completed_at && <div>Completed timestamp: <code>{visit.completed_at}</code></div>}
+            </TechnicalDetails>
           </div>
         </div>
       </div>
@@ -207,9 +174,9 @@ export const VisitCard: React.FC<VisitCardProps> = ({
             aria-expanded={expanded}
             aria-controls={detailsId}
             onClick={() => setExpanded((v) => !v)}
-            rightIcon={expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+            rightIcon={expanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
           >
-            {expanded ? 'Hide Details' : 'View Details'}
+            {expanded ? t('common.hideDetails') : t('common.viewDetails')}
           </Button>
 
           {onOpenHousehold && (
@@ -218,7 +185,7 @@ export const VisitCard: React.FC<VisitCardProps> = ({
               size="sm"
               variant="ghost"
               onClick={() => onOpenHousehold(visit.household_id)}
-              leftIcon={<Home size={14} />}
+              leftIcon={<Home size={15} />}
             >
               Household
             </Button>
@@ -230,9 +197,9 @@ export const VisitCard: React.FC<VisitCardProps> = ({
           size="sm"
           variant={visit.completed_at ? 'ghost' : 'primary'}
           onClick={() => onSelect(visit)}
-          leftIcon={<SlidersHorizontal size={14} />}
+          leftIcon={<SlidersHorizontal size={15} />}
         >
-          {visit.completed_at ? 'Record' : 'Visit Action'}
+          {visit.completed_at ? 'View record' : 'Update visit'}
         </Button>
       </div>
     </Card>

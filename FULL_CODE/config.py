@@ -34,7 +34,8 @@ INDEX = FULL_CODE_DIR / "index"                # rebuilt by: python -m ai.build_
 
 LLM_PATH = MODELS / "Qwen__Qwen2.5-0.5B-Instruct-GGUF" / "qwen2.5-0.5b-instruct-q4_k_m.gguf"
 EMB_DIR = MODELS / "e5_onnx"
-EMB_ONNX_FILE = os.getenv("H5_EMB_ONNX", "model.onnx")
+_DEFAULT_EMB_ONNX = "model_int8.onnx" if (EMB_DIR / "model_int8.onnx").exists() else "model.onnx"
+EMB_ONNX_FILE = os.getenv("H5_EMB_ONNX", _DEFAULT_EMB_ONNX)
 TOKENIZER_FILE = EMB_DIR / "tokenizer.json"
 
 LLM_THREADS = int(os.getenv("H5_LLM_THREADS", "4"))

@@ -1,5 +1,6 @@
 package org.chandrapuri.swasthyasaathi.ai;
 
+import android.app.ActivityManager;
 import android.content.Context;
 import android.content.res.AssetFileDescriptor;
 import android.content.res.AssetManager;
@@ -48,12 +49,16 @@ public final class SwasthyaAiEngine {
     private static final String TARGET_DIR = "swasthya_ai";
     private static final String LLM_FILENAME = "qwen2.5-0.5b-instruct-q4_k_m.gguf";
     private static final String ONNX_FILENAME = "model.onnx";
-    private static final long MIN_FREE_SPACE_BYTES = 1_100_000_000L;
+    private static final long MIN_FREE_SPACE_BYTES = 750_000_000L;
+    private static final long LOW_RAM_DEVICE_THRESHOLD_BYTES = 3_758_096_384L; // 3.5 GiB
+    private static final int LLAMA_CONTEXT_SIZE = 1024;
 
     private final Context appContext;
     private final Object initLock = new Object();
     private final Object askLock = new Object();
 
+    private volatile boolean rulesReady = false;
+    private volatile boolean retrieverReady = false;
     private volatile boolean initializing = false;
     private volatile boolean initialized = false;
     private volatile String initError = null;
@@ -100,7 +105,7 @@ public final class SwasthyaAiEngine {
         }
         Thread t = new Thread(() -> {
             try {
-                ensureInitialized();
+                ensureRulesReady();
             } catch (Throwable err) {
                 Log.w(TAG, "Background AI warmup failed: " + err.getMessage());
             }
@@ -135,6 +140,137 @@ public final class SwasthyaAiEngine {
         }
     }
 
+    private boolean isLowRamDevice() {
+        try {
+            ActivityManager am = (ActivityManager) appContext.getSystemService(Context.ACTIVITY_SERVICE);
+            if (am == null) return false;
+            ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+            am.getMemoryInfo(mi);
+            return mi.totalMem > 0 && mi.totalMem <= LOW_RAM_DEVICE_THRESHOLD_BYTES;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    public void ensureRulesReady() throws Exception {
+        if (rulesReady) return;
+        synchronized (initLock) {
+            if (rulesReady) return;
+            ensureLightMetadata();
+            normalizer = new AiNormalizer(rulesBundle);
+            dangerEngine = new DangerEngine(rulesBundle, normalizer);
+            scopeClassifier = new ScopeClassifier(rulesBundle, dangerEngine);
+            multilingual = new MultilingualHelper(rulesBundle);
+            if (llamaBridge == null) {
+                llamaBridge = new LlamaBridge();
+            }
+            int maxChars = rulesBundle.optJSONObject("config") != null
+                ? rulesBundle.getJSONObject("config").optInt("max_answer_chars", 400)
+                : 400;
+            answerEngine = new AnswerEngine(
+                normalizer,
+                llamaBridge,
+                insufficientFallback,
+                maxCitations,
+                maxChars
+            );
+            rulesReady = true;
+        }
+    }
+
+    private File prepareBaseDirAndCheckSpace() throws IOException {
+        File baseDir = new File(appContext.getFilesDir(), TARGET_DIR);
+        if (!baseDir.exists() && !baseDir.mkdirs()) {
+            throw new IOException("Unable to create AI storage directory: " + baseDir);
+        }
+        long freeBytes = baseDir.getUsableSpace();
+        File ggufDst = new File(baseDir, LLM_FILENAME);
+        File onnxDst = new File(baseDir, ONNX_FILENAME);
+        if ((!ggufDst.exists() || !onnxDst.exists()) && freeBytes > 0 && freeBytes < MIN_FREE_SPACE_BYTES) {
+            throw new IOException(
+                "Insufficient free device storage for offline AI models (~750 MB needed, "
+                    + (freeBytes / (1024 * 1024)) + " MB available)."
+            );
+        }
+        return baseDir;
+    }
+
+    public void ensureRetrieverReady() throws Exception {
+        if (retrieverReady) return;
+        synchronized (initLock) {
+            if (retrieverReady) return;
+            ensureRulesReady();
+            File baseDir = prepareBaseDirAndCheckSpace();
+            initStage = "unpacking_retriever";
+            long unpackT0 = SystemClock.elapsedRealtime();
+            boolean unpackedAny = false;
+            File vocabDst = new File(baseDir, "e5_vocab.bin");
+            File faissDst = new File(baseDir, "faiss_vectors.bin");
+            File onnxDst = new File(baseDir, ONNX_FILENAME);
+            unpackedAny |= unpackAssetIfNeeded(ASSET_DIR + "/e5_vocab.bin", vocabDst);
+            unpackedAny |= unpackAssetIfNeeded(ASSET_DIR + "/faiss_vectors.bin", faissDst);
+            unpackedAny |= unpackAssetIfNeeded(ASSET_DIR + "/" + ONNX_FILENAME, onnxDst);
+            lastUnpackMs = Math.max(0L, lastUnpackMs) + (SystemClock.elapsedRealtime() - unpackT0);
+            if (unpackedAny) {
+                lastInitMode = "cold_unpack";
+            } else if ("uninitialized".equals(lastInitMode)) {
+                lastInitMode = "warm_cached";
+            }
+
+            int cores = Runtime.getRuntime().availableProcessors();
+            int embThreads = Math.max(2, Math.min(4, cores / 2));
+
+            initStage = "loading_e5_onnx";
+            long e5T0 = SystemClock.elapsedRealtime();
+            embedder = E5Embedder.open(onnxDst, vocabDst, embThreads);
+            lastE5LoadMs = SystemClock.elapsedRealtime() - e5T0;
+
+            initStage = "loading_retriever";
+            long retT0 = SystemClock.elapsedRealtime();
+            List<ProtocolSection> orderedSecs = new ArrayList<>(sectionById.values());
+            retriever = new HybridRetriever(orderedSecs, faissDst, embedder, normalizer);
+            lastRetrieverLoadMs = SystemClock.elapsedRealtime() - retT0;
+            retrieverReady = true;
+        }
+    }
+
+    public void ensureLlmReady() throws Exception {
+        if (initialized && llamaBridge != null && llamaBridge.isOpen()) return;
+        synchronized (initLock) {
+            if (initialized && llamaBridge != null && llamaBridge.isOpen()) return;
+            ensureRulesReady();
+            if (!LlamaBridge.isLibraryLoaded()) {
+                throw new IllegalStateException(
+                    "Native llama.cpp library failed to load (" + LlamaBridge.getLibraryLoadError() + ")"
+                );
+            }
+            File baseDir = prepareBaseDirAndCheckSpace();
+            initStage = "unpacking_qwen_gguf";
+            long unpackT0 = SystemClock.elapsedRealtime();
+            File ggufDst = new File(baseDir, LLM_FILENAME);
+            boolean unpacked = unpackAssetIfNeeded(ASSET_DIR + "/" + LLM_FILENAME, ggufDst);
+            lastUnpackMs = Math.max(0L, lastUnpackMs) + (SystemClock.elapsedRealtime() - unpackT0);
+            if (unpacked) {
+                lastInitMode = "cold_unpack";
+            } else if ("uninitialized".equals(lastInitMode)) {
+                lastInitMode = "warm_cached";
+            }
+
+            int cores = Runtime.getRuntime().availableProcessors();
+            int llmThreads = Math.max(2, Math.min(4, cores));
+            initStage = "loading_qwen_gguf";
+            long llamaT0 = SystemClock.elapsedRealtime();
+            if (llamaBridge == null) {
+                llamaBridge = new LlamaBridge();
+            }
+            llamaBridge.open(ggufDst, LLAMA_CONTEXT_SIZE, llmThreads);
+            lastLlamaLoadMs = SystemClock.elapsedRealtime() - llamaT0;
+            initStage = "ready";
+            initialized = true;
+            initError = null;
+        }
+    }
+
     public void ensureInitialized() throws Exception {
         if (initialized) return;
         synchronized (initLock) {
@@ -144,101 +280,33 @@ public final class SwasthyaAiEngine {
             final long initT0 = SystemClock.elapsedRealtime();
             final long initCpu0 = Process.getElapsedCpuTime();
             try {
-                ensureLightMetadata();
-
-                if (!LlamaBridge.isLibraryLoaded()) {
-                    throw new IllegalStateException(
-                        "Native llama.cpp library failed to load (" + LlamaBridge.getLibraryLoadError() + ")"
-                    );
+                lastUnpackMs = 0L;
+                ensureRetrieverReady();
+                if (!isLowRamDevice()) {
+                    ensureLlmReady();
+                } else {
+                    initStage = "ready_low_ram_lazy_llm";
+                    initialized = true;
                 }
-
-                File baseDir = new File(appContext.getFilesDir(), TARGET_DIR);
-                if (!baseDir.exists() && !baseDir.mkdirs()) {
-                    throw new IOException("Unable to create AI storage directory: " + baseDir);
-                }
-
-                initStage = "unpacking_models";
-                long freeBytes = baseDir.getUsableSpace();
-                File ggufDst = new File(baseDir, LLM_FILENAME);
-                File onnxDst = new File(baseDir, ONNX_FILENAME);
-                if ((!ggufDst.exists() || !onnxDst.exists()) && freeBytes > 0 && freeBytes < MIN_FREE_SPACE_BYTES) {
-                    throw new IOException(
-                        "Insufficient free device storage for offline AI models (~1.1 GB needed, "
-                            + (freeBytes / (1024 * 1024)) + " MB available)."
-                    );
-                }
-
-                long unpackT0 = SystemClock.elapsedRealtime();
-                boolean unpackedAny = false;
-                unpackedAny |= unpackAssetIfNeeded(ASSET_DIR + "/e5_vocab.bin", new File(baseDir, "e5_vocab.bin"));
-                File faissDst = new File(baseDir, "faiss_vectors.bin");
-                unpackedAny |= unpackAssetIfNeeded(ASSET_DIR + "/faiss_vectors.bin", faissDst);
-                unpackedAny |= unpackAssetIfNeeded(ASSET_DIR + "/" + ONNX_FILENAME, onnxDst);
-                unpackedAny |= unpackAssetIfNeeded(ASSET_DIR + "/" + LLM_FILENAME, ggufDst);
-                long unpackMs = SystemClock.elapsedRealtime() - unpackT0;
-
-                int cores = Runtime.getRuntime().availableProcessors();
-                int embThreads = Math.max(2, Math.min(4, cores / 2));
-                int llmThreads = Math.max(2, Math.min(4, cores));
-
-                initStage = "initializing_rules";
-                normalizer = new AiNormalizer(rulesBundle);
-                dangerEngine = new DangerEngine(rulesBundle, normalizer);
-                scopeClassifier = new ScopeClassifier(rulesBundle, dangerEngine);
-                multilingual = new MultilingualHelper(rulesBundle);
-
-                initStage = "loading_e5_onnx";
-                long e5T0 = SystemClock.elapsedRealtime();
-                File vocabDst = new File(baseDir, "e5_vocab.bin");
-                embedder = E5Embedder.open(onnxDst, vocabDst, embThreads);
-                long e5LoadMs = SystemClock.elapsedRealtime() - e5T0;
-
-                initStage = "loading_retriever";
-                long retT0 = SystemClock.elapsedRealtime();
-                List<ProtocolSection> orderedSecs = new ArrayList<>(sectionById.values());
-                retriever = new HybridRetriever(orderedSecs, faissDst, embedder, normalizer);
-                long retLoadMs = SystemClock.elapsedRealtime() - retT0;
-
-                initStage = "loading_qwen_gguf";
-                long llamaT0 = SystemClock.elapsedRealtime();
-                llamaBridge = new LlamaBridge();
-                llamaBridge.open(ggufDst, 2048, llmThreads);
-                long llamaLoadMs = SystemClock.elapsedRealtime() - llamaT0;
-
-                int maxChars = rulesBundle.optJSONObject("config") != null
-                    ? rulesBundle.getJSONObject("config").optInt("max_answer_chars", 400)
-                    : 400;
-                answerEngine = new AnswerEngine(
-                    normalizer,
-                    llamaBridge,
-                    insufficientFallback,
-                    maxCitations,
-                    maxChars
-                );
 
                 long totalInitMs = SystemClock.elapsedRealtime() - initT0;
                 long initCpuMs = Process.getElapsedCpuTime() - initCpu0;
                 double[] memMb = readProcMemoryMb();
-                lastInitMode = unpackedAny ? "cold_unpack" : "warm_cached";
                 lastInitMs = totalInitMs;
-                lastUnpackMs = unpackMs;
-                lastE5LoadMs = e5LoadMs;
-                lastRetrieverLoadMs = retLoadMs;
-                lastLlamaLoadMs = llamaLoadMs;
                 lastInitRssMb = memMb[0];
                 lastInitPeakHwmMb = memMb[1];
 
-                initStage = "ready";
-                initialized = true;
-                initError = null;
-                Log.i(TAG, "SwasthyaAi initialized offline (" + orderedSecs.size() + " sections)");
+                int cores = Runtime.getRuntime().availableProcessors();
+                int embThreads = Math.max(2, Math.min(4, cores / 2));
+                int llmThreads = Math.max(2, Math.min(4, cores));
+                Log.i(TAG, "SwasthyaAi initialized offline (" + sectionById.size() + " sections, lowRam=" + isLowRamDevice() + ")");
                 Log.i(
                     PERF_TAG,
                     String.format(
                         Locale.US,
-                        "SWASTHYA_PERF_INIT {\"init_mode\":\"%s\",\"total_init_ms\":%d,\"unpack_ms\":%d,\"e5_load_ms\":%d,\"retriever_load_ms\":%d,\"llama_load_ms\":%d,\"cpu_ms\":%d,\"rss_mb\":%.1f,\"peak_hwm_mb\":%.1f,\"emb_threads\":%d,\"llm_threads\":%d}",
-                        lastInitMode, totalInitMs, unpackMs, e5LoadMs, retLoadMs, llamaLoadMs, initCpuMs,
-                        memMb[0], memMb[1], embThreads, llmThreads
+                        "SWASTHYA_PERF_INIT {\"init_mode\":\"%s\",\"total_init_ms\":%d,\"unpack_ms\":%d,\"e5_load_ms\":%d,\"retriever_load_ms\":%d,\"llama_load_ms\":%d,\"cpu_ms\":%d,\"rss_mb\":%.1f,\"peak_hwm_mb\":%.1f,\"emb_threads\":%d,\"llm_threads\":%d,\"low_ram_lazy_llm\":%b}",
+                        lastInitMode, totalInitMs, lastUnpackMs, lastE5LoadMs, lastRetrieverLoadMs, lastLlamaLoadMs, initCpuMs,
+                        memMb[0], memMb[1], embThreads, llmThreads, isLowRamDevice()
                     )
                 );
             } catch (Throwable t) {
@@ -365,7 +433,7 @@ public final class SwasthyaAiEngine {
             throw new IllegalArgumentException("question_text must not be empty.");
         }
 
-        ensureInitialized();
+        ensureRulesReady();
 
         String lang = multilingual.detectLanguage(question, preferredLanguage);
         String pipelineQuestion = multilingual.expandForPipeline(question, lang);
@@ -409,6 +477,7 @@ public final class SwasthyaAiEngine {
             }
 
             // GATE 3 — Hybrid BM25 + E5 ONNX retrieval
+            ensureRetrieverReady();
             long tRet0 = SystemClock.elapsedRealtime();
             List<RetrievalResult> hits = retriever.search(pipelineQuestion, topK);
             long retrievalMs = SystemClock.elapsedRealtime() - tRet0;
@@ -424,6 +493,7 @@ public final class SwasthyaAiEngine {
             }
 
             // GATE 5 — Grounded answer generation (local Qwen2.5-0.5B + extractive base)
+            ensureLlmReady();
             long tAns0 = SystemClock.elapsedRealtime();
             AnswerOutput ansOut = answerEngine.answer(pipelineQuestion, hits);
             long answerMs = SystemClock.elapsedRealtime() - tAns0;

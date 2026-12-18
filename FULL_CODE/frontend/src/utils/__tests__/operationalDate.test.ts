@@ -63,7 +63,7 @@ describe('Operational Local Date Utilities', () => {
     expect(listener).toHaveBeenCalledTimes(1);
 
     setDevOperationalDateOverride(null);
-    expect(getOperationalDateIso()).toBe(getDeviceLocalDateIso());
+    expect(getOperationalDateIso()).toBe('2026-10-26');
     expect(listener).toHaveBeenCalledTimes(2);
 
     unsub();

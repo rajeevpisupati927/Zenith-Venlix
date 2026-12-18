@@ -1,14 +1,11 @@
 /**
  * Local operational date resolver for Swasthya Saathi.
  *
- * Production / offline app mode ALWAYS uses the Android device's local calendar date
- * (using getFullYear/getMonth/getDate, never UTC toISOString conversion).
- *
- * Testing/evaluator overrides (2026-10-26) are strictly isolated to DEV builds
- * and ignored in production builds (!import.meta.env.DEV).
+ * Fixed reference date mode for Swasthya Saathi:
+ * "Today" for the synthetic register and VIS visit list is 2026-10-26 (TODAY_ISO).
  */
 
-import { parseIsoEpochDay } from '../data_engine/config';
+import { parseIsoEpochDay, TODAY_ISO } from '../data_engine/config';
 
 const DEV_EVAL_DATE_KEY = 'swasthya_saathi_dev_eval_date';
 const listeners = new Set<() => void>();
@@ -51,8 +48,8 @@ export function isDevOperationalDateOverrideActive(): boolean {
   return getDevOperationalDateOverride() !== null;
 }
 
-export function getOperationalDateIso(now: Date = new Date()): string {
-  return getDevOperationalDateOverride() ?? getDeviceLocalDateIso(now);
+export function getOperationalDateIso(_now: Date = new Date()): string {
+  return getDevOperationalDateOverride() ?? TODAY_ISO;
 }
 
 export function setDevOperationalDateOverride(dateIso: string | null): void {

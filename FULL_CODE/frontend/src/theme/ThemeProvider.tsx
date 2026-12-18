@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { syncNativeStatusBar } from './statusBar';
 
 export type ThemePreference = 'light' | 'dark' | 'system';
 export type ResolvedTheme = 'light' | 'dark';
@@ -57,6 +58,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (metaTheme) {
       metaTheme.setAttribute('content', resolvedTheme === 'dark' ? '#000000' : '#03045E');
     }
+    void syncNativeStatusBar(resolvedTheme);
   }, [resolvedTheme]);
 
   const setThemePreference = (pref: ThemePreference) => {

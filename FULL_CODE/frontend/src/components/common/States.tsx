@@ -16,30 +16,32 @@ export const LoadingSkeleton: React.FC<{ rows?: number; height?: number }> = ({
 
 export const EmptyState: React.FC<{
   title: string;
-  description: string;
+  description?: string;
   icon?: React.ReactNode;
   action?: React.ReactNode;
 }> = ({ title, description, icon, action }) => (
-  <Card style={{ textAlign: 'center', padding: '36px 20px' }}>
+  <Card style={{ textAlign: 'center', padding: '32px 20px' }}>
     <div
       style={{
-        width: 52,
-        height: 52,
-        borderRadius: 16,
+        width: 44,
+        height: 44,
+        borderRadius: 12,
         background: 'var(--accent-soft-bg)',
         color: 'var(--text-heading)',
         display: 'inline-flex',
         alignItems: 'center',
         justifyContent: 'center',
-        marginBottom: 14,
+        marginBottom: 12,
       }}
     >
-      {icon || <Inbox size={24} />}
+      {icon || <Inbox size={20} strokeWidth={1.75} />}
     </div>
-    <h3 style={{ fontSize: 17, marginBottom: 6 }}>{title}</h3>
-    <p style={{ fontSize: 14, color: 'var(--text-secondary)', maxWidth: 420, margin: '0 auto' }}>
-      {description}
-    </p>
+    <h3 style={{ fontSize: 16, marginBottom: description ? 6 : 0 }}>{title}</h3>
+    {description && (
+      <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', maxWidth: 420, margin: '0 auto' }}>
+        {description}
+      </p>
+    )}
     {action && <div style={{ marginTop: 16 }}>{action}</div>}
   </Card>
 );

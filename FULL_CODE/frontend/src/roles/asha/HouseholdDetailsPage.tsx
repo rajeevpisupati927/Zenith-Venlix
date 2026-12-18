@@ -1,39 +1,34 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import {
-  ArrowLeft,
-  Calendar,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  Home,
-  MapPin,
-  MessageSquarePlus,
-  Stethoscope,
-  Users,
-} from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useParams } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { useDataMode } from '../../hooks/useDataMode';
 import { useHouseholdDetail, useMemberDetail } from '../../hooks/useHouseholds';
 import { dataService } from '../../services/data/dataService';
-import { FollowupNoteOut, MemberProfileOut } from '../../types/domain';
+import { FollowupNoteOut, MemberProfileOut, VisitItemOut } from '../../types/domain';
 import { t } from '../../i18n/strings';
 import { formatDay, formatTime } from '../../utils/formatDate';
 import {
+  Banner,
+  BottomSheet,
   Button,
-  Card,
   EmptyState,
   ErrorState,
-  ExpandableSection,
   Input,
-  LoadingSkeleton,
-  Modal,
-  PriorityBadge,
-  StatusBadge,
+  Skeleton,
   StatusChip,
   TechnicalDetails,
   VoiceNoteControl,
 } from '../../components/common';
+import { HouseholdSummary } from './household/HouseholdSummary';
+import { MembersSection } from './household/MembersSection';
+import { DueSection } from './household/DueSection';
+import { TimelineSection } from './household/TimelineSection';
+import { DocumentsSection } from './household/DocumentsSection';
+import { LocationSection } from './household/LocationSection';
+import { TasksSection } from './household/TasksSection';
+import { NotesSection } from './household/NotesSection';
+
+type HouseholdSegment = 'members' | 'due' | 'timeline' | 'documents' | 'location' | 'tasks';
 
 const MemberProfileBody: React.FC<{ member: MemberProfileOut }> = ({ member }) => {
   const vaccineEntries = Object.entries(member.child_vaccines || {});
@@ -63,7 +58,6 @@ const MemberProfileBody: React.FC<{ member: MemberProfileOut }> = ({ member }) =
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14, fontSize: 13.5 }}>
-      {/* Demographics */}
       <section
         style={{
           display: 'grid',
@@ -94,7 +88,6 @@ const MemberProfileBody: React.FC<{ member: MemberProfileOut }> = ({ member }) =
         {member.dob && <div>Raw DOB: <code>{member.dob}</code></div>}
       </TechnicalDetails>
 
-      {/* Maternal / ANC Context */}
       {hasMaternalInfo && (
         <section className="ss-inner-section">
           <strong style={{ fontSize: 14, color: 'var(--text-heading)' }}>
@@ -121,7 +114,6 @@ const MemberProfileBody: React.FC<{ member: MemberProfileOut }> = ({ member }) =
         </section>
       )}
 
-      {/* Child / Newborn / Nutrition Context */}
       {hasChildInfo && (
         <section className="ss-inner-section">
           <strong style={{ fontSize: 14, color: 'var(--text-heading)' }}>
@@ -152,7 +144,6 @@ const MemberProfileBody: React.FC<{ member: MemberProfileOut }> = ({ member }) =
         </section>
       )}
 
-      {/* NCD Context */}
       {hasNcdInfo && (
         <section className="ss-inner-section">
           <strong style={{ fontSize: 14, color: 'var(--text-heading)' }}>
@@ -179,16 +170,16 @@ const MemberProfileBody: React.FC<{ member: MemberProfileOut }> = ({ member }) =
 };
 
 export const HouseholdDetailsPage: React.FC = () => {
-  const navigate = useNavigate();
   const { householdId } = useParams<{ householdId: string }>();
   const { user } = useAuth();
   const { isOfflineSqlite } = useDataMode();
   const { data, loading, error, refetch } = useHouseholdDetail(householdId);
+
+  const [activeSegment, setActiveSegment] = useState<HouseholdSegment>('members');
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
-  const [expandedMembers, setExpandedMembers] = useState<Record<string, boolean>>({});
-  const [expandedDueItems, setExpandedDueItems] = useState<Record<string, boolean>>({});
   const [completingKey, setCompletingKey] = useState<string | null>(null);
   const [completionError, setCompletionError] = useState<string | null>(null);
+
   const {
     data: memberDetail,
     loading: memberLoading,
@@ -210,6 +201,8 @@ export const HouseholdDetailsPage: React.FC = () => {
     message: string;
   } | null>(null);
 
+  const noteInputRef = useRef<HTMLInputElement | null>(null);
+
   const loadFollowupNotes = useCallback(async () => {
     if (!isOfflineSqlite || !householdId) {
       setFollowupNotes([]);
@@ -221,7 +214,7 @@ export const HouseholdDetailsPage: React.FC = () => {
     } catch (err) {
       setHouseholdNoteFeedback({
         kind: 'error',
-        message: err instanceof Error ? err.message : 'Unable to load saved follow-up notes from SQLite.',
+        message: err instanceof Error ? err.message : 'Unable to load follow-up notes.',
       });
     }
   }, [isOfflineSqlite, householdId]);
@@ -261,43 +254,57 @@ export const HouseholdDetailsPage: React.FC = () => {
         setMemberNoteText('');
         setMemberNoteFeedback({
           kind: 'success',
-          message: 'Follow-up note saved locally (queued for sync).',
+          message: 'Note saved on this phone (waiting to sync).',
         });
       } else {
         setHouseholdNoteText('');
         setHouseholdNoteFeedback({
           kind: 'success',
-          message: 'Household follow-up note saved locally (queued for sync).',
+          message: 'Note saved on this phone (waiting to sync).',
         });
       }
       await loadFollowupNotes();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unable to save follow-up note.';
-      if (isMember) {
-        setMemberNoteFeedback({ kind: 'error', message: msg });
-      } else {
-        setHouseholdNoteFeedback({ kind: 'error', message: msg });
-      }
+      const msg = err instanceof Error ? err.message : 'Unable to save note.';
+      if (isMember) setMemberNoteFeedback({ kind: 'error', message: msg });
+      else setHouseholdNoteFeedback({ kind: 'error', message: msg });
     } finally {
       if (isMember) setSavingMemberNote(false);
       else setSavingHouseholdNote(false);
     }
   };
 
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => navigate('/asha/households')}
-          leftIcon={<ArrowLeft size={15} />}
-        >
-          Back to Households
-        </Button>
-      </div>
+  const handleCompleteDueItem = async (item: VisitItemOut) => {
+    if (!user?.ashaId) return;
+    const key = `${item.member_id}-${item.due_item}`;
+    setCompletionError(null);
+    setCompletingKey(key);
+    try {
+      await dataService.completeVisit({
+        memberId: item.member_id,
+        dueItem: item.due_item,
+        ashaId: user.ashaId,
+      });
+      await refetch();
+    } catch (err) {
+      setCompletionError(err instanceof Error ? err.message : 'Failed to update visit.');
+    } finally {
+      setCompletingKey(null);
+    }
+  };
 
-      {loading && <LoadingSkeleton rows={4} height={110} />}
+  const segments: { key: HouseholdSegment; label: string }[] = [
+    { key: 'members', label: 'Members' },
+    { key: 'due', label: 'Due' },
+    { key: 'timeline', label: 'Timeline' },
+    { key: 'documents', label: 'Documents' },
+    { key: 'location', label: 'Location' },
+    { key: 'tasks', label: 'Tasks' },
+  ];
+
+  return (
+    <div className="ss-page-stack">
+      {loading && <Skeleton variant="card" count={3} height={96} />}
 
       {!loading && error && (
         <ErrorState
@@ -309,443 +316,98 @@ export const HouseholdDetailsPage: React.FC = () => {
 
       {!loading && !error && data && (
         <>
-          {/* Section 1: Household Information */}
-          <Card padding={18} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
-                <span
-                  style={{
-                    width: 44,
-                    height: 44,
-                    borderRadius: 'var(--radius-control)',
-                    background: 'var(--accent-gradient)',
-                    color: 'var(--text-on-brand)',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                  }}
+          <HouseholdSummary
+            household={data.household}
+            referenceDate={data.reference_date}
+            onQuickAddNote={() => {
+              noteInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              window.setTimeout(() => noteInputRef.current?.focus(), 220);
+            }}
+            onQuickScan={() => setActiveSegment('documents')}
+            onQuickLocation={() => setActiveSegment('location')}
+          />
+
+          <div role="tablist" aria-label="Household sections" className="ss-segmented">
+            {segments.map((seg) => {
+              const active = activeSegment === seg.key;
+              return (
+                <button
+                  key={seg.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setActiveSegment(seg.key)}
+                  className={`ss-segmented-btn ${active ? 'ss-segmented-btn--active' : ''}`.trim()}
                 >
-                  <Home size={20} strokeWidth={1.75} />
-                </span>
-                <div className="ss-card-title-row">
-                  <h2 style={{ fontSize: 20, overflowWrap: 'break-word', wordBreak: 'normal' }}>
-                    House {data.household.house_no} · {data.household.head_name}
-                  </h2>
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 12,
-                      flexWrap: 'wrap',
-                      fontSize: 13,
-                      color: 'var(--text-secondary)',
-                      marginTop: 3,
-                    }}
-                  >
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                      <MapPin size={14} strokeWidth={1.75} />
-                      {data.household.village}
-                    </span>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                      <Users size={14} strokeWidth={1.75} />
-                      {data.household.members_count} members
-                    </span>
-                  </div>
-                </div>
-              </div>
+                  {seg.label}
+                </button>
+              );
+            })}
+          </div>
 
-              {data.household.highest_priority && (
-                <div className="ss-chips-row">
-                  <PriorityBadge priority={data.household.highest_priority} />
-                </div>
-              )}
-            </div>
+          {activeSegment === 'members' && (
+            <MembersSection
+              members={data.members}
+              onSelectMember={(memberId) => {
+                setMemberNoteText('');
+                setMemberNoteFeedback(null);
+                setSelectedMemberId(memberId);
+              }}
+            />
+          )}
 
-            <TechnicalDetails>
-              <div>Household ID: <code>{data.household.household_id}</code></div>
-              <div>Reference date: <code>{data.reference_date}</code></div>
-              <div>Assigned ASHA: {data.household.asha_name} (<code>{data.household.asha_id}</code>)</div>
-            </TechnicalDetails>
-          </Card>
+          {activeSegment === 'due' && (
+            <DueSection
+              dueItems={data.due_items}
+              ashaId={user?.ashaId}
+              isOfflineSqlite={isOfflineSqlite}
+              completingKey={completingKey}
+              completionError={completionError}
+              onCompleteItem={handleCompleteDueItem}
+            />
+          )}
 
-          {/* Section 2: Household Members & Health Context Access */}
-          <Card padding={18} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div>
-              <h3 style={{ fontSize: 17 }}>Household Members</h3>
-              <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 2 }}>
-                Select a member to view recorded maternal, child, immunisation, or NCD health fields.
-              </p>
-            </div>
+          {activeSegment === 'timeline' && (
+            <TimelineSection dueItems={data.due_items} followupNotes={followupNotes} />
+          )}
 
-            {data.members.length === 0 ? (
-              <EmptyState
-                title="No members listed"
-                description="No member records were returned for this household."
-              />
-            ) : (
-              <div className="ss-divider-list">
-                {data.members.map((m) => {
-                  const isExpanded = Boolean(expandedMembers[m.member_id]);
-                  return (
-                    <div key={m.member_id} className="ss-divider-row">
-                      {/* Level 1: Member Summary */}
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
-                        <div className="ss-card-title-row">
-                          <strong style={{ fontSize: 15, overflowWrap: 'break-word', wordBreak: 'normal' }}>
-                            {m.name}
-                          </strong>
-                          <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 2 }}>
-                            {m.relation} · {m.sex}
-                            {m.due_items_count > 0 ? ` · ${m.due_items_count} due` : ''}
-                          </div>
-                        </div>
-                        {m.highest_priority && (
-                          <div className="ss-chips-row">
-                            <PriorityBadge priority={m.highest_priority} />
-                          </div>
-                        )}
-                      </div>
+          {activeSegment === 'documents' && <DocumentsSection />}
 
-                      {/* Level 2: Expandable Member Metadata */}
-                      <div
-                        className="ss-disclosure-panel"
-                        data-open={isExpanded ? 'true' : 'false'}
-                        aria-hidden={!isExpanded}
-                      >
-                        <div className="ss-disclosure-inner">
-                          <div className="ss-inner-section">
-                            <div className="ss-kv-grid">
-                              <div>
-                                <div className="ss-kv-label">Date of birth</div>
-                                <div className="ss-kv-value">
-                                  <span className="ss-date-nowrap">
-                                    {m.dob ? formatDay(m.dob) : t('status.noDate')}
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
-                            {(m.pregnant === 'Y' || m.ncd_condition) && (
-                              <div className="ss-chips-row">
-                                {m.pregnant === 'Y' && <StatusChip variant="info">Pregnant</StatusChip>}
-                                {m.ncd_condition && <StatusChip variant="warn">{m.ncd_condition}</StatusChip>}
-                              </div>
-                            )}
-                            <TechnicalDetails>
-                              <div>Member ID: <code>{m.member_id}</code></div>
-                              {m.dob && <div>Raw DOB: <code>{m.dob}</code></div>}
-                            </TechnicalDetails>
-                          </div>
-                        </div>
-                      </div>
+          {activeSegment === 'location' && (
+            <LocationSection village={data.household.village} houseNo={data.household.house_no} />
+          )}
 
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: 8,
-                          flexWrap: 'wrap',
-                        }}
-                      >
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          aria-expanded={isExpanded}
-                          onClick={() =>
-                            setExpandedMembers((prev) => ({
-                              ...prev,
-                              [m.member_id]: !prev[m.member_id],
-                            }))
-                          }
-                          rightIcon={
-                            isExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />
-                          }
-                        >
-                          {isExpanded ? t('common.hideDetails') : t('common.viewDetails')}
-                        </Button>
+          {activeSegment === 'tasks' && <TasksSection />}
 
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => {
-                            setMemberNoteText('');
-                            setMemberNoteFeedback(null);
-                            setSelectedMemberId(m.member_id);
-                          }}
-                          leftIcon={<Stethoscope size={15} />}
-                        >
-                          Health Record
-                        </Button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </Card>
-
-          {/* Section 3: Household Visit History / Applicable Due Items */}
-          <Card padding={18} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div>
-              <h3 style={{ fontSize: 17 }}>Scheduled Visits</h3>
-              <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 2 }}>
-                Visits due for members in this household.
-              </p>
-            </div>
-
-            {completionError && (
-              <ErrorState title="Visit update error" message={completionError} />
-            )}
-
-            {data.due_items.length === 0 ? (
-              <EmptyState
-                title="No due visits in this household"
-                description="No overdue, due now, or upcoming visits are scheduled for this household."
-              />
-            ) : (
-              <div className="ss-divider-list">
-                {data.due_items.map((item) => {
-                  const key = `${item.member_id}-${item.due_item}`;
-                  const isItemExpanded = Boolean(expandedDueItems[key]);
-                  const edgeClass = item.completed_at
-                    ? 'ss-divider-row--edge-success'
-                    : item.priority === 1
-                      ? 'ss-divider-row--edge-danger'
-                      : item.priority === 2
-                        ? 'ss-divider-row--edge-warn'
-                        : '';
-                  return (
-                    <div
-                      key={key}
-                      className={`ss-divider-row ${edgeClass}`.trim()}
-                    >
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
-                        <div className="ss-card-title-row">
-                          <div style={{ fontWeight: 700, fontSize: 14.5, overflowWrap: 'break-word', wordBreak: 'normal' }}>
-                            {item.member_name} — {item.due_item}
-                          </div>
-                          <div
-                            style={{
-                              fontSize: 13,
-                              color: 'var(--text-secondary)',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: 6,
-                              marginTop: 2,
-                              flexWrap: 'wrap',
-                            }}
-                          >
-                            <span className="ss-date-nowrap" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                              <Calendar size={14} strokeWidth={1.75} />
-                              {item.due_date ? formatDay(item.due_date) : t('status.noDate')}
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="ss-chips-row">
-                          {item.completed_at ? (
-                            <StatusChip variant="success">{t('status.done')}</StatusChip>
-                          ) : (
-                            <StatusBadge status={item.status} dueDate={item.due_date} />
-                          )}
-                        </div>
-                      </div>
-
-                      <div
-                        className="ss-disclosure-panel"
-                        data-open={isItemExpanded ? 'true' : 'false'}
-                        aria-hidden={!isItemExpanded}
-                      >
-                        <div className="ss-disclosure-inner">
-                          <div className="ss-inner-section">
-                            {item.completed_at && (
-                              <div style={{ fontSize: 13 }}>
-                                <strong>{t('status.done')}:</strong>{' '}
-                                <span className="ss-date-nowrap">
-                                  {formatDay(item.completed_at)} · {formatTime(item.completed_at)}
-                                </span>
-                              </div>
-                            )}
-                            <TechnicalDetails>
-                              <div>Member ID: <code>{item.member_id}</code></div>
-                              <div>Protocol section: <code>{item.source_section}</code></div>
-                              <div>Rule ID: <code>{item.rule_id}</code></div>
-                              {item.due_date && <div>Raw due date: <code>{item.due_date}</code></div>}
-                              {item.completed_at && <div>Completed timestamp: <code>{item.completed_at}</code></div>}
-                            </TechnicalDetails>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: 8,
-                          flexWrap: 'wrap',
-                        }}
-                      >
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          aria-expanded={isItemExpanded}
-                          onClick={() =>
-                            setExpandedDueItems((prev) => ({
-                              ...prev,
-                              [key]: !prev[key],
-                            }))
-                          }
-                          rightIcon={
-                            isItemExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />
-                          }
-                        >
-                          {isItemExpanded ? t('common.hideDetails') : t('common.viewDetails')}
-                        </Button>
-
-                        {!item.completed_at &&
-                          isOfflineSqlite &&
-                          user?.ashaId === item.asha_id && (
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              loading={completingKey === key}
-                              onClick={async () => {
-                                setCompletionError(null);
-                                setCompletingKey(key);
-                                try {
-                                  await dataService.completeVisit({
-                                    memberId: item.member_id,
-                                    dueItem: item.due_item,
-                                    ashaId: user.ashaId!,
-                                  });
-                                  await refetch();
-                                } catch (err) {
-                                  setCompletionError(
-                                    err instanceof Error ? err.message : 'Failed to update visit.',
-                                  );
-                                } finally {
-                                  setCompletingKey(null);
-                                }
-                              }}
-                              leftIcon={<CheckCircle2 size={15} />}
-                            >
-                              {t('visits.markVisitDone')}
-                            </Button>
-                          )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {isOfflineSqlite && (
-              <ExpandableSection
-                title="Household Follow-up Notes (Offline)"
-                subtitle="Record typed or Telugu voice follow-up notes"
-                icon={<MessageSquarePlus size={16} />}
-                badge={
-                  followupNotes.length > 0 ? (
-                    <span className="ss-badge ss-badge-info">{followupNotes.length}</span>
-                  ) : undefined
-                }
-              >
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-                    <div style={{ flex: 1, minWidth: 200 }}>
-                      <Input
-                        placeholder="Type or dictate Telugu follow-up note..."
-                        aria-label="Household follow-up note"
-                        value={householdNoteText}
-                        onChange={(e) => setHouseholdNoteText(e.target.value)}
-                      />
-                    </div>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      loading={savingHouseholdNote}
-                      disabled={!householdNoteText.trim() || savingHouseholdNote}
-                      onClick={() => void handleSaveFollowupNote(null)}
-                    >
-                      Save Note
-                    </Button>
-                  </div>
-                  <VoiceNoteControl
-                    currentValue={householdNoteText}
-                    onInsertTranscript={setHouseholdNoteText}
-                    disabled={savingHouseholdNote}
-                  />
-                  {householdNoteFeedback && (
-                    <div
-                      role={householdNoteFeedback.kind === 'error' ? 'alert' : 'status'}
-                      className={householdNoteFeedback.kind === 'error' ? 'ss-neu-inset' : undefined}
-                      style={{
-                        fontSize: 12.5,
-                        padding: householdNoteFeedback.kind === 'error' ? '8px 10px' : 0,
-                        borderColor:
-                          householdNoteFeedback.kind === 'error'
-                            ? 'var(--status-error-border)'
-                            : undefined,
-                        background:
-                          householdNoteFeedback.kind === 'error'
-                            ? 'var(--status-error-bg)'
-                            : undefined,
-                        color:
-                          householdNoteFeedback.kind === 'error'
-                            ? 'var(--status-error-text)'
-                            : 'var(--status-success-text)',
-                      }}
-                    >
-                      {householdNoteFeedback.message}
-                    </div>
-                  )}
-                  {followupNotes.length > 0 && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      {followupNotes.slice(0, 5).map((n) => (
-                        <div
-                          key={n.note_id}
-                          style={{
-                            fontSize: 12.5,
-                            color: 'var(--text-secondary)',
-                            paddingTop: 6,
-                            borderTop: '1px solid var(--border-subtle)',
-                          }}
-                        >
-                          <div>{n.note_text}</div>
-                          <div className="ss-date-nowrap" style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
-                            {n.member_name ? `${n.member_name} · ` : 'Household · '}
-                            {formatDay(n.created_at)} · {formatTime(n.created_at)}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </ExpandableSection>
-            )}
-          </Card>
+          <NotesSection
+            isOfflineSqlite={isOfflineSqlite}
+            notes={followupNotes}
+            noteText={householdNoteText}
+            saving={savingHouseholdNote}
+            feedback={householdNoteFeedback}
+            noteInputRef={noteInputRef}
+            onChangeText={setHouseholdNoteText}
+            onSave={() => void handleSaveFollowupNote(null)}
+          />
         </>
       )}
 
-      {/* Member Health Info Modal */}
-      <Modal
+      {/* Member Health Info Sheet */}
+      <BottomSheet
         open={Boolean(selectedMemberId)}
         onClose={() => {
           setSelectedMemberId(null);
           setMemberNoteText('');
           setMemberNoteFeedback(null);
         }}
-        title={memberDetail ? memberDetail.member.name : 'Member Health Information'}
+        title={memberDetail ? memberDetail.member.name : 'Health record'}
         subtitle={
           memberDetail
-            ? `Household ${memberDetail.member.house_no} · ${memberDetail.member.village}`
+            ? `House ${memberDetail.member.house_no} · ${memberDetail.member.village}`
             : undefined
         }
-        footer={<Button onClick={() => setSelectedMemberId(null)}>Close</Button>}
       >
-        {memberLoading && <LoadingSkeleton rows={3} height={70} />}
+        {memberLoading && <Skeleton variant="row" count={3} height={64} />}
         {!memberLoading && memberError && (
           <ErrorState
             title="Could not load member record"
@@ -757,17 +419,14 @@ export const HouseholdDetailsPage: React.FC = () => {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <MemberProfileBody member={memberDetail.member} />
             {isOfflineSqlite && (
-              <div
-                className="ss-neu-inset"
-                style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}
-              >
-                <strong style={{ fontSize: 13.5, color: 'var(--text-heading)' }}>
-                  Member Follow-up Note
+              <div className="ss-inner-section">
+                <strong style={{ fontSize: 14, color: 'var(--text-heading)' }}>
+                  Member note
                 </strong>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
                   <div style={{ flex: 1, minWidth: 200 }}>
                     <Input
-                      placeholder="Add follow-up note for this member..."
+                      placeholder="Add note for this member..."
                       aria-label="Member follow-up note"
                       value={memberNoteText}
                       onChange={(e) => setMemberNoteText(e.target.value)}
@@ -780,7 +439,7 @@ export const HouseholdDetailsPage: React.FC = () => {
                     disabled={!memberNoteText.trim() || savingMemberNote}
                     onClick={() => void handleSaveFollowupNote(memberDetail.member.member_id)}
                   >
-                    Save Note
+                    Save note
                   </Button>
                 </div>
                 <VoiceNoteControl
@@ -789,28 +448,9 @@ export const HouseholdDetailsPage: React.FC = () => {
                   disabled={savingMemberNote}
                 />
                 {memberNoteFeedback && (
-                  <div
-                    role={memberNoteFeedback.kind === 'error' ? 'alert' : 'status'}
-                    className={memberNoteFeedback.kind === 'error' ? 'ss-neu-inset' : undefined}
-                    style={{
-                      fontSize: 12.5,
-                      padding: memberNoteFeedback.kind === 'error' ? '8px 10px' : 0,
-                      borderColor:
-                        memberNoteFeedback.kind === 'error'
-                          ? 'var(--status-error-border)'
-                          : undefined,
-                      background:
-                        memberNoteFeedback.kind === 'error'
-                          ? 'var(--status-error-bg)'
-                          : undefined,
-                      color:
-                        memberNoteFeedback.kind === 'error'
-                          ? 'var(--status-error-text)'
-                          : 'var(--status-success-text)',
-                    }}
-                  >
+                  <Banner variant={memberNoteFeedback.kind === 'error' ? 'danger' : 'info'}>
                     {memberNoteFeedback.message}
-                  </div>
+                  </Banner>
                 )}
                 {followupNotes
                   .filter((n) => n.member_id === memberDetail.member.member_id)
@@ -819,7 +459,7 @@ export const HouseholdDetailsPage: React.FC = () => {
                     <div
                       key={n.note_id}
                       style={{
-                        fontSize: 12.5,
+                        fontSize: 13,
                         color: 'var(--text-secondary)',
                         paddingTop: 6,
                         borderTop: '1px solid var(--border-subtle)',
@@ -835,7 +475,7 @@ export const HouseholdDetailsPage: React.FC = () => {
             )}
           </div>
         )}
-      </Modal>
+      </BottomSheet>
     </div>
   );
 };

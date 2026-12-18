@@ -225,7 +225,9 @@ class VISProtocolSpec:
         }
 
 
-def _extract_tables_from_lines(section_id: str, lines_with_nums: List[Tuple[int, str]]) -> List[MarkdownTable]:
+def _extract_tables_from_lines(
+    section_id: str, lines_with_nums: List[Tuple[int, str]]
+) -> List[MarkdownTable]:
     """Extract all GitHub-flavored Markdown tables inside a section."""
     tables: List[MarkdownTable] = []
     i = 0
@@ -234,12 +236,18 @@ def _extract_tables_from_lines(section_id: str, lines_with_nums: List[Tuple[int,
         stripped = text.strip()
         if stripped.startswith("|") and stripped.endswith("|"):
             block: List[Tuple[int, str]] = []
-            while i < len(lines_with_nums) and lines_with_nums[i][1].strip().startswith("|"):
+            while i < len(lines_with_nums) and lines_with_nums[i][1].strip().startswith(
+                "|"
+            ):
                 block.append(lines_with_nums[i])
                 i += 1
             if len(block) >= 2:
-                header_cells = [c.strip() for c in block[0][1].strip().strip("|").split("|")]
-                sep_cells = [c.strip() for c in block[1][1].strip().strip("|").split("|")]
+                header_cells = [
+                    c.strip() for c in block[0][1].strip().strip("|").split("|")
+                ]
+                sep_cells = [
+                    c.strip() for c in block[1][1].strip().strip("|").split("|")
+                ]
                 is_sep = all(c and set(c) <= set("-: ") for c in sep_cells)
                 start_row_idx = 2 if is_sep else 1
                 data_rows = []
@@ -260,12 +268,20 @@ def _extract_tables_from_lines(section_id: str, lines_with_nums: List[Tuple[int,
     return tables
 
 
-def _parse_int(val: str, section_id: str, field_name: str, issues: List[ParserIssue], line_no: int) -> Optional[int]:
+def _parse_int(
+    val: str, section_id: str, field_name: str, issues: List[ParserIssue], line_no: int
+) -> Optional[int]:
     try:
         return int(val.strip())
     except ValueError:
         issues.append(
-            ParserIssue("ERROR", section_id, "INVALID_INTEGER", f"Field {field_name!r} is not an integer: {val!r}", line_no)
+            ParserIssue(
+                "ERROR",
+                section_id,
+                "INVALID_INTEGER",
+                f"Field {field_name!r} is not an integer: {val!r}",
+                line_no,
+            )
         )
         return None
 
@@ -278,25 +294,43 @@ def _parse_float_or_int(
         return int(num) if num.is_integer() and "." not in val else num
     except ValueError:
         issues.append(
-            ParserIssue("ERROR", section_id, "INVALID_NUMBER", f"Field {field_name!r} is not numeric: {val!r}", line_no)
+            ParserIssue(
+                "ERROR",
+                section_id,
+                "INVALID_NUMBER",
+                f"Field {field_name!r} is not numeric: {val!r}",
+                line_no,
+            )
         )
         return None
 
 
 def _validate_iso_date(
-    val: str, section_id: str, field_name: str, issues: List[ParserIssue], line_no: Optional[int] = None
+    val: str,
+    section_id: str,
+    field_name: str,
+    issues: List[ParserIssue],
+    line_no: Optional[int] = None,
 ) -> Optional[str]:
     try:
         date.fromisoformat(val)
         return val
     except ValueError:
         issues.append(
-            ParserIssue("ERROR", section_id, "INVALID_DATE", f"Invalid ISO date for {field_name!r}: {val!r}", line_no)
+            ParserIssue(
+                "ERROR",
+                section_id,
+                "INVALID_DATE",
+                f"Invalid ISO date for {field_name!r}: {val!r}",
+                line_no,
+            )
         )
         return None
 
 
-def parse_vis_markdown(text: str, source_name: str = str(VIS_PROTOCOL_PATH), strict: bool = True) -> VISProtocolSpec:
+def parse_vis_markdown(
+    text: str, source_name: str = str(VIS_PROTOCOL_PATH), strict: bool = True
+) -> VISProtocolSpec:
     """Parse VIS protocol Markdown text into a validated VISProtocolSpec."""
     issues: List[ParserIssue] = []
     lines = text.splitlines()
@@ -307,7 +341,15 @@ def parse_vis_markdown(text: str, source_name: str = str(VIS_PROTOCOL_PATH), str
             doc_title = line[2:].strip()
             break
     if not doc_title:
-        issues.append(ParserIssue("ERROR", "DOCUMENT", "MISSING_TITLE", "Missing top-level '# ...' document title", 1))
+        issues.append(
+            ParserIssue(
+                "ERROR",
+                "DOCUMENT",
+                "MISSING_TITLE",
+                "Missing top-level '# ...' document title",
+                1,
+            )
+        )
 
     # Split into leaf sections and Sources
     sections: Dict[str, VISSection] = {}
@@ -383,19 +425,43 @@ def parse_vis_markdown(text: str, source_name: str = str(VIS_PROTOCOL_PATH), str
 
     for req_sid in REQUIRED_SECTIONS:
         if req_sid not in sections:
-            issues.append(ParserIssue("ERROR", req_sid, "MISSING_SECTION", f"Required section {req_sid!r} not found"))
+            issues.append(
+                ParserIssue(
+                    "ERROR",
+                    req_sid,
+                    "MISSING_SECTION",
+                    f"Required section {req_sid!r} not found",
+                )
+            )
 
     if not sources:
-        issues.append(ParserIssue("WARNING", "Sources", "MISSING_SOURCES", "No '## Sources' entries found"))
+        issues.append(
+            ParserIssue(
+                "WARNING", "Sources", "MISSING_SOURCES", "No '## Sources' entries found"
+            )
+        )
 
     # --- VIS-1.1 reference date & VIS-1.2 this-week dates ---
     ref_date = ""
     if "VIS-1.1" in sections:
         m_dates = ISO_DATE_RE.findall(sections["VIS-1.1"].raw_text)
         if not m_dates:
-            issues.append(ParserIssue("ERROR", "VIS-1.1", "MISSING_REFERENCE_DATE", "No YYYY-MM-DD date in VIS-1.1"))
+            issues.append(
+                ParserIssue(
+                    "ERROR",
+                    "VIS-1.1",
+                    "MISSING_REFERENCE_DATE",
+                    "No YYYY-MM-DD date in VIS-1.1",
+                )
+            )
         else:
-            valid_dt = _validate_iso_date(m_dates[0], "VIS-1.1", "reference_date", issues, sections["VIS-1.1"].start_line)
+            valid_dt = _validate_iso_date(
+                m_dates[0],
+                "VIS-1.1",
+                "reference_date",
+                issues,
+                sections["VIS-1.1"].start_line,
+            )
             if valid_dt:
                 ref_date = valid_dt
                 if ref_date != TODAY_ISO:
@@ -413,79 +479,198 @@ def parse_vis_markdown(text: str, source_name: str = str(VIS_PROTOCOL_PATH), str
     if "VIS-1.2" in sections:
         w_dates = ISO_DATE_RE.findall(sections["VIS-1.2"].raw_text)
         if len(w_dates) >= 2:
-            week_start = _validate_iso_date(w_dates[0], "VIS-1.2", "due_this_week_start", issues, sections["VIS-1.2"].start_line)
-            week_end = _validate_iso_date(w_dates[1], "VIS-1.2", "due_this_week_end", issues, sections["VIS-1.2"].start_line)
+            week_start = _validate_iso_date(
+                w_dates[0],
+                "VIS-1.2",
+                "due_this_week_start",
+                issues,
+                sections["VIS-1.2"].start_line,
+            )
+            week_end = _validate_iso_date(
+                w_dates[1],
+                "VIS-1.2",
+                "due_this_week_end",
+                issues,
+                sections["VIS-1.2"].start_line,
+            )
         else:
-            issues.append(ParserIssue("WARNING", "VIS-1.2", "MISSING_WEEK_RANGE", "Expected 2 dates in VIS-1.2 due_this_week"))
+            issues.append(
+                ParserIssue(
+                    "WARNING",
+                    "VIS-1.2",
+                    "MISSING_WEEK_RANGE",
+                    "Expected 2 dates in VIS-1.2 due_this_week",
+                )
+            )
 
     # --- VIS-1.3 Counting conventions table ---
     counting_conventions: Dict[str, int] = {}
     if "VIS-1.3" in sections:
         sec = sections["VIS-1.3"]
         if not sec.tables:
-            issues.append(ParserIssue("ERROR", "VIS-1.3", "MISSING_TABLE", "Expected Parameter | Value table in VIS-1.3"))
+            issues.append(
+                ParserIssue(
+                    "ERROR",
+                    "VIS-1.3",
+                    "MISSING_TABLE",
+                    "Expected Parameter | Value table in VIS-1.3",
+                )
+            )
         else:
             tbl = sec.tables[0]
             if tbl.headers != ["Parameter", "Value"]:
                 issues.append(
-                    ParserIssue("ERROR", "VIS-1.3", "UNEXPECTED_HEADERS", f"Unexpected headers {tbl.headers}", tbl.start_line)
+                    ParserIssue(
+                        "ERROR",
+                        "VIS-1.3",
+                        "UNEXPECTED_HEADERS",
+                        f"Unexpected headers {tbl.headers}",
+                        tbl.start_line,
+                    )
                 )
             for row_idx, row in enumerate(tbl.rows):
                 line_no = tbl.start_line + 2 + row_idx
                 if len(row) != 2 or not row[0] or not row[1]:
-                    issues.append(ParserIssue("ERROR", "VIS-1.3", "MISSING_CELL", f"Incomplete row {row}", line_no))
+                    issues.append(
+                        ParserIssue(
+                            "ERROR",
+                            "VIS-1.3",
+                            "MISSING_CELL",
+                            f"Incomplete row {row}",
+                            line_no,
+                        )
+                    )
                     continue
                 param, raw_val = row[0], row[1]
                 if param in counting_conventions:
-                    issues.append(ParserIssue("ERROR", "VIS-1.3", "DUPLICATE_RULE_ID", f"Duplicate parameter {param!r}", line_no))
+                    issues.append(
+                        ParserIssue(
+                            "ERROR",
+                            "VIS-1.3",
+                            "DUPLICATE_RULE_ID",
+                            f"Duplicate parameter {param!r}",
+                            line_no,
+                        )
+                    )
                     continue
                 if param not in EXPECTED_COUNTING_PARAMS:
-                    issues.append(ParserIssue("ERROR", "VIS-1.3", "UNSUPPORTED_PARAMETER", f"Unsupported parameter {param!r}", line_no))
+                    issues.append(
+                        ParserIssue(
+                            "ERROR",
+                            "VIS-1.3",
+                            "UNSUPPORTED_PARAMETER",
+                            f"Unsupported parameter {param!r}",
+                            line_no,
+                        )
+                    )
                     continue
                 iv = _parse_int(raw_val, "VIS-1.3", param, issues, line_no)
                 if iv is not None:
                     if iv < 0:
-                        issues.append(ParserIssue("ERROR", "VIS-1.3", "NEGATIVE_VALUE", f"{param} cannot be negative: {iv}", line_no))
+                        issues.append(
+                            ParserIssue(
+                                "ERROR",
+                                "VIS-1.3",
+                                "NEGATIVE_VALUE",
+                                f"{param} cannot be negative: {iv}",
+                                line_no,
+                            )
+                        )
                     else:
                         counting_conventions[param] = iv
             for exp_p in EXPECTED_COUNTING_PARAMS:
                 if exp_p not in counting_conventions:
-                    issues.append(ParserIssue("ERROR", "VIS-1.3", "MISSING_PARAMETER", f"Missing parameter {exp_p!r}", tbl.start_line))
+                    issues.append(
+                        ParserIssue(
+                            "ERROR",
+                            "VIS-1.3",
+                            "MISSING_PARAMETER",
+                            f"Missing parameter {exp_p!r}",
+                            tbl.start_line,
+                        )
+                    )
 
     # --- VIS-2.1 ANC check-ups table ---
     anc_rules: List[ANCRule] = []
     if "VIS-2.1" in sections:
         sec = sections["VIS-2.1"]
         if not sec.tables:
-            issues.append(ParserIssue("ERROR", "VIS-2.1", "MISSING_TABLE", "Expected ANC windows table in VIS-2.1"))
+            issues.append(
+                ParserIssue(
+                    "ERROR",
+                    "VIS-2.1",
+                    "MISSING_TABLE",
+                    "Expected ANC windows table in VIS-2.1",
+                )
+            )
         else:
             tbl = sec.tables[0]
             expected_hdr = ["Item", "Opens (days since LMP)", "Closes (days since LMP)"]
             if tbl.headers != expected_hdr:
                 issues.append(
-                    ParserIssue("ERROR", "VIS-2.1", "UNEXPECTED_HEADERS", f"Unexpected headers {tbl.headers}", tbl.start_line)
+                    ParserIssue(
+                        "ERROR",
+                        "VIS-2.1",
+                        "UNEXPECTED_HEADERS",
+                        f"Unexpected headers {tbl.headers}",
+                        tbl.start_line,
+                    )
                 )
             seen_anc: set[str] = set()
             for row_idx, row in enumerate(tbl.rows):
                 line_no = tbl.start_line + 2 + row_idx
                 if len(row) != 3 or any(not c for c in row):
-                    issues.append(ParserIssue("ERROR", "VIS-2.1", "MISSING_CELL", f"Incomplete row {row}", line_no))
+                    issues.append(
+                        ParserIssue(
+                            "ERROR",
+                            "VIS-2.1",
+                            "MISSING_CELL",
+                            f"Incomplete row {row}",
+                            line_no,
+                        )
+                    )
                     continue
                 item, opens_raw, closes_raw = row
                 if item in seen_anc:
-                    issues.append(ParserIssue("ERROR", "VIS-2.1", "DUPLICATE_RULE_ID", f"Duplicate ANC item {item!r}", line_no))
+                    issues.append(
+                        ParserIssue(
+                            "ERROR",
+                            "VIS-2.1",
+                            "DUPLICATE_RULE_ID",
+                            f"Duplicate ANC item {item!r}",
+                            line_no,
+                        )
+                    )
                     continue
                 m_seq = re.match(r"^ANC-(\d+)$", item)
                 if not m_seq:
-                    issues.append(ParserIssue("ERROR", "VIS-2.1", "UNSUPPORTED_ITEM_CODE", f"Unsupported ANC code {item!r}", line_no))
+                    issues.append(
+                        ParserIssue(
+                            "ERROR",
+                            "VIS-2.1",
+                            "UNSUPPORTED_ITEM_CODE",
+                            f"Unsupported ANC code {item!r}",
+                            line_no,
+                        )
+                    )
                     continue
                 seen_anc.add(item)
-                opens_d = _parse_int(opens_raw, "VIS-2.1", f"{item}.opens", issues, line_no)
-                closes_d = _parse_int(closes_raw, "VIS-2.1", f"{item}.closes", issues, line_no)
+                opens_d = _parse_int(
+                    opens_raw, "VIS-2.1", f"{item}.opens", issues, line_no
+                )
+                closes_d = _parse_int(
+                    closes_raw, "VIS-2.1", f"{item}.closes", issues, line_no
+                )
                 if opens_d is not None and closes_d is not None:
                     if opens_d < 0 or closes_d < opens_d:
                         issues.append(
-                            ParserIssue("ERROR", "VIS-2.1", "INVALID_WINDOW", f"{item}: opens={opens_d}, closes={closes_d}", line_no)
+                            ParserIssue(
+                                "ERROR",
+                                "VIS-2.1",
+                                "INVALID_WINDOW",
+                                f"{item}: opens={opens_d}, closes={closes_d}",
+                                line_no,
+                            )
                         )
                     else:
                         anc_rules.append(
@@ -507,7 +692,14 @@ def parse_vis_markdown(text: str, source_name: str = str(VIS_PROTOCOL_PATH), str
     if "VIS-3.1" in sections:
         sec = sections["VIS-3.1"]
         if not sec.tables:
-            issues.append(ParserIssue("ERROR", "VIS-3.1", "MISSING_TABLE", "Expected Vaccine schedule table in VIS-3.1"))
+            issues.append(
+                ParserIssue(
+                    "ERROR",
+                    "VIS-3.1",
+                    "MISSING_TABLE",
+                    "Expected Vaccine schedule table in VIS-3.1",
+                )
+            )
         else:
             tbl = sec.tables[0]
             expected_hdr = [
@@ -519,31 +711,79 @@ def parse_vis_markdown(text: str, source_name: str = str(VIS_PROTOCOL_PATH), str
             ]
             if tbl.headers != expected_hdr:
                 issues.append(
-                    ParserIssue("ERROR", "VIS-3.1", "UNEXPECTED_HEADERS", f"Unexpected headers {tbl.headers}", tbl.start_line)
+                    ParserIssue(
+                        "ERROR",
+                        "VIS-3.1",
+                        "UNEXPECTED_HEADERS",
+                        f"Unexpected headers {tbl.headers}",
+                        tbl.start_line,
+                    )
                 )
             seen_vax: set[str] = set()
             default_max_age = counting_conventions.get("vaccine_list_age_to_days", 2554)
             for row_idx, row in enumerate(tbl.rows):
                 line_no = tbl.start_line + 2 + row_idx
                 if len(row) != 5 or any(not c for c in row):
-                    issues.append(ParserIssue("ERROR", "VIS-3.1", "MISSING_CELL", f"Incomplete vaccine row {row}", line_no))
+                    issues.append(
+                        ParserIssue(
+                            "ERROR",
+                            "VIS-3.1",
+                            "MISSING_CELL",
+                            f"Incomplete vaccine row {row}",
+                            line_no,
+                        )
+                    )
                     continue
                 item, due_raw, not_after_raw, prev_raw, gap_raw = row
                 if item in seen_vax:
-                    issues.append(ParserIssue("ERROR", "VIS-3.1", "DUPLICATE_RULE_ID", f"Duplicate vaccine item {item!r}", line_no))
+                    issues.append(
+                        ParserIssue(
+                            "ERROR",
+                            "VIS-3.1",
+                            "DUPLICATE_RULE_ID",
+                            f"Duplicate vaccine item {item!r}",
+                            line_no,
+                        )
+                    )
                     continue
                 seen_vax.add(item)
-                due_d = _parse_int(due_raw, "VIS-3.1", f"{item}.due_from_age", issues, line_no)
+                due_d = _parse_int(
+                    due_raw, "VIS-3.1", f"{item}.due_from_age", issues, line_no
+                )
                 if not_after_raw == "-":
                     not_after_d: Optional[int] = default_max_age
                 else:
-                    not_after_d = _parse_int(not_after_raw, "VIS-3.1", f"{item}.not_after_age", issues, line_no)
+                    not_after_d = _parse_int(
+                        not_after_raw,
+                        "VIS-3.1",
+                        f"{item}.not_after_age",
+                        issues,
+                        line_no,
+                    )
                 prev_dose = None if prev_raw == "-" else prev_raw
-                min_gap = None if gap_raw == "-" else _parse_int(gap_raw, "VIS-3.1", f"{item}.min_gap", issues, line_no)
+                min_gap = (
+                    None
+                    if gap_raw == "-"
+                    else _parse_int(
+                        gap_raw, "VIS-3.1", f"{item}.min_gap", issues, line_no
+                    )
+                )
 
                 if due_d is not None and due_d < 0:
-                    issues.append(ParserIssue("ERROR", "VIS-3.1", "NEGATIVE_VALUE", f"{item} due_from_age < 0", line_no))
-                if due_d is not None and not_after_d is not None and not_after_d < due_d:
+                    issues.append(
+                        ParserIssue(
+                            "ERROR",
+                            "VIS-3.1",
+                            "NEGATIVE_VALUE",
+                            f"{item} due_from_age < 0",
+                            line_no,
+                        )
+                    )
+                if (
+                    due_d is not None
+                    and not_after_d is not None
+                    and not_after_d < due_d
+                ):
                     issues.append(
                         ParserIssue(
                             "ERROR",
@@ -554,9 +794,19 @@ def parse_vis_markdown(text: str, source_name: str = str(VIS_PROTOCOL_PATH), str
                         )
                     )
                 if min_gap is not None and min_gap < 0:
-                    issues.append(ParserIssue("ERROR", "VIS-3.1", "NEGATIVE_VALUE", f"{item} min_gap < 0", line_no))
+                    issues.append(
+                        ParserIssue(
+                            "ERROR",
+                            "VIS-3.1",
+                            "NEGATIVE_VALUE",
+                            f"{item} min_gap < 0",
+                            line_no,
+                        )
+                    )
 
-                if due_d is not None and (not_after_d is not None or not_after_raw == "-"):
+                if due_d is not None and (
+                    not_after_d is not None or not_after_raw == "-"
+                ):
                     vaccine_rules.append(
                         VaccineRule(
                             rule_id=f"VIS-3.1:{item}",
@@ -589,41 +839,92 @@ def parse_vis_markdown(text: str, source_name: str = str(VIS_PROTOCOL_PATH), str
     if "VIS-4.1" in sections:
         sec = sections["VIS-4.1"]
         if not sec.tables:
-            issues.append(ParserIssue("ERROR", "VIS-4.1", "MISSING_TABLE", "Expected HBNC schedule table in VIS-4.1"))
+            issues.append(
+                ParserIssue(
+                    "ERROR",
+                    "VIS-4.1",
+                    "MISSING_TABLE",
+                    "Expected HBNC schedule table in VIS-4.1",
+                )
+            )
         else:
             tbl = sec.tables[0]
             if tbl.headers != ["Place of delivery", "Visit days"]:
                 issues.append(
-                    ParserIssue("ERROR", "VIS-4.1", "UNEXPECTED_HEADERS", f"Unexpected headers {tbl.headers}", tbl.start_line)
+                    ParserIssue(
+                        "ERROR",
+                        "VIS-4.1",
+                        "UNEXPECTED_HEADERS",
+                        f"Unexpected headers {tbl.headers}",
+                        tbl.start_line,
+                    )
                 )
             for row_idx, row in enumerate(tbl.rows):
                 line_no = tbl.start_line + 2 + row_idx
                 if len(row) != 2 or not row[0] or not row[1]:
-                    issues.append(ParserIssue("ERROR", "VIS-4.1", "MISSING_CELL", f"Incomplete HBNC row {row}", line_no))
+                    issues.append(
+                        ParserIssue(
+                            "ERROR",
+                            "VIS-4.1",
+                            "MISSING_CELL",
+                            f"Incomplete HBNC row {row}",
+                            line_no,
+                        )
+                    )
                     continue
                 pod = row[0].strip().lower()
                 if pod not in {"institution", "home"}:
                     issues.append(
-                        ParserIssue("ERROR", "VIS-4.1", "UNSUPPORTED_VALUE", f"Unsupported place_of_delivery {row[0]!r}", line_no)
+                        ParserIssue(
+                            "ERROR",
+                            "VIS-4.1",
+                            "UNSUPPORTED_VALUE",
+                            f"Unsupported place_of_delivery {row[0]!r}",
+                            line_no,
+                        )
                     )
                     continue
                 if pod in hbnc_schedules:
-                    issues.append(ParserIssue("ERROR", "VIS-4.1", "DUPLICATE_RULE_ID", f"Duplicate HBNC place {pod!r}", line_no))
+                    issues.append(
+                        ParserIssue(
+                            "ERROR",
+                            "VIS-4.1",
+                            "DUPLICATE_RULE_ID",
+                            f"Duplicate HBNC place {pod!r}",
+                            line_no,
+                        )
+                    )
                     continue
                 days: List[int] = []
                 bad_day = False
                 for tok in row[1].split(","):
-                    d_int = _parse_int(tok, "VIS-4.1", f"{pod}.visit_days", issues, line_no)
+                    d_int = _parse_int(
+                        tok, "VIS-4.1", f"{pod}.visit_days", issues, line_no
+                    )
                     if d_int is None or d_int <= 0:
                         bad_day = True
                         if d_int is not None and d_int <= 0:
-                            issues.append(ParserIssue("ERROR", "VIS-4.1", "INVALID_DAY", f"HBNC day must be >= 1: {d_int}", line_no))
+                            issues.append(
+                                ParserIssue(
+                                    "ERROR",
+                                    "VIS-4.1",
+                                    "INVALID_DAY",
+                                    f"HBNC day must be >= 1: {d_int}",
+                                    line_no,
+                                )
+                            )
                     else:
                         days.append(d_int)
                 if not bad_day:
                     if days != sorted(set(days)):
                         issues.append(
-                            ParserIssue("ERROR", "VIS-4.1", "UNSORTED_OR_DUP_DAYS", f"HBNC days invalid: {days}", line_no)
+                            ParserIssue(
+                                "ERROR",
+                                "VIS-4.1",
+                                "UNSORTED_OR_DUP_DAYS",
+                                f"HBNC days invalid: {days}",
+                                line_no,
+                            )
                         )
                     else:
                         hbnc_schedules[pod] = HBNCSchedule(
@@ -641,34 +942,87 @@ def parse_vis_markdown(text: str, source_name: str = str(VIS_PROTOCOL_PATH), str
     if "VIS-5.1" in sections:
         sec = sections["VIS-5.1"]
         if not sec.tables:
-            issues.append(ParserIssue("ERROR", "VIS-5.1", "MISSING_TABLE", "Expected Threshold | Value table in VIS-5.1"))
+            issues.append(
+                ParserIssue(
+                    "ERROR",
+                    "VIS-5.1",
+                    "MISSING_TABLE",
+                    "Expected Threshold | Value table in VIS-5.1",
+                )
+            )
         else:
             tbl = sec.tables[0]
             if tbl.headers != ["Threshold", "Value"]:
                 issues.append(
-                    ParserIssue("ERROR", "VIS-5.1", "UNEXPECTED_HEADERS", f"Unexpected headers {tbl.headers}", tbl.start_line)
+                    ParserIssue(
+                        "ERROR",
+                        "VIS-5.1",
+                        "UNEXPECTED_HEADERS",
+                        f"Unexpected headers {tbl.headers}",
+                        tbl.start_line,
+                    )
                 )
             for row_idx, row in enumerate(tbl.rows):
                 line_no = tbl.start_line + 2 + row_idx
                 if len(row) != 2 or not row[0] or not row[1]:
-                    issues.append(ParserIssue("ERROR", "VIS-5.1", "MISSING_CELL", f"Incomplete row {row}", line_no))
+                    issues.append(
+                        ParserIssue(
+                            "ERROR",
+                            "VIS-5.1",
+                            "MISSING_CELL",
+                            f"Incomplete row {row}",
+                            line_no,
+                        )
+                    )
                     continue
                 k, raw_v = row[0], row[1]
                 if k in high_risk_thresholds:
-                    issues.append(ParserIssue("ERROR", "VIS-5.1", "DUPLICATE_RULE_ID", f"Duplicate threshold {k!r}", line_no))
+                    issues.append(
+                        ParserIssue(
+                            "ERROR",
+                            "VIS-5.1",
+                            "DUPLICATE_RULE_ID",
+                            f"Duplicate threshold {k!r}",
+                            line_no,
+                        )
+                    )
                     continue
                 if k not in EXPECTED_HIGH_RISK_THRESHOLDS:
-                    issues.append(ParserIssue("ERROR", "VIS-5.1", "UNSUPPORTED_THRESHOLD", f"Unsupported threshold {k!r}", line_no))
+                    issues.append(
+                        ParserIssue(
+                            "ERROR",
+                            "VIS-5.1",
+                            "UNSUPPORTED_THRESHOLD",
+                            f"Unsupported threshold {k!r}",
+                            line_no,
+                        )
+                    )
                     continue
                 num_v = _parse_float_or_int(raw_v, "VIS-5.1", k, issues, line_no)
                 if num_v is not None:
                     if num_v <= 0:
-                        issues.append(ParserIssue("ERROR", "VIS-5.1", "NON_POSITIVE_THRESHOLD", f"{k} must be > 0", line_no))
+                        issues.append(
+                            ParserIssue(
+                                "ERROR",
+                                "VIS-5.1",
+                                "NON_POSITIVE_THRESHOLD",
+                                f"{k} must be > 0",
+                                line_no,
+                            )
+                        )
                     else:
                         high_risk_thresholds[k] = num_v
             for exp_t in EXPECTED_HIGH_RISK_THRESHOLDS:
                 if exp_t not in high_risk_thresholds:
-                    issues.append(ParserIssue("ERROR", "VIS-5.1", "MISSING_THRESHOLD", f"Missing threshold {exp_t!r}", tbl.start_line))
+                    issues.append(
+                        ParserIssue(
+                            "ERROR",
+                            "VIS-5.1",
+                            "MISSING_THRESHOLD",
+                            f"Missing threshold {exp_t!r}",
+                            tbl.start_line,
+                        )
+                    )
 
     # --- Declarative non-tabular rules grounded in VIS sections ---
     td_rules = {
@@ -698,13 +1052,17 @@ def parse_vis_markdown(text: str, source_name: str = str(VIS_PROTOCOL_PATH), str
             "pregnant": "Y",
             "hb_below_gdl": high_risk_thresholds.get("pregnancy_hb_below_gdl"),
             "bp_systolic_at_or_above": high_risk_thresholds.get("systolic_at_or_above"),
-            "bp_diastolic_at_or_above": high_risk_thresholds.get("diastolic_at_or_above"),
+            "bp_diastolic_at_or_above": high_risk_thresholds.get(
+                "diastolic_at_or_above"
+            ),
         },
     }
 
     vaccine_exceptions = {
         "source_section": "VIS-3.1",
-        "vaccine_list_age_to_days": counting_conventions.get("vaccine_list_age_to_days", 2554),
+        "vaccine_list_age_to_days": counting_conventions.get(
+            "vaccine_list_age_to_days", 2554
+        ),
         "grace_days": counting_conventions.get("grace_days", 28),
         "overdue_rule": "min(due_date + grace_days, dob + not_after_age_days)",
         "exclude_if_due_date_after_not_after_age": True,
@@ -747,7 +1105,9 @@ def parse_vis_markdown(text: str, source_name: str = str(VIS_PROTOCOL_PATH), str
         "clinical_source": "NUT-1.1",
         "is_block_rule": True,
         "item": "MUAC-check",
-        "followup_interval_days": counting_conventions.get("followup_interval_days", 30),
+        "followup_interval_days": counting_conventions.get(
+            "followup_interval_days", 30
+        ),
         "age_from_days": counting_conventions.get("muac_age_from_days", 184),
         "lookahead_age_from_days": (
             counting_conventions.get("muac_age_from_days", 184)
@@ -767,15 +1127,35 @@ def parse_vis_markdown(text: str, source_name: str = str(VIS_PROTOCOL_PATH), str
             "DM": ["Sugar-followup"],
             "HTN+DM": ["BP-followup", "Sugar-followup"],
         },
-        "followup_interval_days": counting_conventions.get("followup_interval_days", 30),
+        "followup_interval_days": counting_conventions.get(
+            "followup_interval_days", 30
+        ),
         "grace_days": counting_conventions.get("grace_days", 28),
         "missing_check_date_status": "overdue",
     }
 
     priority_tiers = [
-        PriorityTier(1, ["overdue", "due_today"], True, "High-risk member with overdue or due_today item", "VIS-6.1"),
-        PriorityTier(2, ["overdue", "due_today"], False, "All other overdue or due_today items", "VIS-6.1"),
-        PriorityTier(3, ["due_this_week"], None, "Upcoming items due within next 6 days, for everyone", "VIS-6.1"),
+        PriorityTier(
+            1,
+            ["overdue", "due_today"],
+            True,
+            "High-risk member with overdue or due_today item",
+            "VIS-6.1",
+        ),
+        PriorityTier(
+            2,
+            ["overdue", "due_today"],
+            False,
+            "All other overdue or due_today items",
+            "VIS-6.1",
+        ),
+        PriorityTier(
+            3,
+            ["due_this_week"],
+            None,
+            "Upcoming items due within next 6 days, for everyone",
+            "VIS-6.1",
+        ),
     ]
 
     output_schema = {
@@ -811,13 +1191,19 @@ def parse_vis_markdown(text: str, source_name: str = str(VIS_PROTOCOL_PATH), str
     )
 
     if strict and not spec.is_valid:
-        errs = "; ".join(f"[{i.section_id}:{i.code}] {i.message}" for i in spec.issues if i.severity == "ERROR")
+        errs = "; ".join(
+            f"[{i.section_id}:{i.code}] {i.message}"
+            for i in spec.issues
+            if i.severity == "ERROR"
+        )
         raise VISParseError(f"VIS protocol validation failed: {errs}")
 
     return spec
 
 
-def parse_vis_protocol(path: Path = VIS_PROTOCOL_PATH, strict: bool = True) -> VISProtocolSpec:
+def parse_vis_protocol(
+    path: Path = VIS_PROTOCOL_PATH, strict: bool = True
+) -> VISProtocolSpec:
     """Read and parse the VIS protocol Markdown file from disk without modifying it."""
     if not path.is_file():
         raise VISParseError(f"VIS protocol file not found: {path}")
@@ -852,18 +1238,26 @@ def format_parser_audit_markdown(spec: VISProtocolSpec) -> str:
     if spec.issues:
         lines.append("## Validation Issues")
         for issue in spec.issues:
-            lines.append(f"- [{issue.severity}] `{issue.section_id}` ({issue.code}): {issue.message}")
+            lines.append(
+                f"- [{issue.severity}] `{issue.section_id}` ({issue.code}): {issue.message}"
+            )
     else:
         lines.append("## Validation Issues")
-        lines.append("- None. All required sections, tables, fields, dates, and cross-references validated cleanly.")
+        lines.append(
+            "- None. All required sections, tables, fields, dates, and cross-references validated cleanly."
+        )
     return "\n".join(lines) + "\n"
 
 
-def save_structured_vis_outputs(spec: VISProtocolSpec, out_dir: Path) -> Tuple[Path, Path]:
+def save_structured_vis_outputs(
+    spec: VISProtocolSpec, out_dir: Path
+) -> Tuple[Path, Path]:
     """Write structured JSON rules and readable Markdown audit report to out_dir."""
     out_dir.mkdir(parents=True, exist_ok=True)
     json_path = out_dir / "vis_rules_structured.json"
     report_path = out_dir / "phase3_vis_parser_audit.md"
-    json_path.write_text(json.dumps(spec.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8")
+    json_path.write_text(
+        json.dumps(spec.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8"
+    )
     report_path.write_text(format_parser_audit_markdown(spec), encoding="utf-8")
     return json_path, report_path

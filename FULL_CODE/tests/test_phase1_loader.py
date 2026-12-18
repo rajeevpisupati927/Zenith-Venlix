@@ -8,7 +8,7 @@ from datetime import date
 
 import pytest
 
-from config import DATA_DIR, ROOT, TODAY, TODAY_ISO, VIS_PROTOCOL_PATH
+from config import DATA_DIR, PACK_DIR, ROOT, TODAY, TODAY_ISO, VIS_PROTOCOL_PATH
 from data_engine.loader import (
     load_ashas,
     load_dev_visit_truth,
@@ -21,9 +21,13 @@ from data_engine.loader import (
 
 
 def _require_data_files(*names: str) -> None:
-    missing = [str(DATA_DIR / name) for name in names if not (DATA_DIR / name).is_file()]
+    missing = [
+        str(DATA_DIR / name) for name in names if not (DATA_DIR / name).is_file()
+    ]
     if missing:
-        pytest.skip(f"Requires local data/ files not tracked in git: {', '.join(missing)}")
+        pytest.skip(
+            f"Requires local data/ files not tracked in git: {', '.join(missing)}"
+        )
 
 
 def test_fixed_reference_date():
@@ -34,12 +38,16 @@ def test_fixed_reference_date():
 def test_required_resources_and_gitignore():
     if DATA_DIR.is_dir():
         assert VIS_PROTOCOL_PATH.is_file()
-    assert (ROOT / "evaluate.py").is_file()
-    assert (ROOT / "baseline" / "baseline.py").is_file()
+    assert (PACK_DIR / "evaluate.py").is_file()
+    assert (PACK_DIR / "baseline" / "baseline.py").is_file()
     assert (ROOT / "submission").is_dir()
 
     gitignore = (ROOT / ".gitignore").read_text(encoding="utf-8")
-    lines = [line.strip() for line in gitignore.splitlines() if line.strip() and not line.strip().startswith("#")]
+    lines = [
+        line.strip()
+        for line in gitignore.splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    ]
     assert "data/" in lines
     assert "*.csv" not in lines
 
@@ -132,6 +140,7 @@ def test_eda_notebook_is_valid_json_and_executable():
 
     # Execute notebook code cells in non-interactive mode (Agg backend) to confirm zero errors
     import matplotlib
+
     matplotlib.use("Agg")
     ns = {}
     for cell in code_cells:

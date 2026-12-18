@@ -30,7 +30,14 @@ ALLOWED_TASK_TRANSITIONS = {
     "RESCHEDULED": {"RESCHEDULED", "OVERDUE", "COMPLETED"},
     "COMPLETED": {"COMPLETED"},
 }
-FORBIDDEN_CREDENTIAL_KEYS = {"password", "token", "access_token", "secret", "pin", "credential"}
+FORBIDDEN_CREDENTIAL_KEYS = {
+    "password",
+    "token",
+    "access_token",
+    "secret",
+    "pin",
+    "credential",
+}
 
 
 def _utc_now_iso() -> str:
@@ -48,7 +55,9 @@ class SyncAuthError(PermissionError):
 class ServerSyncStore:
     """Thread-safe SQLite store backing idempotent offline-first sync & conflict detection."""
 
-    def __init__(self, db_path: Path = DEFAULT_SYNC_DB_PATH, secret: Optional[str] = None) -> None:
+    def __init__(
+        self, db_path: Path = DEFAULT_SYNC_DB_PATH, secret: Optional[str] = None
+    ) -> None:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
@@ -259,7 +268,9 @@ class ServerSyncStore:
         return {
             "access_token": token,
             "token_type": "bearer",
-            "expires_at": datetime.fromtimestamp(exp, tz=timezone.utc).isoformat().replace("+00:00", "Z"),
+            "expires_at": datetime.fromtimestamp(exp, tz=timezone.utc)
+            .isoformat()
+            .replace("+00:00", "Z"),
             "asha_id": asha_id,
         }
 
@@ -271,11 +282,15 @@ class ServerSyncStore:
         if len(parts) != 2:
             raise SyncAuthError("Malformed sync token format.")
         body_b64, sig_hex = parts
-        expected_sig = hmac.new(self._get_secret(), body_b64.encode("ascii"), hashlib.sha256).hexdigest()
+        expected_sig = hmac.new(
+            self._get_secret(), body_b64.encode("ascii"), hashlib.sha256
+        ).hexdigest()
         if not hmac.compare_digest(sig_hex, expected_sig):
             raise SyncAuthError("Invalid sync token signature.")
         try:
-            payload = json.loads(base64.urlsafe_b64decode(body_b64.encode("ascii")).decode("utf-8"))
+            payload = json.loads(
+                base64.urlsafe_b64decode(body_b64.encode("ascii")).decode("utf-8")
+            )
         except Exception as exc:  # noqa: BLE001
             raise SyncAuthError("Corrupted sync token payload.") from exc
 
@@ -303,7 +318,8 @@ class ServerSyncStore:
             if visit_list_cache is None:
                 vl = svc.get_visit_list_for_asha(token_asha_id)
                 visit_list_cache = {
-                    f"{item['member_id']}::{item['due_item']}": item for item in vl["items"]
+                    f"{item['member_id']}::{item['due_item']}": item
+                    for item in vl["items"]
                 }
             return visit_list_cache
 
@@ -315,37 +331,48 @@ class ServerSyncStore:
                 op_asha_id = str(op.get("asha_id", "")).strip()
                 payload = op.get("payload") or {}
 
-                if not op_id or not op_type or not entity_key or not isinstance(payload, dict):
+                if (
+                    not op_id
+                    or not op_type
+                    or not entity_key
+                    or not isinstance(payload, dict)
+                ):
                     rejected += 1
-                    receipts.append({
-                        "operation_id": op_id or "unknown",
-                        "operation_type": op_type or "unknown",
-                        "entity_key": entity_key or "unknown",
-                        "status": "rejected",
-                        "detail": "Malformed sync operation fields.",
-                    })
+                    receipts.append(
+                        {
+                            "operation_id": op_id or "unknown",
+                            "operation_type": op_type or "unknown",
+                            "entity_key": entity_key or "unknown",
+                            "status": "rejected",
+                            "detail": "Malformed sync operation fields.",
+                        }
+                    )
                     continue
 
                 if op_asha_id != token_asha_id:
                     rejected += 1
-                    receipts.append({
-                        "operation_id": op_id,
-                        "operation_type": op_type,
-                        "entity_key": entity_key,
-                        "status": "rejected",
-                        "detail": f"Authorization denied: operation asha_id '{op_asha_id}' does not match authenticated ASHA '{token_asha_id}'.",
-                    })
+                    receipts.append(
+                        {
+                            "operation_id": op_id,
+                            "operation_type": op_type,
+                            "entity_key": entity_key,
+                            "status": "rejected",
+                            "detail": f"Authorization denied: operation asha_id '{op_asha_id}' does not match authenticated ASHA '{token_asha_id}'.",
+                        }
+                    )
                     continue
 
                 if any(k.lower() in FORBIDDEN_CREDENTIAL_KEYS for k in payload.keys()):
                     rejected += 1
-                    receipts.append({
-                        "operation_id": op_id,
-                        "operation_type": op_type,
-                        "entity_key": entity_key,
-                        "status": "rejected",
-                        "detail": "Credentials or tokens must never be included in sync payloads.",
-                    })
+                    receipts.append(
+                        {
+                            "operation_id": op_id,
+                            "operation_type": op_type,
+                            "entity_key": entity_key,
+                            "status": "rejected",
+                            "detail": "Credentials or tokens must never be included in sync payloads.",
+                        }
+                    )
                     continue
 
                 # 1. Server-side idempotency check
@@ -357,62 +384,131 @@ class ServerSyncStore:
                     prev_status = str(existing_op["result_status"])
                     if prev_status in ("accepted", "duplicate"):
                         duplicate += 1
-                        receipts.append({
-                            "operation_id": op_id,
-                            "operation_type": op_type,
-                            "entity_key": entity_key,
-                            "status": "duplicate",
-                            "server_ack_id": existing_op["server_ack_id"],
-                            "detail": "Operation already processed (idempotent duplicate).",
-                        })
+                        receipts.append(
+                            {
+                                "operation_id": op_id,
+                                "operation_type": op_type,
+                                "entity_key": entity_key,
+                                "status": "duplicate",
+                                "server_ack_id": existing_op["server_ack_id"],
+                                "detail": "Operation already processed (idempotent duplicate).",
+                            }
+                        )
                     else:
                         conflict += 1
-                        receipts.append({
-                            "operation_id": op_id,
-                            "operation_type": op_type,
-                            "entity_key": entity_key,
-                            "status": "conflict",
-                            "detail": existing_op["detail"] or "Conflict already recorded for operation.",
-                        })
+                        receipts.append(
+                            {
+                                "operation_id": op_id,
+                                "operation_type": op_type,
+                                "entity_key": entity_key,
+                                "status": "conflict",
+                                "detail": existing_op["detail"]
+                                or "Conflict already recorded for operation.",
+                            }
+                        )
                     continue
 
-                payload_hash = hashlib.sha256(_canonical_json(payload).encode("utf-8")).hexdigest()
+                payload_hash = hashlib.sha256(
+                    _canonical_json(payload).encode("utf-8")
+                ).hexdigest()
 
                 if op_type == "visit_completion":
                     receipt = self._apply_visit_completion(
-                        conn, svc, get_asha_visit_keys, token_asha_id, op_id, entity_key, payload, payload_hash, server_time
+                        conn,
+                        svc,
+                        get_asha_visit_keys,
+                        token_asha_id,
+                        op_id,
+                        entity_key,
+                        payload,
+                        payload_hash,
+                        server_time,
                     )
                 elif op_type == "alert_status_update":
                     receipt = self._apply_alert_status(
-                        conn, svc, token_asha_id, op_id, entity_key, payload, payload_hash, server_time
+                        conn,
+                        svc,
+                        token_asha_id,
+                        op_id,
+                        entity_key,
+                        payload,
+                        payload_hash,
+                        server_time,
                     )
                 elif op_type == "followup_note":
                     receipt = self._apply_followup_note(
-                        conn, svc, token_asha_id, op_id, entity_key, payload, payload_hash, server_time
+                        conn,
+                        svc,
+                        token_asha_id,
+                        op_id,
+                        entity_key,
+                        payload,
+                        payload_hash,
+                        server_time,
                     )
                 elif op_type == "followup_task_upsert":
                     receipt = self._apply_followup_task(
-                        conn, svc, token_asha_id, op_id, entity_key, payload, payload_hash, server_time
+                        conn,
+                        svc,
+                        token_asha_id,
+                        op_id,
+                        entity_key,
+                        payload,
+                        payload_hash,
+                        server_time,
                     )
                 elif op_type == "care_event_record":
                     receipt = self._apply_care_event(
-                        conn, svc, token_asha_id, op_id, entity_key, payload, payload_hash, server_time
+                        conn,
+                        svc,
+                        token_asha_id,
+                        op_id,
+                        entity_key,
+                        payload,
+                        payload_hash,
+                        server_time,
                     )
                 elif op_type == "document_verification_audit":
                     receipt = self._apply_document_verification_audit(
-                        conn, svc, token_asha_id, op_id, entity_key, payload, payload_hash, server_time
+                        conn,
+                        svc,
+                        token_asha_id,
+                        op_id,
+                        entity_key,
+                        payload,
+                        payload_hash,
+                        server_time,
                     )
                 elif op_type == "household_location_upsert":
                     receipt = self._apply_household_location_upsert(
-                        conn, svc, token_asha_id, op_id, entity_key, payload, payload_hash, server_time
+                        conn,
+                        svc,
+                        token_asha_id,
+                        op_id,
+                        entity_key,
+                        payload,
+                        payload_hash,
+                        server_time,
                     )
                 elif op_type == "geo_group_upsert":
                     receipt = self._apply_geo_group_upsert(
-                        conn, token_asha_id, op_id, entity_key, payload, payload_hash, server_time
+                        conn,
+                        token_asha_id,
+                        op_id,
+                        entity_key,
+                        payload,
+                        payload_hash,
+                        server_time,
                     )
                 elif op_type == "route_plan_upsert":
                     receipt = self._apply_route_plan_upsert(
-                        conn, token_asha_id, op_id, entity_key, payload, payload_hash, server_time
+                        conn,
+                        token_asha_id,
+                        op_id,
+                        entity_key,
+                        payload,
+                        payload_hash,
+                        server_time,
                     )
                 else:
                     receipt = {
@@ -465,7 +561,17 @@ class ServerSyncStore:
                  operation_id, operation_type, entity_key, asha_id, payload_hash,
                  result_status, server_ack_id, detail, received_at
                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);""",
-            (op_id, op_type, entity_key, asha_id, payload_hash, status, server_ack_id, detail, received_at),
+            (
+                op_id,
+                op_type,
+                entity_key,
+                asha_id,
+                payload_hash,
+                status,
+                server_ack_id,
+                detail,
+                received_at,
+            ),
         )
 
     def _apply_visit_completion(
@@ -529,7 +635,18 @@ class ServerSyncStore:
                 f"Conflict: visit '{visit_key}' was already completed on server by operation "
                 f"{existing['operation_id']} at {existing['completed_at']}."
             )
-            self._record_op(conn, op_id, "visit_completion", entity_key, asha_id, payload_hash, "conflict", None, detail, server_time)
+            self._record_op(
+                conn,
+                op_id,
+                "visit_completion",
+                entity_key,
+                asha_id,
+                payload_hash,
+                "conflict",
+                None,
+                detail,
+                server_time,
+            )
             return {
                 "operation_id": op_id,
                 "operation_type": "visit_completion",
@@ -544,9 +661,29 @@ class ServerSyncStore:
             """INSERT INTO synced_visit_completions (
                  visit_key, operation_id, member_id, due_item, asha_id, completed_at, notes, recorded_at
                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?);""",
-            (visit_key, op_id, member_id, due_item, asha_id, completed_at, notes, server_time),
+            (
+                visit_key,
+                op_id,
+                member_id,
+                due_item,
+                asha_id,
+                completed_at,
+                notes,
+                server_time,
+            ),
         )
-        self._record_op(conn, op_id, "visit_completion", entity_key, asha_id, payload_hash, "accepted", ack_id, None, server_time)
+        self._record_op(
+            conn,
+            op_id,
+            "visit_completion",
+            entity_key,
+            asha_id,
+            payload_hash,
+            "accepted",
+            ack_id,
+            None,
+            server_time,
+        )
         return {
             "operation_id": op_id,
             "operation_type": "visit_completion",
@@ -570,7 +707,9 @@ class ServerSyncStore:
         status = str(payload.get("status", "")).strip()
         member_id = payload.get("member_id")
         household_id = payload.get("household_id")
-        updated_at = str(payload.get("updated_at") or payload.get("client_updated_at") or server_time).strip()
+        updated_at = str(
+            payload.get("updated_at") or payload.get("client_updated_at") or server_time
+        ).strip()
 
         if not alert_id or entity_key != alert_id or status not in VALID_ALERT_STATUSES:
             return {
@@ -610,7 +749,18 @@ class ServerSyncStore:
                 f"Conflict: alert '{alert_id}' has a newer server update ({existing['updated_at']}) "
                 f"than client operation ({updated_at})."
             )
-            self._record_op(conn, op_id, "alert_status_update", entity_key, asha_id, payload_hash, "conflict", None, detail, server_time)
+            self._record_op(
+                conn,
+                op_id,
+                "alert_status_update",
+                entity_key,
+                asha_id,
+                payload_hash,
+                "conflict",
+                None,
+                detail,
+                server_time,
+            )
             return {
                 "operation_id": op_id,
                 "operation_type": "alert_status_update",
@@ -625,9 +775,29 @@ class ServerSyncStore:
             """INSERT OR REPLACE INTO synced_alert_acknowledgements (
                  alert_id, operation_id, asha_id, member_id, household_id, status, updated_at, recorded_at
                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?);""",
-            (alert_id, op_id, asha_id, member_id, household_id, status, updated_at, server_time),
+            (
+                alert_id,
+                op_id,
+                asha_id,
+                member_id,
+                household_id,
+                status,
+                updated_at,
+                server_time,
+            ),
         )
-        self._record_op(conn, op_id, "alert_status_update", entity_key, asha_id, payload_hash, "accepted", ack_id, None, server_time)
+        self._record_op(
+            conn,
+            op_id,
+            "alert_status_update",
+            entity_key,
+            asha_id,
+            payload_hash,
+            "accepted",
+            ack_id,
+            None,
+            server_time,
+        )
         return {
             "operation_id": op_id,
             "operation_type": "alert_status_update",
@@ -708,7 +878,18 @@ class ServerSyncStore:
         ).fetchone()
         if existing is not None:
             detail = f"Conflict: follow-up note '{note_id}' already exists from operation {existing['operation_id']}."
-            self._record_op(conn, op_id, "followup_note", entity_key, asha_id, payload_hash, "conflict", None, detail, server_time)
+            self._record_op(
+                conn,
+                op_id,
+                "followup_note",
+                entity_key,
+                asha_id,
+                payload_hash,
+                "conflict",
+                None,
+                detail,
+                server_time,
+            )
             return {
                 "operation_id": op_id,
                 "operation_type": "followup_note",
@@ -724,9 +905,30 @@ class ServerSyncStore:
                  note_id, operation_id, asha_id, household_id, member_id,
                  note_text, note_language, created_at, recorded_at
                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);""",
-            (note_id, op_id, asha_id, household_id, member_id, note_text, note_language, created_at, server_time),
+            (
+                note_id,
+                op_id,
+                asha_id,
+                household_id,
+                member_id,
+                note_text,
+                note_language,
+                created_at,
+                server_time,
+            ),
         )
-        self._record_op(conn, op_id, "followup_note", entity_key, asha_id, payload_hash, "accepted", ack_id, None, server_time)
+        self._record_op(
+            conn,
+            op_id,
+            "followup_note",
+            entity_key,
+            asha_id,
+            payload_hash,
+            "accepted",
+            ack_id,
+            None,
+            server_time,
+        )
         return {
             "operation_id": op_id,
             "operation_type": "followup_note",
@@ -750,7 +952,9 @@ class ServerSyncStore:
         household_id = str(payload.get("household_id", "")).strip()
         member_id = payload.get("member_id")
         source_record_id = payload.get("source_record_id")
-        title = str(payload.get("title") or payload.get("reason") or "Follow-up Task").strip()
+        title = str(
+            payload.get("title") or payload.get("reason") or "Follow-up Task"
+        ).strip()
         due_date = str(payload.get("due_date", "")).strip()
         status = str(payload.get("status", "")).strip().upper()
         reason = str(payload.get("reason", "")).strip()
@@ -763,7 +967,9 @@ class ServerSyncStore:
         except (TypeError, ValueError):
             version = -1
         created_at = str(payload.get("created_at") or server_time).strip()
-        updated_at = str(payload.get("updated_at") or payload.get("client_updated_at") or server_time).strip()
+        updated_at = str(
+            payload.get("updated_at") or payload.get("client_updated_at") or server_time
+        ).strip()
 
         if (
             not task_id
@@ -840,7 +1046,16 @@ class ServerSyncStore:
                     f"cannot overwrite with v{version} ({status}, {updated_at})."
                 )
                 self._record_op(
-                    conn, op_id, "followup_task_upsert", entity_key, asha_id, payload_hash, "conflict", None, detail, server_time
+                    conn,
+                    op_id,
+                    "followup_task_upsert",
+                    entity_key,
+                    asha_id,
+                    payload_hash,
+                    "conflict",
+                    None,
+                    detail,
+                    server_time,
                 )
                 return {
                     "operation_id": op_id,
@@ -879,7 +1094,18 @@ class ServerSyncStore:
                 server_time,
             ),
         )
-        self._record_op(conn, op_id, "followup_task_upsert", entity_key, asha_id, payload_hash, "accepted", ack_id, None, server_time)
+        self._record_op(
+            conn,
+            op_id,
+            "followup_task_upsert",
+            entity_key,
+            asha_id,
+            payload_hash,
+            "accepted",
+            ack_id,
+            None,
+            server_time,
+        )
         return {
             "operation_id": op_id,
             "operation_type": "followup_task_upsert",
@@ -943,7 +1169,18 @@ class ServerSyncStore:
         ).fetchone()
         if existing is not None:
             ack_id = f"ACK-CE-{op_id[-12:]}"
-            self._record_op(conn, op_id, "care_event_record", entity_key, asha_id, payload_hash, "duplicate", ack_id, "Care event already recorded.", server_time)
+            self._record_op(
+                conn,
+                op_id,
+                "care_event_record",
+                entity_key,
+                asha_id,
+                payload_hash,
+                "duplicate",
+                ack_id,
+                "Care event already recorded.",
+                server_time,
+            )
             return {
                 "operation_id": op_id,
                 "operation_type": "care_event_record",
@@ -979,7 +1216,18 @@ class ServerSyncStore:
                 server_time,
             ),
         )
-        self._record_op(conn, op_id, "care_event_record", entity_key, asha_id, payload_hash, "accepted", ack_id, None, server_time)
+        self._record_op(
+            conn,
+            op_id,
+            "care_event_record",
+            entity_key,
+            asha_id,
+            payload_hash,
+            "accepted",
+            ack_id,
+            None,
+            server_time,
+        )
         return {
             "operation_id": op_id,
             "operation_type": "care_event_record",
@@ -1009,7 +1257,9 @@ class ServerSyncStore:
         extracted_raw_value = payload.get("extracted_raw_value")
         verified_value = str(payload.get("verified_value", "")).strip()
         unit = payload.get("unit")
-        verification_status = str(payload.get("verification_status", "")).strip().upper()
+        verification_status = (
+            str(payload.get("verification_status", "")).strip().upper()
+        )
         ocr_confidence = payload.get("ocr_confidence")
         source_line_ref = payload.get("source_line_ref")
         verified_by = str(payload.get("verified_by") or asha_id).strip()
@@ -1107,7 +1357,9 @@ class ServerSyncStore:
                 verified_value,
                 str(unit) if unit else None,
                 verification_status,
-                float(ocr_confidence) if isinstance(ocr_confidence, (int, float)) else None,
+                float(ocr_confidence)
+                if isinstance(ocr_confidence, (int, float))
+                else None,
                 str(source_line_ref) if source_line_ref else None,
                 verified_by,
                 verified_at,
@@ -1163,7 +1415,9 @@ class ServerSyncStore:
         server_time: str,
     ) -> Dict[str, Any]:
         household_id = str(payload.get("household_id", "")).strip()
-        verification_status = str(payload.get("verification_status", "")).strip().upper()
+        verification_status = (
+            str(payload.get("verification_status", "")).strip().upper()
+        )
         lat = payload.get("latitude")
         lng = payload.get("longitude")
         accuracy_m = payload.get("accuracy_m")
@@ -1239,13 +1493,24 @@ class ServerSyncStore:
         if existing is not None:
             ex_version = int(existing["version"])
             ex_updated = str(existing["updated_at"])
-            if ex_version > version or (ex_version == version and ex_updated > updated_at):
+            if ex_version > version or (
+                ex_version == version and ex_updated > updated_at
+            ):
                 detail = (
                     f"Conflict: location for '{household_id}' on server is v{ex_version} "
                     f"({ex_updated}), cannot overwrite with v{version} ({updated_at})."
                 )
                 self._record_op(
-                    conn, op_id, "household_location_upsert", entity_key, asha_id, payload_hash, "conflict", None, detail, server_time
+                    conn,
+                    op_id,
+                    "household_location_upsert",
+                    entity_key,
+                    asha_id,
+                    payload_hash,
+                    "conflict",
+                    None,
+                    detail,
+                    server_time,
                 )
                 return {
                     "operation_id": op_id,
@@ -1288,7 +1553,18 @@ class ServerSyncStore:
                 server_time,
             ),
         )
-        self._record_op(conn, op_id, "household_location_upsert", entity_key, asha_id, payload_hash, "accepted", ack_id, None, server_time)
+        self._record_op(
+            conn,
+            op_id,
+            "household_location_upsert",
+            entity_key,
+            asha_id,
+            payload_hash,
+            "accepted",
+            ack_id,
+            None,
+            server_time,
+        )
         return {
             "operation_id": op_id,
             "operation_type": "household_location_upsert",
@@ -1334,9 +1610,22 @@ class ServerSyncStore:
         if existing is not None:
             ex_version = int(existing["version"])
             ex_updated = str(existing["updated_at"])
-            if ex_version > version or (ex_version == version and ex_updated > updated_at):
+            if ex_version > version or (
+                ex_version == version and ex_updated > updated_at
+            ):
                 detail = f"Conflict: geo_group '{group_id}' on server is v{ex_version} ({ex_updated})."
-                self._record_op(conn, op_id, "geo_group_upsert", entity_key, asha_id, payload_hash, "conflict", None, detail, server_time)
+                self._record_op(
+                    conn,
+                    op_id,
+                    "geo_group_upsert",
+                    entity_key,
+                    asha_id,
+                    payload_hash,
+                    "conflict",
+                    None,
+                    detail,
+                    server_time,
+                )
                 return {
                     "operation_id": op_id,
                     "operation_type": "geo_group_upsert",
@@ -1368,7 +1657,18 @@ class ServerSyncStore:
                 server_time,
             ),
         )
-        self._record_op(conn, op_id, "geo_group_upsert", entity_key, asha_id, payload_hash, "accepted", ack_id, None, server_time)
+        self._record_op(
+            conn,
+            op_id,
+            "geo_group_upsert",
+            entity_key,
+            asha_id,
+            payload_hash,
+            "accepted",
+            ack_id,
+            None,
+            server_time,
+        )
         return {
             "operation_id": op_id,
             "operation_type": "geo_group_upsert",
@@ -1397,7 +1697,12 @@ class ServerSyncStore:
         created_at = str(payload.get("created_at") or server_time).strip()
         updated_at = str(payload.get("updated_at") or server_time).strip()
 
-        if not route_id or entity_key != route_id or not plan_date or status not in ("DRAFT", "ACTIVE", "COMPLETED", "ARCHIVED"):
+        if (
+            not route_id
+            or entity_key != route_id
+            or not plan_date
+            or status not in ("DRAFT", "ACTIVE", "COMPLETED", "ARCHIVED")
+        ):
             return {
                 "operation_id": op_id,
                 "operation_type": "route_plan_upsert",
@@ -1413,9 +1718,22 @@ class ServerSyncStore:
         if existing is not None:
             ex_version = int(existing["version"])
             ex_updated = str(existing["updated_at"])
-            if ex_version > version or (ex_version == version and ex_updated > updated_at):
+            if ex_version > version or (
+                ex_version == version and ex_updated > updated_at
+            ):
                 detail = f"Conflict: route_plan '{route_id}' on server is v{ex_version} ({ex_updated})."
-                self._record_op(conn, op_id, "route_plan_upsert", entity_key, asha_id, payload_hash, "conflict", None, detail, server_time)
+                self._record_op(
+                    conn,
+                    op_id,
+                    "route_plan_upsert",
+                    entity_key,
+                    asha_id,
+                    payload_hash,
+                    "conflict",
+                    None,
+                    detail,
+                    server_time,
+                )
                 return {
                     "operation_id": op_id,
                     "operation_type": "route_plan_upsert",
@@ -1445,7 +1763,18 @@ class ServerSyncStore:
                 server_time,
             ),
         )
-        self._record_op(conn, op_id, "route_plan_upsert", entity_key, asha_id, payload_hash, "accepted", ack_id, None, server_time)
+        self._record_op(
+            conn,
+            op_id,
+            "route_plan_upsert",
+            entity_key,
+            asha_id,
+            payload_hash,
+            "accepted",
+            ack_id,
+            None,
+            server_time,
+        )
         return {
             "operation_id": op_id,
             "operation_type": "route_plan_upsert",
@@ -1504,11 +1833,15 @@ class ServerSyncStore:
     ) -> Dict[str, Any]:
         hh = svc.get_household(household_id)
         if hh["household"]["asha_id"] != asha_id:
-            raise SyncAuthError(f"Household '{household_id}' is not assigned to {asha_id}.")
+            raise SyncAuthError(
+                f"Household '{household_id}' is not assigned to {asha_id}."
+            )
         if member_id:
             mem = svc.get_member(member_id)
             if mem["member"]["household_id"] != household_id:
-                raise ValueError(f"Member '{member_id}' does not belong to household '{household_id}'.")
+                raise ValueError(
+                    f"Member '{member_id}' does not belong to household '{household_id}'."
+                )
 
         now = _utc_now_iso()
         task_id = f"FT-{household_id}-{int(time.time() * 1000)}-{secrets.token_hex(2)}"
@@ -1549,7 +1882,13 @@ class ServerSyncStore:
                     asha_id,
                     household_id,
                     member_id,
-                    json.dumps({"task_id": task_id, "due_date": due_date.strip(), "reason": reason.strip()}),
+                    json.dumps(
+                        {
+                            "task_id": task_id,
+                            "due_date": due_date.strip(),
+                            "reason": reason.strip(),
+                        }
+                    ),
                     now,
                     now,
                     asha_id,
@@ -1558,7 +1897,9 @@ class ServerSyncStore:
                 ),
             )
             conn.commit()
-            row = conn.execute("SELECT * FROM synced_followup_tasks WHERE task_id = ?;", (task_id,)).fetchone()
+            row = conn.execute(
+                "SELECT * FROM synced_followup_tasks WHERE task_id = ?;", (task_id,)
+            ).fetchone()
         return dict(row)
 
     def transition_followup_task(
@@ -1575,7 +1916,9 @@ class ServerSyncStore:
 
         now = _utc_now_iso()
         with self._lock, self._connect() as conn:
-            existing = conn.execute("SELECT * FROM synced_followup_tasks WHERE task_id = ?;", (task_id,)).fetchone()
+            existing = conn.execute(
+                "SELECT * FROM synced_followup_tasks WHERE task_id = ?;", (task_id,)
+            ).fetchone()
             if existing is None:
                 raise ResourceNotFoundError(f"Unknown task_id: '{task_id}'")
             if str(existing["asha_id"]) != asha_id:
@@ -1583,24 +1926,52 @@ class ServerSyncStore:
 
             cur_status = str(existing["status"])
             if cur_status == "COMPLETED":
-                raise ValueError(f"Completed task '{task_id}' cannot transition to '{target}'.")
+                raise ValueError(
+                    f"Completed task '{task_id}' cannot transition to '{target}'."
+                )
             if target not in ALLOWED_TASK_TRANSITIONS.get(cur_status, set()):
                 raise ValueError(f"Invalid task transition: {cur_status} -> {target}.")
-            if target == "RESCHEDULED" and not (rescheduled_date and rescheduled_date.strip()):
-                raise ValueError("rescheduled_date is required when rescheduling a task.")
+            if target == "RESCHEDULED" and not (
+                rescheduled_date and rescheduled_date.strip()
+            ):
+                raise ValueError(
+                    "rescheduled_date is required when rescheduling a task."
+                )
 
             new_version = int(existing["version"]) + 1
-            new_resched = rescheduled_date.strip() if target == "RESCHEDULED" else existing["rescheduled_date"]
-            new_due = new_resched if target == "RESCHEDULED" and new_resched else existing["due_date"]
+            new_resched = (
+                rescheduled_date.strip()
+                if target == "RESCHEDULED"
+                else existing["rescheduled_date"]
+            )
+            new_due = (
+                new_resched
+                if target == "RESCHEDULED" and new_resched
+                else existing["due_date"]
+            )
             new_completed = now if target == "COMPLETED" else existing["completed_at"]
-            new_r_reason = reason.strip() if reason and target == "RESCHEDULED" else existing["reschedule_reason"]
+            new_r_reason = (
+                reason.strip()
+                if reason and target == "RESCHEDULED"
+                else existing["reschedule_reason"]
+            )
 
             conn.execute(
                 """UPDATE synced_followup_tasks
                    SET status = ?, due_date = ?, rescheduled_date = ?, reschedule_reason = ?,
                        completed_at = ?, updated_at = ?, version = ?, recorded_at = ?
                    WHERE task_id = ?;""",
-                (target, new_due, new_resched, new_r_reason, new_completed, now, new_version, now, task_id),
+                (
+                    target,
+                    new_due,
+                    new_resched,
+                    new_r_reason,
+                    new_completed,
+                    now,
+                    new_version,
+                    now,
+                    task_id,
+                ),
             )
             ev_id = f"CE-{task_id}-V{new_version}"
             ev_type = (
@@ -1622,7 +1993,15 @@ class ServerSyncStore:
                     existing["household_id"],
                     existing["member_id"],
                     ev_type,
-                    json.dumps({"task_id": task_id, "from": cur_status, "to": target, "due_date": new_due, "reason": reason}),
+                    json.dumps(
+                        {
+                            "task_id": task_id,
+                            "from": cur_status,
+                            "to": target,
+                            "due_date": new_due,
+                            "reason": reason,
+                        }
+                    ),
                     now,
                     now,
                     asha_id,
@@ -1631,7 +2010,9 @@ class ServerSyncStore:
                 ),
             )
             conn.commit()
-            updated = conn.execute("SELECT * FROM synced_followup_tasks WHERE task_id = ?;", (task_id,)).fetchone()
+            updated = conn.execute(
+                "SELECT * FROM synced_followup_tasks WHERE task_id = ?;", (task_id,)
+            ).fetchone()
         return dict(updated)
 
     def get_timeline(
@@ -1643,64 +2024,72 @@ class ServerSyncStore:
     ) -> List[Dict[str, Any]]:
         hh = svc.get_household(household_id)
         if hh["household"]["asha_id"] != asha_id:
-            raise SyncAuthError(f"Household '{household_id}' is not assigned to {asha_id}.")
+            raise SyncAuthError(
+                f"Household '{household_id}' is not assigned to {asha_id}."
+            )
 
         entries: List[Dict[str, Any]] = []
         # 1. Baseline register historical milestones (read-only)
         target_member_ids = (
-            [member_id]
-            if member_id
-            else [m["member_id"] for m in hh["members"]]
+            [member_id] if member_id else [m["member_id"] for m in hh["members"]]
         )
         for mid in target_member_ids:
             m_detail = svc.get_member(mid)
             m = m_detail["member"]
             if m["household_id"] != household_id:
-                raise ValueError(f"Member '{mid}' does not belong to household '{household_id}'.")
+                raise ValueError(
+                    f"Member '{mid}' does not belong to household '{household_id}'."
+                )
             if m.get("lmp_date"):
-                entries.append({
-                    "id": f"REG-{mid}-LMP",
-                    "source_kind": "register_milestone",
-                    "event_type": "PREGNANCY_LMP",
-                    "title": f"LMP recorded for {m['name']}",
-                    "occurred_at": f"{m['lmp_date']}T00:00:00Z",
-                    "household_id": household_id,
-                    "member_id": mid,
-                    "actor_id": m["asha_id"],
-                    "sync_status": "synced",
-                    "source_reference": mid,
-                    "details": {"date": m["lmp_date"]},
-                })
+                entries.append(
+                    {
+                        "id": f"REG-{mid}-LMP",
+                        "source_kind": "register_milestone",
+                        "event_type": "PREGNANCY_LMP",
+                        "title": f"LMP recorded for {m['name']}",
+                        "occurred_at": f"{m['lmp_date']}T00:00:00Z",
+                        "household_id": household_id,
+                        "member_id": mid,
+                        "actor_id": m["asha_id"],
+                        "sync_status": "synced",
+                        "source_reference": mid,
+                        "details": {"date": m["lmp_date"]},
+                    }
+                )
             for dose_code, dt in (m.get("td_doses") or {}).items():
                 if dt:
-                    entries.append({
-                        "id": f"REG-{mid}-TD-{dose_code}",
-                        "source_kind": "register_milestone",
-                        "event_type": "TD_DOSE_RECORDED",
-                        "title": f"{dose_code} administered ({m['name']})",
-                        "occurred_at": f"{dt}T00:00:00Z",
-                        "household_id": household_id,
-                        "member_id": mid,
-                        "actor_id": m["asha_id"],
-                        "sync_status": "synced",
-                        "source_reference": f"{mid}::{dose_code}",
-                        "details": {"code": dose_code, "date": dt},
-                    })
+                    entries.append(
+                        {
+                            "id": f"REG-{mid}-TD-{dose_code}",
+                            "source_kind": "register_milestone",
+                            "event_type": "TD_DOSE_RECORDED",
+                            "title": f"{dose_code} administered ({m['name']})",
+                            "occurred_at": f"{dt}T00:00:00Z",
+                            "household_id": household_id,
+                            "member_id": mid,
+                            "actor_id": m["asha_id"],
+                            "sync_status": "synced",
+                            "source_reference": f"{mid}::{dose_code}",
+                            "details": {"code": dose_code, "date": dt},
+                        }
+                    )
             for v_code, dt in (m.get("child_vaccines") or {}).items():
                 if dt:
-                    entries.append({
-                        "id": f"REG-{mid}-VAX-{v_code}",
-                        "source_kind": "register_milestone",
-                        "event_type": "VACCINE_RECORDED",
-                        "title": f"{v_code} given ({m['name']})",
-                        "occurred_at": f"{dt}T00:00:00Z",
-                        "household_id": household_id,
-                        "member_id": mid,
-                        "actor_id": m["asha_id"],
-                        "sync_status": "synced",
-                        "source_reference": f"{mid}::{v_code}",
-                        "details": {"code": v_code, "date": dt},
-                    })
+                    entries.append(
+                        {
+                            "id": f"REG-{mid}-VAX-{v_code}",
+                            "source_kind": "register_milestone",
+                            "event_type": "VACCINE_RECORDED",
+                            "title": f"{v_code} given ({m['name']})",
+                            "occurred_at": f"{dt}T00:00:00Z",
+                            "household_id": household_id,
+                            "member_id": mid,
+                            "actor_id": m["asha_id"],
+                            "sync_status": "synced",
+                            "source_reference": f"{mid}::{v_code}",
+                            "details": {"code": v_code, "date": dt},
+                        }
+                    )
 
         # 2. Synced server operational events + completions + notes
         with self._connect() as conn:
@@ -1711,43 +2100,56 @@ class ServerSyncStore:
             for r in ev_rows:
                 if member_id and r["member_id"] != member_id:
                     continue
-                entries.append({
-                    "id": r["event_id"],
-                    "source_kind": "care_event",
-                    "event_type": r["event_type"],
-                    "title": f"{str(r['event_type']).replace('_', ' ').title()}",
-                    "occurred_at": r["occurred_at"],
-                    "household_id": r["household_id"],
-                    "member_id": r["member_id"],
-                    "actor_id": r["actor_id"],
-                    "sync_status": "synced",
-                    "source_reference": r["source_reference"],
-                    "details": json.loads(r["event_payload"]) if r["event_payload"] else {},
-                })
+                entries.append(
+                    {
+                        "id": r["event_id"],
+                        "source_kind": "care_event",
+                        "event_type": r["event_type"],
+                        "title": f"{str(r['event_type']).replace('_', ' ').title()}",
+                        "occurred_at": r["occurred_at"],
+                        "household_id": r["household_id"],
+                        "member_id": r["member_id"],
+                        "actor_id": r["actor_id"],
+                        "sync_status": "synced",
+                        "source_reference": r["source_reference"],
+                        "details": json.loads(r["event_payload"])
+                        if r["event_payload"]
+                        else {},
+                    }
+                )
 
             note_rows = conn.execute(
                 "SELECT * FROM synced_followup_notes WHERE asha_id = ? AND household_id = ?;",
                 (asha_id, household_id),
             ).fetchall()
-            seen_refs = {e.get("source_reference") for e in entries if e["source_kind"] == "care_event"}
+            seen_refs = {
+                e.get("source_reference")
+                for e in entries
+                if e["source_kind"] == "care_event"
+            }
             for nr in note_rows:
                 if member_id and nr["member_id"] != member_id:
                     continue
                 if nr["note_id"] in seen_refs:
                     continue
-                entries.append({
-                    "id": f"SYNC-NOTE-{nr['note_id']}",
-                    "source_kind": "care_event",
-                    "event_type": "FOLLOWUP_NOTE_ADDED",
-                    "title": "Follow-up note recorded",
-                    "occurred_at": nr["created_at"],
-                    "household_id": nr["household_id"],
-                    "member_id": nr["member_id"],
-                    "actor_id": nr["asha_id"],
-                    "sync_status": "synced",
-                    "source_reference": nr["note_id"],
-                    "details": {"note_text": nr["note_text"], "note_language": nr["note_language"]},
-                })
+                entries.append(
+                    {
+                        "id": f"SYNC-NOTE-{nr['note_id']}",
+                        "source_kind": "care_event",
+                        "event_type": "FOLLOWUP_NOTE_ADDED",
+                        "title": "Follow-up note recorded",
+                        "occurred_at": nr["created_at"],
+                        "household_id": nr["household_id"],
+                        "member_id": nr["member_id"],
+                        "actor_id": nr["asha_id"],
+                        "sync_status": "synced",
+                        "source_reference": nr["note_id"],
+                        "details": {
+                            "note_text": nr["note_text"],
+                            "note_language": nr["note_language"],
+                        },
+                    }
+                )
 
         entries.sort(key=lambda e: str(e.get("occurred_at", "")), reverse=True)
         return entries
@@ -1758,16 +2160,20 @@ class ServerSyncStore:
                 "SELECT COUNT(*) FROM synced_operations WHERE asha_id = ?;", (asha_id,)
             ).fetchone()[0]
             vc = conn.execute(
-                "SELECT COUNT(*) FROM synced_visit_completions WHERE asha_id = ?;", (asha_id,)
+                "SELECT COUNT(*) FROM synced_visit_completions WHERE asha_id = ?;",
+                (asha_id,),
             ).fetchone()[0]
             alt = conn.execute(
-                "SELECT COUNT(*) FROM synced_alert_acknowledgements WHERE asha_id = ?;", (asha_id,)
+                "SELECT COUNT(*) FROM synced_alert_acknowledgements WHERE asha_id = ?;",
+                (asha_id,),
             ).fetchone()[0]
             fn = conn.execute(
-                "SELECT COUNT(*) FROM synced_followup_notes WHERE asha_id = ?;", (asha_id,)
+                "SELECT COUNT(*) FROM synced_followup_notes WHERE asha_id = ?;",
+                (asha_id,),
             ).fetchone()[0]
             ft = conn.execute(
-                "SELECT COUNT(*) FROM synced_followup_tasks WHERE asha_id = ?;", (asha_id,)
+                "SELECT COUNT(*) FROM synced_followup_tasks WHERE asha_id = ?;",
+                (asha_id,),
             ).fetchone()[0]
             ce = conn.execute(
                 "SELECT COUNT(*) FROM synced_care_events WHERE asha_id = ?;", (asha_id,)

@@ -17,7 +17,11 @@ from data_engine.loader import (
     load_household_register,
     load_households,
 )
-from data_engine.mapping import MappingValidationResult, enrich_with_mappings, validate_mappings
+from data_engine.mapping import (
+    MappingValidationResult,
+    enrich_with_mappings,
+    validate_mappings,
+)
 from data_engine.rules import VisitItem, evaluate_register
 from data_engine.vis_parser import VISProtocolSpec, parse_vis_protocol
 
@@ -50,7 +54,9 @@ def run_visit_pipeline(
     cleaned_df, audit = clean_register(register, canonical_vaccines=canonical_vaccines)
     mapping_res = validate_mappings(cleaned_df, households, ashas)
     if not mapping_res.is_valid:
-        raise ValueError(f"Mapping validation failed with {len(mapping_res.issues)} issues")
+        raise ValueError(
+            f"Mapping validation failed with {len(mapping_res.issues)} issues"
+        )
 
     enriched_df = enrich_with_mappings(cleaned_df, households, ashas)
     visit_items = evaluate_register(enriched_df, spec, today=today)
@@ -104,19 +110,29 @@ def validate_visit_csv_format(
     """Strictly validate H5_visit_list.csv against README, VIS-6.2, and evaluate.py rules."""
     errors: List[str] = []
     if not csv_path.is_file():
-        return {"is_valid": False, "errors": [f"File not found: {csv_path}"], "row_count": 0}
+        return {
+            "is_valid": False,
+            "errors": [f"File not found: {csv_path}"],
+            "row_count": 0,
+        }
     if csv_path.name != "H5_visit_list.csv":
         errors.append(f"Expected filename 'H5_visit_list.csv', got {csv_path.name!r}")
 
     try:
         raw_text = csv_path.read_text(encoding="utf-8")
     except UnicodeDecodeError as exc:
-        return {"is_valid": False, "errors": [f"Not valid UTF-8: {exc}"], "row_count": 0}
+        return {
+            "is_valid": False,
+            "errors": [f"Not valid UTF-8: {exc}"],
+            "row_count": 0,
+        }
 
     df = pd.read_csv(csv_path, dtype=str, keep_default_na=False, encoding="utf-8")
     expected_cols = ["member_id", "due_item", "priority"]
     if list(df.columns) != expected_cols:
-        errors.append(f"Columns must be exactly {expected_cols}, got {list(df.columns)}")
+        errors.append(
+            f"Columns must be exactly {expected_cols}, got {list(df.columns)}"
+        )
         return {"is_valid": False, "errors": errors, "row_count": len(df)}
 
     for col in expected_cols:
@@ -154,7 +170,9 @@ def validate_visit_csv_format(
     if valid_member_ids is not None:
         unknown_members = sorted(set(df["member_id"]) - valid_member_ids)
         if unknown_members:
-            errors.append(f"Unknown member_id(s) not in register: {unknown_members[:5]}")
+            errors.append(
+                f"Unknown member_id(s) not in register: {unknown_members[:5]}"
+            )
 
     line_count = len(raw_text.splitlines())
     return {
@@ -178,7 +196,9 @@ def compare_against_dev_truth(
     truth_df, scope_df = load_dev_visit_truth(data_dir)
     scope_ids = set(scope_df["member_id"].astype(str).str.strip())
 
-    pred_scope = debug_df[debug_df["member_id"].astype(str).str.strip().isin(scope_ids)].copy()
+    pred_scope = debug_df[
+        debug_df["member_id"].astype(str).str.strip().isin(scope_ids)
+    ].copy()
 
     def make_key(member_id: str, due_item: str) -> Tuple[str, str]:
         return (str(member_id).strip(), alnum_key(due_item))
@@ -217,7 +237,9 @@ def compare_against_dev_truth(
     diffs_by_rule: Dict[str, Dict[str, int]] = {}
 
     def bump_rule(rule_key: str, bucket: str) -> None:
-        diffs_by_rule.setdefault(rule_key, {"missing": 0, "unexpected": 0, "priority": 0, "status": 0})
+        diffs_by_rule.setdefault(
+            rule_key, {"missing": 0, "unexpected": 0, "priority": 0, "status": 0}
+        )
         diffs_by_rule[rule_key][bucket] += 1
 
     for k in sorted(matched_keys):

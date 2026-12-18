@@ -1,5 +1,5 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
-import { SAMPLE_HOSPITAL_PHONE } from '../../config/emergencyContacts';
+import { getConfiguredHospitalPhone, HOSPITAL_PHONE_MISSING_LABEL, normalizeDialablePhone } from '../../config/emergencyContacts';
 import { buildEmergencyVoiceScript, EmergencyVoiceScriptInput } from '../../utils/emergencyVoiceScript';
 import { AutomatedCallLifecycleStatus, AutomatedCallUiUpdate } from './automatedVoiceCallService';
 
@@ -435,10 +435,23 @@ export class OfflineGsmGatewayClient {
     req: Omit<GsmGatewayEmergencyRequest, 'hospitalNumber'> & { hospitalNumber?: string },
     onStatusUpdate?: (update: AutomatedCallUiUpdate) => void,
   ): Promise<AutomatedCallUiUpdate> {
+    const hospitalNumber = normalizeDialablePhone(req.hospitalNumber || getConfiguredHospitalPhone());
+    if (!hospitalNumber) {
+      const missingUpdate: AutomatedCallUiUpdate = {
+        requestId: req.requestId,
+        status: 'rejected',
+        uiMessage: HOSPITAL_PHONE_MISSING_LABEL,
+        playbackConfirmed: false,
+        autoDisconnected: false,
+        canManualCallFallback: false,
+      };
+      onStatusUpdate?.(missingUpdate);
+      return Promise.resolve(missingUpdate);
+    }
     return this.transport.sendEmergencyCall(
       {
         ...req,
-        hospitalNumber: req.hospitalNumber || SAMPLE_HOSPITAL_PHONE,
+        hospitalNumber,
       },
       onStatusUpdate,
     );

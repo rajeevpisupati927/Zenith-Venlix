@@ -1,5 +1,5 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
-import { normalizeDialablePhone, SAMPLE_HOSPITAL_PHONE } from '../../config/emergencyContacts';
+import { getConfiguredHospitalPhone, HOSPITAL_PHONE_MISSING_LABEL, normalizeDialablePhone } from '../../config/emergencyContacts';
 
 export type CallPermissionState = 'granted' | 'denied' | 'prompt' | 'prompt-with-rationale' | 'unavailable';
 
@@ -177,7 +177,7 @@ export async function openCallPermissionSettings(
 }
 
 export async function callHospitalDirect(
-  phoneNumber: string = SAMPLE_HOSPITAL_PHONE,
+  phoneNumber: string = getConfiguredHospitalPhone(),
   plugin: EmergencyCallNativePlugin = EmergencyCallPlugin,
   nativeAvailable: boolean = isEmergencyCallPluginAvailable(),
   simSlotIndex?: number,
@@ -190,7 +190,7 @@ export async function callHospitalDirect(
       uiState: 'Call Failed',
       canDirectCall: false,
       audioInjectionSupported: false,
-      message: 'Emergency phone number is missing.',
+      message: HOSPITAL_PHONE_MISSING_LABEL,
     };
   }
 

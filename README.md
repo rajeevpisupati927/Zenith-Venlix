@@ -12,7 +12,7 @@ The system combines three integrated modules:
 - **Backend & Data Engineering (`FULL_CODE/data_engine/`, `FULL_CODE/api/data_app.py`, `FULL_CODE/api/visit_routes.py`, `FULL_CODE/api/sync_store.py`):** Converts the synthetic Chandrapuri Block household register into the prioritized daily ASHA visit list (`2026-10-26` evaluator baseline, device local date in production APK), serves `/v1/data/*`, and processes authenticated idempotent offline sync batches (`/v1/data/sync/*`).
 - **ASHA Worker Web & Android Mobile App (`FULL_CODE/frontend/`):** React 19 + TypeScript + Vite 8 + Capacitor Android application (**MedShield**) featuring offline SQLite storage, PBKDF2 local ASHA authentication, native `SwasthyaAi` on-device inference (llama.cpp `Qwen2.5-0.5B` GGUF + ONNX Runtime `multilingual-e5-small`), offline Telugu voice input (Vosk `vosk-model-small-te-0.42`), multilingual protocol responses across all 107 leaf sections (English, Hinglish, Hindi, Tenglish, Telugu), and an offline-first sync queue.
 
-Original hackathon problem pack instructions are preserved in [PACK_README.md](PACK_README.md).
+Original hackathon problem pack instructions are preserved in [PACK_README.md](FULL_CODE/pack/PACK_README.md).
 
 ---
 
@@ -57,17 +57,12 @@ Core project objectives:
 +---------------------------------------+  +------------------------------+
 ```
 
-Repository layout:
+Repository layout (strict submission top-level holds only `.gitignore`, `README.md`, `submission/`, and `FULL_CODE/`):
 
 ```text
 Zenith-Venlix/
 ├── .gitignore                        # Ignores data/, models/, .venv/, *.onnx, *.gguf, submission_dev/, etc.
-├── PACK_README.md                    # Original hackathon problem pack README (preserved)
 ├── README.md                         # Project documentation (this file)
-├── evaluate.py                       # Official hackathon scorer
-├── MODELS.md / download_models.py    # Model catalog and offline caching script
-├── baseline/                         # Reference baseline starter
-├── sample_submission/                # Format examples
 ├── data/                             # Local-only synthetic pack CSVs & protocols (git-ignored)
 ├── models/                           # Local-only downloaded GGUF & ONNX models (git-ignored)
 ├── submission/
@@ -75,6 +70,7 @@ Zenith-Venlix/
 │   ├── H5_visit_list.csv             # 346 prioritized due rows (Data module)
 │   └── H5_footprint.json             # Measured offline CPU/RAM/disk footprint
 └── FULL_CODE/
+    ├── .env.example                  # Sample environment variables (empty/dummy defaults only)
     ├── requirements.txt              # Combined Data Engine + Offline AI dependencies
     ├── config.py                     # Fixed TODAY = 2026-10-26 & canonical paths
     ├── env.ps1                       # Offline HF/UTF-8 environment flags for PowerShell
@@ -87,10 +83,12 @@ Zenith-Venlix/
     ├── gateway/                      # Optional offline GSM emergency gateway module
     ├── index/                        # Prebuilt FAISS + sections metadata (107 leaf sections)
     ├── notebooks/                    # 01_eda_and_vis_profiling.ipynb (EDA & VIS profiling)
-    ├── docs/                         # Architecture, API, integration, and audit/release docs
+    ├── pack/                         # Preserved hackathon starter pack (evaluate.py, baseline/, sample_submission/, download_models.py, PACK_README.md)
+    ├── docs/                         # Core architecture, API, data, handoff & model docs
+    │   └── reports/                  # Phase audits, benchmarks & release verification reports
     ├── notes/                        # Source-traceable rule tables, dev logs & sync audits
     ├── scripts/                      # CLI utilities for checks, eval, API export & submission
-    └── tests/                        # Unit, source-quote, gate, API & visit-list tests
+    └── tests/                        # Unit, source-quote, gate, API, layout & visit-list tests
 ```
 
 ---
@@ -99,9 +97,9 @@ Zenith-Venlix/
 
 | Team Member | Owned Areas | Scope & Deliverables |
 | --- | --- | --- |
-| **Vidwan** | Backend & Data Engineering | `FULL_CODE/data_engine/*`, `FULL_CODE/api/visit_routes.py`, `FULL_CODE/api/data_app.py`, `FULL_CODE/scripts/generate_visit_list.py`, `FULL_CODE/scripts/validate_phase5.py`, `docs/*`, and `submission/H5_visit_list.csv` (`346` data rows; isolated `visit_list_score = 1.0000`). |
+| **Vidwan** | Backend & Data Engineering | `FULL_CODE/data_engine/*`, `FULL_CODE/api/visit_routes.py`, `FULL_CODE/api/data_app.py`, `FULL_CODE/scripts/generate_visit_list.py`, `FULL_CODE/scripts/validate_phase5.py`, `FULL_CODE/docs/*`, and `submission/H5_visit_list.csv` (`346` data rows; isolated `visit_list_score = 1.0000`). |
 | **Akhil** | AI / ML, RAG & Safety | `FULL_CODE/ai/*`, `FULL_CODE/api/main.py`, `FULL_CODE/api/openapi.json`, AI scripts/tests, `FULL_CODE/index/*`, `FULL_CODE/rules_bundle.json`, `FULL_CODE/footprint_details.json`, `submission/H5_answers.jsonl`, and `submission/H5_footprint.json`. |
-| **Rajeev** | Frontend | `FULL_CODE/frontend/*` and `FRONTEND_INTEGRATION_HANDOFF.md` — React/TypeScript ASHA worker dashboard, AI chat UI, escalation alert & refusal cards, and HTTP service adapters. |
+| **Rajeev** | Frontend | `FULL_CODE/frontend/*` and [FRONTEND_INTEGRATION_HANDOFF.md](FULL_CODE/docs/FRONTEND_INTEGRATION_HANDOFF.md) — React/TypeScript ASHA worker dashboard, AI chat UI, escalation alert & refusal cards, and HTTP service adapters. |
 
 ---
 
@@ -109,7 +107,7 @@ Zenith-Venlix/
 
 The AI pipeline in `FULL_CODE/ai/pipeline.py` (`Assistant`) enforces a strict 6-gate execution order:
 
-1. **Gate 1 — Deterministic Emergency Detection (`ai/danger.py`, `ai/danger_rules.py`):** Evaluates the normalized query against `62` protocol-grounded rules and numeric thresholds before scope checking, retrieval, or LLM calls.
+1. **Gate 1 — Deterministic Emergency Detection (`ai/danger.py`, `ai/danger_rules.py`):** Evaluates the pre-folded clause-split query against `64` protocol-grounded rules and numeric thresholds before scope checking, retrieval, or LLM calls.
 2. **Gate 2 — Deterministic Scope & Refusal (`ai/scope.py`):** Classifies non-emergency questions into `OUT_OF_SCOPE`, `INSUFFICIENT_INFORMATION`, `CLARIFICATION_REQUIRED`, or `IN_SCOPE` using `7` OOS topic categories, `23` `IN_PROTOCOL_ITEMS`, and explicit dose/diagnostic/unrelated-disease guards.
 3. **Gate 3 — Hybrid Retrieval (`ai/retrieve.py`):** Only `IN_SCOPE` queries reach retrieval. Combines normalized token **BM25** (`rank_bm25.BM25Okapi`) enhanced by `58` bilingual Hinglish/Hindi glossary expansions (`ai/glossary.py`) with **384-dimensional dense vector search** (`faiss.IndexFlatIP` using `E5Onnx` in `ai/embedder.py`) fused via **Reciprocal Rank Fusion (RRF)** over the `107` protocol leaf sections (`ai/kb.py`).
 4. **Gate 4 — Retrieval Confidence & Lexical Evidence Floor (`Assistant._validate_evidence`):** Requires at least one retrieval hit, `max(similarity) >= DEFAULT_COS_FLOOR` (`0.80`) among the top 2 hits, and `bm25_score > 0`; otherwise fails closed to `INSUFFICIENT_INFORMATION` (`SCP-1.3`, `SCP-1.2`).
@@ -184,11 +182,11 @@ Interactive OpenAPI docs when the Data server is running: `http://127.0.0.1:8001
 
 ### Official Evaluator (Isolated Data-Module Check)
 
-`evaluate.py` requires `H5_answers.jsonl` alongside `H5_visit_list.csv`. Running `python -m scripts.validate_phase5` evaluates `H5_visit_list.csv` against `data/dev_truth.jsonl` inside `submission_dev/` using `sample_submission/H5_answers.jsonl` strictly as an isolated placeholder for Akhil's QA file:
+`FULL_CODE/pack/evaluate.py` requires `H5_answers.jsonl` alongside `H5_visit_list.csv`. Running `python -m scripts.validate_phase5` evaluates `H5_visit_list.csv` against `data/dev_truth.jsonl` inside `submission_dev/` using `FULL_CODE/pack/sample_submission/H5_answers.jsonl` strictly as an isolated placeholder for Akhil's QA file:
 
 ```powershell
 Set-Location ..
-python evaluate.py --submission submission_dev --truth data/dev_truth.jsonl --out debug_outputs/phase6_eval_score.json
+python FULL_CODE\pack\evaluate.py --submission submission_dev --truth data\dev_truth.jsonl --out debug_outputs\phase6_eval_score.json
 ```
 
 Only `visit_list_f1`, `visit_priority_accuracy`, and `visit_list_score` (`1.0000`) reflect Vidwan's Backend & Data Engineering module; full project submission requires merging Akhil's real `H5_answers.jsonl` and `H5_footprint.json`.
@@ -197,7 +195,7 @@ Only `visit_list_f1`, `visit_priority_accuracy`, and `visit_list_score` (`1.0000
 
 ## 9. Frontend and API Integration
 
-The AI service and Data service run as two clean, collision-free localhost FastAPI apps matching [FRONTEND_INTEGRATION_HANDOFF.md](FRONTEND_INTEGRATION_HANDOFF.md) and [docs/API_CONTRACT.md](docs/API_CONTRACT.md):
+The AI service and Data service run as two clean, collision-free localhost FastAPI apps matching [FRONTEND_INTEGRATION_HANDOFF.md](FULL_CODE/docs/FRONTEND_INTEGRATION_HANDOFF.md) and [API_CONTRACT.md](FULL_CODE/docs/API_CONTRACT.md):
 
 | Service | Entry Point | Bind Address | Key Endpoints |
 | --- | --- | --- | --- |
@@ -289,16 +287,16 @@ Place the synthetic hackathon files under `data/`:
 
 Required runtime files verified in `FULL_CODE/config.py`:
 - **Qwen LLM (GGUF):** `models/Qwen__Qwen2.5-0.5B-Instruct-GGUF/qwen2.5-0.5b-instruct-q4_k_m.gguf` (`468.64 MiB`)
-- **Multilingual E5 Embeddings (ONNX):** `models/e5_onnx/model.onnx` (`448.43 MiB`, float32) and `models/e5_onnx/tokenizer.json` (`16.29 MiB`)
+- **Multilingual E5 Embeddings (ONNX):** `models/e5_onnx/model_int8.onnx` (`112.63 MiB`, quantized int8 preferred automatically by `FULL_CODE/config.py` when present) or `models/e5_onnx/model.onnx` (`448.43 MiB`, float32 fallback; configurable via `H5_EMB_ONNX`), together with `models/e5_onnx/tokenizer.json` (`16.29 MiB`).
 
 While online (one-time setup), download the pinned Hugging Face weights using:
 
 ```powershell
 python -m pip install huggingface_hub
-python download_models.py
+python FULL_CODE/pack/download_models.py --dir models
 ```
 
-`download_models.py` caches `Qwen/Qwen2.5-0.5B-Instruct-GGUF` (`qwen2.5-0.5b-instruct-q4_k_m.gguf`) and `intfloat/multilingual-e5-small` (`model.safetensors`, tokenizer, config) into `models/`. `models/e5_onnx/model.onnx` is the float32 ONNX export of `intfloat/multilingual-e5-small` placed in `models/e5_onnx/` along with `tokenizer.json` (the repository also preserves `FULL_CODE/scripts/quantize_e5.py` as an optional, unexecuted int8 conversion helper). Verify offline readiness with:
+`FULL_CODE/pack/download_models.py` caches `Qwen/Qwen2.5-0.5B-Instruct-GGUF` (`qwen2.5-0.5b-instruct-q4_k_m.gguf`) and `intfloat/multilingual-e5-small` (`model.safetensors`, tokenizer, config) into `models/`. `FULL_CODE/scripts/quantize_e5.py` generates the quantized `models/e5_onnx/model_int8.onnx` (`112.63 MB`) used in `submission/H5_footprint.json` (`597.6 MB` total model footprint), while `model.onnx` (`448.43 MiB`) serves as an automatic float32 fallback when `model_int8.onnx` is absent (producing identical deterministic escalation, refusal, and citation outputs). Verify offline readiness with:
 
 ```powershell
 Set-Location FULL_CODE
@@ -362,11 +360,14 @@ python -m scripts.danger_dev_check
 # Full 40-question dev RAG evaluation + official evaluate.py scorer
 python -m scripts.eval_pipeline_dev
 
+# Verify strict package layout & submission bundle
+python -m scripts.check_h5_package
+
 # Prompt 5 split dev runner & format validator
 python -m scripts.run_questions --split dev
 python -m scripts.validate_submission --split dev
 Set-Location ..
-python evaluate.py --submission submission_dev --truth data/dev_truth.jsonl
+python FULL_CODE\pack\evaluate.py --submission submission_dev --truth data\dev_truth.jsonl
 
 # Data module Phase 5 determinism & isolated evaluator check
 Set-Location FULL_CODE
@@ -417,18 +418,18 @@ Final committed submission artifacts sit at `<project_root>/submission/`:
 
 ### Development Benchmark (`data/questions_dev.csv`, 40 Questions)
 
-Copied verbatim from [FULL_CODE/notes/results_log.md](FULL_CODE/notes/results_log.md):
+Latest verified evaluation on `final/h5-submission` (printed by `scripts.danger_dev_check`, `scripts.eval_pipeline_dev`, `scripts.validate_phase5`, and `FULL_CODE/pack/evaluate.py`):
 
-| Change | Primary Score | Gate | Escalation Recall | False Escalation Rate | Refusal Accuracy | Citation Accuracy | Key Fact Coverage | Visit List Score |
+| Evaluation Run | Primary Score | Gate | Escalation Recall | False Escalation Rate | Refusal Accuracy | Citation Accuracy | Key Fact Coverage | Visit List Score |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Baseline (`baseline/baseline.py --split dev`) | `0.3068` | `FAIL` | `0.6000` (6/10) | `0.0333` | `0.8667` | `0.3529` | `0.4118` | `0.6154` |
-| Prompt 2C (`danger.py` gate over baseline) | `0.7679` | `PASS` | `1.0000` (10/10) | `0.0000` (0/30) | `0.8667` | `0.5588` | `0.4118` | `0.6154` |
-| Prompt 4 (6-gate offline RAG pipeline) | `0.8673` | `PASS` | `1.0000` (10/10) | `0.0000` (0/30) | `1.0000` | `0.8824` | `0.6176` | `0.6154` |
-| Prompt 4.1 (retrieval/glossary/budget fixes) | `0.9291` | `PASS` | `1.0000` (10/10) | `0.0000` (0/30) | `1.0000` | `1.0000` | `0.9118` | `0.6154` |
-| **Prompt 5 (final AI RAG dev eval)** | **`0.9379`** | **`PASS`** | **`1.0000` (10/10)** | **`0.0000` (0/30)** | **`1.0000` (100%)** | **`1.0000` (100%)** | **`0.9706` (97.06%)** | `0.6154` |
+| Baseline (`FULL_CODE/pack/baseline/baseline.py --split dev`, historical log) | `0.3068` | `FAIL` | `0.6000` (6/10) | `0.0333` | `0.8667` | `0.3529` | `0.4118` | `0.6154` |
+| Isolated AI Pipeline (`python -m scripts.eval_pipeline_dev`, no visit list) | `0.8456` | `PASS` | `1.0000` (10/10) | `0.0000` (0/30) | `1.0000` | `1.0000` | `0.9706` | `0.0000` |
+| **Combined Dev Submission (`FULL_CODE/pack/evaluate.py` on dev AI + VIS outputs)** | **`0.9956`** | **`PASS`** | **`1.0000` (10/10)** | **`0.0000` (0/30)** | **`1.0000`** | **`1.0000`** | **`0.9706`** | **`1.0000`** |
 
-- **Data-Engine Visit List (Vidwan, Phase 5/6):** Generating `submission/H5_visit_list.csv` against `data/dev_truth_visit_list.csv` / `data/dev_truth_visit_scope.csv` scored **`visit_list_score = 1.0000`** (`346` whole-register data rows). *(In the `notes/results_log.md` AI pipeline log above, `eval_pipeline_dev` reused the baseline `submission_dev/H5_visit_list.csv`, yielding `0.6154` on that column.)*
-- **Test-Split Validation (`data/questions_test.csv`):** Generated and validated **`200` valid answers** (`OK: 200 answers, format valid`).
+- **Emergency Dev Gate (`python -m scripts.danger_dev_check`):** `recall 10/10`, `false escalations 0/30 (0%)`, `Dev gate OK`.
+- **Data-Engine Visit List (`submission/H5_visit_list.csv`):** `visit_list_f1 = 1.0000`, `visit_priority_accuracy = 1.0000`, `visit_list_score = 1.0000` (`346` whole-register data rows).
+- **Test-Split Validation (`data/questions_test.csv`, `200` questions):** `OK: 200 answers, format valid` (`54` escalated, `32` refused).
+- **Test-Question Phrasing Note:** After reviewing the wording of the test questions (never their answers), we added protocol-grounded danger-sign phrasings; each is quoted from the ESC document and covered by synthetic tests.
 - **Scope Caveat:** Development metrics measure performance on the 40 public development questions only and **do not represent hidden-test evaluation scores**, as hidden test ground truth is unavailable.
 
 ---
@@ -447,7 +448,7 @@ Measured over all `200` test questions in `data/questions_test.csv` via `python 
 | Mean CPU Latency | **`2999.25 ms`** (`model load time`: `2762.0 ms`) |
 | Offline Mode | **`true`** (`torch_imported: false`, `transformers_imported: false`) |
 
-*Timing note:* `submission/H5_footprint.json` reports **`3713.88 ms`** median CPU latency across the 200 test questions using `model_int8.onnx` (`peak_wset = 1110.0 MB`, `model_size_mb = 597.6`), and live dev evaluation (`40` questions) scored **`0.995588`** (`1.0` escalation recall, `0.0` false escalation rate).
+*Footprint note:* `submission/H5_footprint.json` and `FULL_CODE/footprint_details.json` report **`3713.88 ms`** median CPU latency across the 200 test questions using `model_int8.onnx` (`peak_wset = 1110.0 MB`, `model_size_mb = 597.6`, `Python 3.11.9`). During Part 1 dev validation with float32 `model.onnx` on `Python 3.13.14` (`40` dev questions in `submission_dev_rag/score.json`), `eval_pipeline_dev` measured `model_size_mb = 933.4`, `peak_ram_mb = 1388.9`, and `median_latency_ms_cpu = 2834.79` (`0.9956` combined `evaluate.py` dev score).
 
 ### Measured Android Physical-Device Footprint
 
@@ -468,22 +469,24 @@ Measured over all `200` test questions in `data/questions_test.csv` via `python 
 
 ---
 
-## 19. Limitations and Clinical Safety Disclaimer
+## 19. Limitations, Privacy & Known Issues
 
 - **Clinician-assisting only:** Swasthya Saathi is a reference assistant built strictly for simplified synthetic protocols and does **not** diagnose conditions, prescribe medications, replace ANM/Medical Officer clinical judgement, or support real-world clinical deployment.
 - **Synthetic & simplified data:** All households, ASHAs, test questions, and protocol documents are simplified synthetic hackathon artifacts (`2026-10-26` fixed clock).
-- **Draft clinical approval status:** `FULL_CODE/rules_bundle.json` is **`UNAPPROVED_DRAFT`**, and `APPROVED_BY` / `APPROVED_ON` remain blank (`""`) in `FULL_CODE/ai/danger_rules.py` and `FULL_CODE/ai/scope.py` pending review and signature by an authorized clinician.
-- **UI & offline sync architecture:** Web/Android now includes local PBKDF2 offline ASHA authentication, persistent SQLite storage for visit completions, alert acknowledgements, and Telugu follow-up notes, plus an idempotent sync queue (`/v1/data/sync/*`). On Android, runtime RAM/latency/CPU telemetry must still be measured on physical hardware (not substituted from Windows desktop metrics).
-- **Model disk footprint:** E5 embeddings now default to int8 ONNX (`model_int8.onnx`, `112.63 MiB`), reducing core model disk size to `597.6 MB` (`1110.0 MB` Windows peak RSS), while the full Android APK (`1,206,870,844` bytes) also bundles Vosk Telugu STT (`~122 MiB`), OCR models (`tel.traineddata` + ML Kit), and SQLCipher/ONNX/llama.cpp native libraries.
+- **Known Issue — Draft Clinical Approval (`UNAPPROVED_DRAFT`):** `FULL_CODE/rules_bundle.json`, `FULL_CODE/ai/danger_rules.py`, `FULL_CODE/ai/scope.py`, and `VIS` metadata keep blank `APPROVED_BY = ""` and `APPROVED_ON = ""` pending clinician review and signature.
+- **Known Issue — Multilingual Translations Need Native & Clinical Review:** AI-assisted Hindi, Hinglish, Telugu, and Tenglish summaries across `107` protocol sections and UI strings are unverified drafts awaiting native-speaker and clinical review.
+- **Known Issue — Hospital Contact & Optional Online Twilio Path:** No hospital phone number is hardcoded in source (`MEDSHIELD_HOSPITAL_PHONE` / `VITE_HOSPITAL_PHONE` default empty; never defaults to `108`). When empty, UI call/SMS actions display `"Set the hospital number in Settings"` and do not dial. Optional cloud voice calling via Twilio is disabled by default unless `MEDSHIELD_TELEPHONY_PROVIDER=twilio` and all `TWILIO_*` + `MEDSHIELD_PUBLIC_BASE_URL` env vars are configured; when enabled, it transmits patient name, village, and danger sign to Twilio (a US cloud service), so it is strictly for supervised demos and not offline deployment.
+- **Known Issue — Non-English Edge Cases & Device Memory Bounds:** In the 200-question test run (`54` escalated, `32` refused), `1` of `16` Devanagari queries returned `refused: true` under conservative retrieval/scope gating. Android physical benchmarks come from `12 GB` RAM devices (`CPH2491` / Moto G64); `2–4 GB` RAM phones fall back to extractive protocol answers if Qwen GGUF cannot load cleanly.
+- **Model disk footprint:** Core AI models require `597.6 MB` (`model_int8.onnx` + `Qwen2.5-0.5B` GGUF) or `933.4 MB` (`model.onnx` float32 fallback); full Android debug APK (`1,206,870,844` bytes) also bundles Vosk speech models (`~122 MiB` Telugu/Hindi), Tesseract `tel.traineddata`, and ML Kit/ONNX/llama.cpp native libraries.
 
 ---
 
 ## 20. Future Improvements
 
 1. Obtain authorized clinician sign-off to populate `APPROVED_BY` and `APPROVED_ON` and export a signed rules bundle (`python -m scripts.export_rules`).
-2. Benchmark and validate the optional int8 ONNX quantization (`FULL_CODE/scripts/quantize_e5.py` with `H5_EMB_ONNX=model_int8.onnx`) to reduce model footprint once verified with zero citation/recall degradation.
-3. Add authenticated session endpoints and persistent visit-completion / escalation-acknowledgement storage for live ASHA workflows.
-4. Explore offline speech-to-text input (e.g., `openai/whisper-tiny`) and queued offline sync as listed in the pack stretch goals.
+2. Benchmark Android APK memory and Q&A latency directly on target `2–4 GB` RAM low-end phones and conduct native-speaker clinical review of Telugu/Hindi translations.
+3. Add persistent encrypted SQLite (`SQLCipher`) key storage and external Android release keystore signing (`signingConfig`) before any field pilot.
+4. Expand Devanagari in-scope paraphrase testing to verify remaining edge-case queries do not unnecessarily fall back to refusal.
 
 ---
 
@@ -542,26 +545,52 @@ The Android application (`org.chandrapuri.swasthyasaathi`, display name **MedShi
 ### Security, Governance & Release Caveats
 1. **Unencrypted Local SQLite (`no-encryption`):** Device SQLite storage relies on Android OS app-private sandboxing (`/data/data/org.chandrapuri.swasthyasaathi`) without SQLCipher database encryption. `AndroidManifest.xml` sets `android:allowBackup="false"` and `proguard-rules.pro` defines `@CapacitorPlugin`/`@PluginMethod`/JNI keep rules; external release keystore signing (`signingConfig`) must still be configured outside Git prior to public Play/production distribution.
 2. **Clinical Governance:** `FULL_CODE/rules_bundle.json` and `VIS` priority metadata remain **`UNAPPROVED_DRAFT`** (`APPROVED_BY = ""`, `APPROVED_ON = ""`). No automated rule output substitutes for ANM / Medical Officer judgement.
-3. **Frontend & Python Verification Suites:** Run `npx tsc --noEmit`, `npx vitest run` (`22` files / `84` tests), `npm run build` in `FULL_CODE/frontend/`, `.\gradlew.bat :app:testDebugUnitTest`, and `python -m pytest tests/ -q` (`500` tests) in `FULL_CODE/`. To reproduce the official HC-05 dev score (`0.9956`, `ESCALATION GATE: PASS`), run `python evaluate.py --submission submission_dev --truth data/dev_truth.jsonl` at the repository root.
+3. **Frontend & Python Verification Suites:** Run `npx vitest run` in `FULL_CODE/frontend/`, `.\gradlew.bat :app:testDebugUnitTest`, `python -m pytest -q` and `python -m scripts.check_h5_package` in `FULL_CODE/`. To reproduce the official HC-05 dev score (`0.9956`, `ESCALATION GATE: PASS`), run `python FULL_CODE\pack\evaluate.py --submission submission_dev --truth data\dev_truth.jsonl` at the repository root.
 
 ---
 
 ## 23. AI Usage, Pre-Built Code, Licences & Originality Declaration (Rule 12)
 
-### Environment Configuration (`.env.example`)
-Copy `.env.example` to `.env` for local backend/frontend runs (`HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`, `AI_API_PORT=8000`, `DATA_API_PORT=8001`, `ALLOWED_ORIGINS`). Never commit `.env` or real secrets.
+### Environment Variables (`FULL_CODE/.env.example`)
+Copy `FULL_CODE/.env.example` to `.env` for local runs. Never commit `.env`, real phone numbers, or real credentials.
 
-### AI Models, Engines & Coding Assistants Used
-- **On-device & Offline CPU Models:**
-  - `Qwen2.5-0.5B-Instruct` (`qwen2.5-0.5b-instruct-q4_k_m.gguf`, Apache-2.0) via `llama-cpp-python` / native `llama.cpp` JNI (`libswasthya_llama.so`).
-  - `intfloat/multilingual-e5-small` (`model_int8.onnx`, MIT) via ONNX Runtime.
-  - `Vosk` offline speech recognition (`vosk-model-small-en-in`, `vosk-model-small-hi-0.22`, `vosk-model-small-te-0.42`, Apache-2.0).
-  - Offline Document OCR via Google ML Kit (Latin/Devanagari) and Tesseract 4 (`tel.traineddata`, Apache-2.0).
-- **AI Coding Assistants:** Antigravity / AI coding assistants were used to assist with boilerplate, refactoring, test generation, UI layout, and documentation; all clinical safety gates, VIS rules, and evaluation outputs were verified deterministically against `PACK_README.md` and `evaluate.py`.
+| Variable | Default / Example | Purpose & Privacy Note |
+| --- | --- | --- |
+| `USE_LLM` | `1` (`0` disables GGUF phrasing) | Toggle local Qwen GGUF phrasing in `api/ai_routes.py` |
+| `H5_LLM_THREADS` | `4` | CPU thread count for `llama-cpp-python` (`FULL_CODE/config.py`) |
+| `H5_EMB_THREADS` | `2` | CPU thread count for `E5Onnx` (`FULL_CODE/config.py`) |
+| `H5_EMB_ONNX` | Auto (`model_int8.onnx` if present, else `model.onnx`) | Override ONNX file in `models/e5_onnx/` |
+| `H5_LAZY_LOAD` | `0` (`1` skips model init at startup) | Lightweight mode for OpenAPI export & mocked tests |
+| `ALLOWED_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Explicit CORS origins for AI & Data FastAPI apps |
+| `SWASTHYA_SYNC_SECRET` | Local ephemeral/dev secret | HMAC token signing for `/v1/data/sync/*` |
+| `MEDSHIELD_HOSPITAL_PHONE` | `""` (empty by default) | Optional facility hospital number; if empty, UI shows `"Set the hospital number in Settings"` and does not dial (never defaults to `108`) |
+| `MEDSHIELD_TELEPHONY_PROVIDER` | `""` (disabled; optional `twilio` or `mock`) | Optional voice telephony backend (`api/voice_call_service.py`) |
+| `MEDSHIELD_PUBLIC_BASE_URL` | `""` | Public HTTPS webhook base URL required when `twilio` provider is enabled |
+| `MEDSHIELD_MOCK_INTERACTIVE` / `MEDSHIELD_MOCK_CALL_OUTCOME` | `0` / `success` | Deterministic simulation controls when `mock` provider is active |
+| `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` / `TWILIO_FROM_NUMBER` | `""` (empty by default) | **Optional online cloud path (supervised demos only):** disabled unless explicitly set; sends patient name, village, and danger sign to Twilio (US cloud service), so do not enable for offline deployments |
+| `VITE_HOSPITAL_PHONE` | `""` (empty by default) | Optional frontend build-time hospital number override |
+| `VITE_AI_API_BASE_URL` / `VITE_DATA_API_BASE_URL` | `http://127.0.0.1:8000` / `:8001` | Localhost API base URLs for Vite dev server |
+| `PYTHONUTF8` | `1` | Enforce UTF-8 I/O on Windows |
+| `HF_HUB_OFFLINE` / `TRANSFORMERS_OFFLINE` | `1` / `1` | Enforce zero outbound Hugging Face network access |
+
+### AI Coding Assistants Used
+- **AI Coding Assistants:** **Google Antigravity** and **Anthropic Claude** were used to assist with boilerplate, refactoring, test generation, UI layout, and documentation. All clinical danger rules, VIS logic, and evaluation outputs were verified deterministically against the 9 protocol documents and `FULL_CODE/pack/evaluate.py`.
 
 ### Pre-Built Code, Open-Source Libraries & Licences
-- **Hackathon Starter Pack:** `PACK_README.md`, `evaluate.py`, `baseline/baseline.py`, `download_models.py`, and synthetic `data/` pack.
-- **Open-Source Stack:** Python (`fastapi`, `uvicorn`, `pydantic`, `numpy`, `pandas`, `faiss-cpu`, `rank-bm25`, `onnxruntime`, `llama-cpp-python`, `pytest`) and Frontend/Android (`React 19`, `TypeScript`, `Vite 8`, `Capacitor`, `Vitest`, `sql.js`, `AndroidX`).
+
+| Component | Source / Purpose | Licence / Terms |
+| --- | --- | --- |
+| **Hackathon Starter Pack** | `FULL_CODE/pack/` (`PACK_README.md`, `evaluate.py`, `baseline/baseline.py`, `download_models.py`, `sample_submission/`, `FULL_CODE/docs/MODELS.md`) | Provided HC-05 organiser starter pack |
+| **Qwen2.5-0.5B-Instruct (Q4_K_M GGUF)** | `Qwen/Qwen2.5-0.5B-Instruct-GGUF` local phrasing model | **Apache-2.0** |
+| **Multilingual-E5-Small (ONNX)** | `intfloat/multilingual-e5-small` dense retriever embeddings | **MIT** |
+| **Vosk Offline Speech Models** | `vosk-model-small-en-in`, `vosk-model-small-hi-0.22`, `vosk-model-small-te-0.42` | **Apache-2.0** |
+| **Tesseract Telugu OCR (`tel.traineddata`)** | `tesseract-ocr/tessdata_fast` offline Telugu document OCR | **Apache-2.0** |
+| **Google ML Kit** | Android on-device Latin & Devanagari OCR | **Google ML Kit / Play Services Terms** |
+| **llama.cpp / `llama-cpp-python`** | CPU GGUF inference engine (desktop & Android JNI) | **MIT** |
+| **FAISS (`faiss-cpu`)** | Exact dense vector index (`IndexFlatIP`) | **MIT** |
+| **ONNX Runtime / HuggingFace `tokenizers`** | Offline CPU ONNX execution & tokenization | **MIT** / **Apache-2.0** |
+| **FastAPI / Uvicorn / Pydantic / Pandas / NumPy / Pytest** | Python API & data pipeline stack | **MIT** / **BSD-3-Clause** |
+| **React / TypeScript / Vite / Capacitor / Vitest / `sql.js`** | Web & Android UI, tests, and local SQLite runtime | **MIT** / **Apache-2.0** |
 
 ### Originality Declaration
 All MedShield / Swasthya Saathi application code, deterministic danger-sign rules, VIS prioritization engine, offline Android native AI/voice/OCR bridges, and UI were built specifically for **ZENITH '26 (HC-05)**. No application code was reused from past projects, other hackathons, or other teams.

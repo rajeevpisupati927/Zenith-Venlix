@@ -1,4 +1,5 @@
 """Mock tests for hardware-independent Portable Offline GSM Gateway."""
+
 from __future__ import annotations
 
 import pytest
@@ -16,7 +17,7 @@ def test_encrypted_ble_frame_roundtrip_and_identity_check():
     key = b"medshield-dev-ble-key-32bytes!!!"
     payload = EmergencyGatewayPayload(
         request_id="gw-req-1",
-        hospital_number="6304088189",
+        hospital_number="0000000000",
         danger_sign="bleeding during pregnancy (ESC-2.1)",
         language="english",
         voice_script="Emergency alert from MedShield. Patient Sita, from Belwadi Tola.",
@@ -29,7 +30,7 @@ def test_encrypted_ble_frame_roundtrip_and_identity_check():
     assert "Sita" not in frame["ciphertext"]
 
     decoded = decrypt_ble_frame(frame, key, "medshield-gw-sim-01")
-    assert decoded["hospital_number"] == "6304088189"
+    assert decoded["hospital_number"] == "0000000000"
     assert decoded["village"] == "Belwadi Tola"
 
     with pytest.raises(ValueError, match="Gateway identity mismatch"):
@@ -38,11 +39,13 @@ def test_encrypted_ble_frame_roundtrip_and_identity_check():
 
 def test_simulated_gateway_full_call_lifecycle_and_hangup_after_playback():
     hw = SimulatedGsmGatewayHardware(gateway_id="medshield-gw-sim-01")
-    svc = OfflineGsmGatewayService(hardware=hw, tts=SimulatedTtsEngine(), gateway_id="medshield-gw-sim-01")
+    svc = OfflineGsmGatewayService(
+        hardware=hw, tts=SimulatedTtsEngine(), gateway_id="medshield-gw-sim-01"
+    )
 
     payload = EmergencyGatewayPayload(
         request_id="gw-req-2",
-        hospital_number="6304088189",
+        hospital_number="0000000000",
         danger_sign="pregnancy convulsions (ESC-2.2)",
         language="telugu_script",
         voice_script="మెడ్ షీల్డ్ నుండి అత్యవసర హెచ్చరిక.",
@@ -82,7 +85,7 @@ def test_gateway_handles_missing_sim_network_busy_and_ble_disconnect_reconnect()
     r_sim = svc_no_sim.process_emergency_call(
         EmergencyGatewayPayload(
             request_id="gw-nosim",
-            hospital_number="6304088189",
+            hospital_number="0000000000",
             danger_sign="ESC-1.1",
             language="english",
             voice_script="Emergency alert.",
@@ -97,7 +100,7 @@ def test_gateway_handles_missing_sim_network_busy_and_ble_disconnect_reconnect()
     r_net = svc_no_net.process_emergency_call(
         EmergencyGatewayPayload(
             request_id="gw-nonet",
-            hospital_number="6304088189",
+            hospital_number="0000000000",
             danger_sign="ESC-1.1",
             language="english",
             voice_script="Emergency alert.",
@@ -112,7 +115,7 @@ def test_gateway_handles_missing_sim_network_busy_and_ble_disconnect_reconnect()
     r_busy = svc_busy.process_emergency_call(
         EmergencyGatewayPayload(
             request_id="gw-busy",
-            hospital_number="6304088189",
+            hospital_number="0000000000",
             danger_sign="ESC-1.1",
             language="english",
             voice_script="Emergency alert.",
@@ -128,7 +131,7 @@ def test_gateway_handles_missing_sim_network_busy_and_ble_disconnect_reconnect()
     frame = encrypt_ble_frame(
         EmergencyGatewayPayload(
             request_id="gw-reconn",
-            hospital_number="6304088189",
+            hospital_number="0000000000",
             danger_sign="ESC-2.1",
             language="english",
             voice_script="Emergency alert.",

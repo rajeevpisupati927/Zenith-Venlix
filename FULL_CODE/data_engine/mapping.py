@@ -61,11 +61,15 @@ def validate_mappings(
     asha_villages: Dict[str, Set[str]] = {}
     for _, row in ashas_df.iterrows():
         aid = str(row["asha_id"]).strip()
-        vlist = row["village_list"] if "village_list" in row else [
-            v.strip() for v in str(row["villages"]).split(";") if v.strip()
-        ]
+        vlist = (
+            row["village_list"]
+            if "village_list" in row
+            else [v.strip() for v in str(row["villages"]).split(";") if v.strip()]
+        )
         if aid in asha_villages:
-            result.issues.append(MappingIssue("duplicate_asha_id", aid, "Duplicate asha_id in ashas.csv"))
+            result.issues.append(
+                MappingIssue("duplicate_asha_id", aid, "Duplicate asha_id in ashas.csv")
+            )
         asha_villages[aid] = set(vlist)
 
     # 2. Index households and validate household -> ASHA & village
@@ -75,7 +79,13 @@ def validate_mappings(
         aid = str(row["asha_id"]).strip()
         village = str(row["village"]).strip()
         if hid in hh_lookup:
-            result.issues.append(MappingIssue("duplicate_household_id", hid, "Duplicate household_id in households.csv"))
+            result.issues.append(
+                MappingIssue(
+                    "duplicate_household_id",
+                    hid,
+                    "Duplicate household_id in households.csv",
+                )
+            )
         hh_lookup[hid] = {
             "village": village,
             "asha_id": aid,
@@ -84,7 +94,13 @@ def validate_mappings(
             "members_count": str(row["members_count"]).strip(),
         }
         if aid not in asha_villages:
-            result.issues.append(MappingIssue("unknown_asha_in_household", hid, f"asha_id {aid!r} not in ashas.csv"))
+            result.issues.append(
+                MappingIssue(
+                    "unknown_asha_in_household",
+                    hid,
+                    f"asha_id {aid!r} not in ashas.csv",
+                )
+            )
         elif village not in asha_villages[aid]:
             result.issues.append(
                 MappingIssue(
@@ -106,22 +122,44 @@ def validate_mappings(
         members_per_hh[hid] = members_per_hh.get(hid, 0) + 1
 
         if hid not in hh_lookup:
-            result.issues.append(MappingIssue("unknown_household_in_member", mid, f"household_id {hid!r} missing from households.csv"))
+            result.issues.append(
+                MappingIssue(
+                    "unknown_household_in_member",
+                    mid,
+                    f"household_id {hid!r} missing from households.csv",
+                )
+            )
             continue
         hh = hh_lookup[hid]
         if village != hh["village"]:
             result.issues.append(
-                MappingIssue("member_household_village_mismatch", mid, f"member village {village!r} != household {hh['village']!r}")
+                MappingIssue(
+                    "member_household_village_mismatch",
+                    mid,
+                    f"member village {village!r} != household {hh['village']!r}",
+                )
             )
         if aid != hh["asha_id"]:
             result.issues.append(
-                MappingIssue("member_household_asha_mismatch", mid, f"member asha_id {aid!r} != household {hh['asha_id']!r}")
+                MappingIssue(
+                    "member_household_asha_mismatch",
+                    mid,
+                    f"member asha_id {aid!r} != household {hh['asha_id']!r}",
+                )
             )
         if aid not in asha_villages:
-            result.issues.append(MappingIssue("unknown_asha_in_member", mid, f"asha_id {aid!r} not in ashas.csv"))
+            result.issues.append(
+                MappingIssue(
+                    "unknown_asha_in_member", mid, f"asha_id {aid!r} not in ashas.csv"
+                )
+            )
         elif village not in asha_villages[aid]:
             result.issues.append(
-                MappingIssue("member_village_not_covered_by_asha", mid, f"Village {village!r} not covered by {aid}")
+                MappingIssue(
+                    "member_village_not_covered_by_asha",
+                    mid,
+                    f"Village {village!r} not covered by {aid}",
+                )
             )
 
     # 4. Validate household members_count and head_member_id
@@ -142,7 +180,11 @@ def validate_mappings(
         head_id = hh["head_member_id"]
         if head_id not in reg_by_id:
             result.issues.append(
-                MappingIssue("missing_household_head_member", hid, f"head_member_id {head_id!r} not in register")
+                MappingIssue(
+                    "missing_household_head_member",
+                    hid,
+                    f"head_member_id {head_id!r} not in register",
+                )
             )
         else:
             head_rec = reg_by_id[head_id]
@@ -172,9 +214,9 @@ def enrich_with_mappings(
     ashas_df: pd.DataFrame,
 ) -> pd.DataFrame:
     """Attach canonical household (house_no, head_name) and ASHA (asha_name) attributes to members."""
-    hh_cols = households_df[["household_id", "house_no", "head_member_id", "head_name", "members_count"]].rename(
-        columns={"members_count": "household_members_count"}
-    )
+    hh_cols = households_df[
+        ["household_id", "house_no", "head_member_id", "head_name", "members_count"]
+    ].rename(columns={"members_count": "household_members_count"})
     asha_cols = ashas_df[["asha_id", "asha_name"]]
     out = cleaned_register_df.merge(hh_cols, on="household_id", how="left")
     out = out.merge(asha_cols, on="asha_id", how="left")

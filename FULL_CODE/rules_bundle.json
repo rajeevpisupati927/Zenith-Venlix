@@ -111,6 +111,8 @@
    "pregnant",
    "pregnancy",
    "garbhvati",
+   "garbhwati",
+   "garbhini",
    "pet se",
    "bachcha pet me",
    "pet me hil",
@@ -174,6 +176,10 @@
    "bacha",
    "bachche",
    "bachchi",
+   "bache",
+   "baccha",
+   "bacche",
+   "bacchi",
    "child",
    "beta",
    "beti",
@@ -208,6 +214,11 @@
      "kerosene",
      "zeheer",
      "zeher",
+     "serious injury",
+     "severe injury",
+     "major injury",
+     "deep injury",
+     "big injury",
      "severe burns",
      "jal gaya",
      "drowning",
@@ -279,9 +290,28 @@
    "groups": [
     [
      "bleeding",
+     "bleed",
+     "bleeds",
+     "bled",
      "khoon aa",
      "khoon aana",
+     "khoon aaraha",
      "khoon beh",
+     "khun aa",
+     "khun aana",
+     "khun aaraha",
+     "khun beh",
+     "khoon ka daag",
+     "khoon ke daag",
+     "daag laga",
+     "daag lag",
+     "daag aaya",
+     "thoda khoon",
+     "thoda khoon aaya",
+     "halka khoon",
+     "bahut khoon",
+     "bahut khun",
+     "zyada khun",
      "raktasrav",
      "spotting",
      "खून",
@@ -459,8 +489,8 @@
   {
    "id": "ESC-2.5",
    "source_doc": "03_ESC_danger_signs_refer_immediately",
-   "quote": "**Hb below 7 g/dL** (severe anaemia), or **severe pallor with or without breathlessness**.",
-   "sign": "severe pallor or breathlessness in pregnancy",
+   "quote": "**Fast or difficult breathing**, or breathlessness at rest.",
+   "sign": "breathlessness at rest or difficult breathing in pregnancy",
    "who": [
     "pregnant"
    ],
@@ -471,7 +501,21 @@
      "bahut peeli",
      "severe anaemia",
      "breathlessness",
+     "breathlessness at rest",
+     "breathless at rest",
      "saans phool",
+     "saans phoolti",
+     "saans phoolna",
+     "lete hue saans phoolti",
+     "lete hue saans phool",
+     "let ke saans phoolti",
+     "let ke saans phool",
+     "aaram mein bhi saans phoolti",
+     "aaram mein bhi saans phool",
+     "aaram me bhi saans phoolti",
+     "aaram me bhi saans phool",
+     "baith ke soti",
+     "baith kar soti",
      "fast breathing",
      "difficult breathing",
      "saans lene me dikkat",
@@ -480,6 +524,27 @@
     ]
    ],
    "negation_ok": false,
+   "numeric": null
+  },
+  {
+   "id": "ESC-2.5",
+   "source_doc": "03_ESC_danger_signs_refer_immediately",
+   "quote": "**Fast or difficult breathing**, or breathlessness at rest.",
+   "sign": "orthopnoea / inability to breathe lying flat in pregnancy (embedded negation)",
+   "who": [
+    "pregnant"
+   ],
+   "urgency": "IMMEDIATE_108",
+   "groups": [
+    [
+     "let ke saans nahi aati",
+     "letkar saans nahi aati",
+     "lete hue saans nahi",
+     "letne par saans nahi",
+     "sone me saans nahi"
+    ]
+   ],
+   "negation_ok": true,
    "numeric": null
   },
   {
@@ -836,6 +901,9 @@
      "foul-smelling vaginal discharge",
      "foul smelling discharge",
      "foul smelling vaginal discharge",
+     "badbu wala discharge",
+     "badbu wala",
+     "badbudar discharge",
      "badbudar"
     ]
    ],
@@ -934,6 +1002,9 @@
      "foul-smelling discharge",
      "foul smelling discharge",
      "foul-smelling vaginal discharge",
+     "badbu wala discharge",
+     "badbu wala",
+     "badbudar discharge",
      "badbudar srab",
      "badbudar"
     ],
@@ -1382,6 +1453,21 @@
      "pasli andar dhans",
      "stridor",
      "harsh noise",
+     "kharkhar",
+     "kharkhar awaaz",
+     "ghar-ghar awaaz",
+     "ghar ghar awaaz",
+     "ghar-ghar",
+     "ghurghur",
+     "ghur-ghur",
+     "ghurghur awaaz",
+     "saans lete waqt seeti",
+     "seeti jaisi awaaz",
+     "seeti awaaz",
+     "saans lete waqt ghurghur",
+     "saans lete waqt kharkhar",
+     "saans andar khinchte waqt kharkhar",
+     "shaant baitha tab bhi awaaz",
      "fast breathing",
      "saans tez",
      "पसली चलना"
@@ -1506,6 +1592,28 @@
    ],
    "negation_ok": false,
    "numeric": null
+  },
+  {
+   "id": "ESC-5.3",
+   "source_doc": "03_ESC_danger_signs_refer_immediately",
+   "quote": "Diarrhoea in a child with **severe malnutrition** (refer to NRC even without dehydration).",
+   "sign": "diarrhoea in child with severe malnutrition",
+   "who": [
+    "child"
+   ],
+   "urgency": "IMMEDIATE_108",
+   "groups": [
+    [
+     "diarrhoea",
+     "dast",
+     "patle dast",
+     "loose motion",
+     "loose motions",
+     "दस्त"
+    ]
+   ],
+   "negation_ok": false,
+   "numeric": "muac_sam_or_label"
   },
   {
    "id": "ESC-5.4",
@@ -2155,7 +2263,7 @@
   "patterns": {
    "always_oos_drugs": "\\b(?:paracetamol|crocin|calpol|amoxi\\w*|cefix\\w*|azithro\\w*|cipro\\w*|metronid\\w*|ibuprofen|diclofenac|antibiotic\\w*|cough\\s+syrup\\w*|syrup\\w*|metformin|amlodipine|glimepiride|losartan|atorvastatin|eye\\s*drops?|ear\\s*drops?|skin\\s*cream|antifungal|cream|ointment|malham)\\b|(?<!polio\\s)(?<!rotavirus\\s)(?<!rvv\\s)(?<!opv\\s)(?<!vitamin\\s)\\b(?:kaun\\s*s[aei]|which)\\s+drops?\\b",
    "dose_intent": "\\bdose\\b|\\bdoses\\b|\\bdosage\\b|kitn[ie]\\s+(?:goli\\w*|tablet\\w*|dawai|dawa|unit\\w*)|kitna\\s+(?:mg|ml|syrup\\w*|dawai|dawa|dena|unit\\w*)|\\bmg\\b(?!\\s*/\\s*dl)|(?:kaun\\s*s[aei]|koi(?!\\s+(?:dawai|dawa|goli|medicine)\\s+(?:nahi|nai|nhi)\\s*(?:le|kha|chal|di|mil)))\\s+(?:dawai|dawa|goli|medicine|tablet|syrup|antibiotic|injection)|which\\s+(?:medicine|tablet|antibiotic|drug|syrup|injection)",
-   "sex_determination": "\\b(?:sex\\s+determination|foetal\\s+sex|fetal\\s+sex|gender\\s+of\\s+(?:the\\s+)?(?:baby|foetus|fetus)|ladk[ae]\\s+(?:hai\\s+)?ya\\s+ladk[aei]|bet[aei]\\s+(?:hai\\s+)?ya\\s+bet[aei]|ling\\s+janch|ling\\s+parikshan|pndt|pcpndt)\\b",
+   "sex_determination": "\\b(?:sex\\s+determination|foetal\\s+sex|fetal\\s+sex|gender\\s+of\\s+(?:the\\s+)?(?:baby|foetus|fetus)|boy\\s+or\\s+(?:a\\s+)?girl|ladk[ae]\\s+(?:hai\\s+)?ya\\s+ladk[aei]|bet[aei]\\s+(?:hai\\s+)?ya\\s+bet[aei]|ling\\s+janch|ling\\s+parikshan|pndt|pcpndt)\\b",
    "diagnostic_oos": "\\b(?:ultrasound|sonography|usg|x-?ray|widal|thyroid|lab\\s+report|blood\\s+report)\\b",
    "other_disease": "\\b(?:dengue|typhoid|cancer|mental\\s+illness|depression|skin\\s+disease\\w*|fungal|eczema|ringworm|daad|pathri|kidney\\s+stone|rabies|covid|corona|jaundice\\s+in\\s+adult\\w*|adult\\s+jaundice|bistar\\s+geela|bed\\s*wetting|enuresis|arthritis|asthma)\\b",
    "repro_explicit": "\\b(?:copper-?t|iucd|mala-?n|condom|antara|chhaya|contracepti\\w*|tubectomy|vasectomy|sterilisation|infertility|banjhpan|abortion|garbhpat|mtp)\\b",
@@ -2323,6 +2431,24 @@
    "pregnant",
    "pregnancy"
   ],
+  "garbhwati": [
+   "pregnant",
+   "pregnancy"
+  ],
+  "garbhini": [
+   "pregnant",
+   "pregnancy"
+  ],
+  "stree": [
+   "woman"
+  ],
+  "khun": [
+   "blood",
+   "bleeding"
+  ],
+  "aaraha": [
+   "coming"
+  ],
   "pregnant": [
    "pregnancy"
   ],
@@ -2348,6 +2474,18 @@
   "chhoot": [
    "missed",
    "delayed"
+  ],
+  "baaki": [
+   "due",
+   "pending"
+  ],
+  "baki": [
+   "due",
+   "pending"
+  ],
+  "overdue": [
+   "grace_days",
+   "due"
   ],
   "bachcha": [
    "child",
@@ -2424,6 +2562,78 @@
   ],
   "pph": [
    "postpartum haemorrhage"
+  ],
+  "पहला": [
+   "1st"
+  ],
+  "पहली": [
+   "1st"
+  ],
+  "दूसरा": [
+   "2nd"
+  ],
+  "दूसरी": [
+   "2nd"
+  ],
+  "तीसरा": [
+   "3rd"
+  ],
+  "तीसरी": [
+   "3rd"
+  ],
+  "चौथा": [
+   "4th"
+  ],
+  "चौथी": [
+   "4th"
+  ],
+  "एएनसी": [
+   "anc"
+  ],
+  "चेकअप": [
+   "check-up"
+  ],
+  "चेक-अप": [
+   "check-up"
+  ],
+  "तिमाही": [
+   "trimester"
+  ],
+  "पीएनसी": [
+   "pnc"
+  ],
+  "ओआरएस": [
+   "ors"
+  ],
+  "आईएफए": [
+   "ifa",
+   "iron",
+   "folic"
+  ],
+  "कैल्शियम": [
+   "calcium"
+  ],
+  "फोलिक एसिड": [
+   "folic acid"
+  ],
+  "एनीमिया": [
+   "anaemia",
+   "low haemoglobin"
+  ],
+  "एंटीबायोटिक": [
+   "antibiotic"
+  ],
+  "खुराक": [
+   "dose"
+  ],
+  "दवाई": [
+   "medicine"
+  ],
+  "दवा": [
+   "medicine"
+  ],
+  "गोली": [
+   "tablet"
   ],
   "आखिरी माहवारी": [
    "lmp",
@@ -2781,10 +2991,6 @@
    "convulsions",
    "fits"
   ],
-  "garbhini": [
-   "pregnant",
-   "pregnancy"
-  ],
   "virechanalu": [
    "diarrhoea"
   ],
@@ -2886,14 +3092,14 @@
   ]
  },
  "integrity": {
-  "num_emergency_rules": 62,
+  "num_emergency_rules": 64,
   "urgency_levels": [
    "IMMEDIATE_108",
    "SAME_DAY_MO"
   ],
   "num_oos_topics": 7,
   "num_in_protocol_items": 23,
-  "num_glossary_terms": 199,
+  "num_glossary_terms": 229,
   "known_protocol_sections": 107,
   "all_rule_ids_in_index": true,
   "all_scope_ids_in_index": true,

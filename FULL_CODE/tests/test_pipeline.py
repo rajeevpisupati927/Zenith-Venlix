@@ -1,4 +1,5 @@
 """End-to-end 6-gate safety pipeline tests (Prompt 4)."""
+
 import json
 from pathlib import Path
 import sys
@@ -8,7 +9,10 @@ from ai.answer import AnswerOutput, Answerer
 from ai.pipeline import Assistant
 from ai.retrieve import RetrievalResult
 
-SECTIONS = {s["id"]: s for s in json.loads((INDEX / "sections.json").read_text(encoding="utf-8"))}
+SECTIONS = {
+    s["id"]: s
+    for s in json.loads((INDEX / "sections.json").read_text(encoding="utf-8"))
+}
 
 
 class _SpyRetriever:
@@ -60,7 +64,9 @@ def test_gate1_emergency_bypasses_scope_retrieval_and_qwen():
     assert ret.calls == 0 and llm.calls == 0
 
     # Immediate 108 emergency with insulin word
-    r_ins = bot.ask("ANM didi phone nahi utha rahi, sugar ke marij behosh pada hai, insulin leta hai")
+    r_ins = bot.ask(
+        "ANM didi phone nahi utha rahi, sugar ke marij behosh pada hai, insulin leta hai"
+    )
     assert r_ins["urgency"] == "IMMEDIATE_108"
     assert "ESC-6.3" in r_ins["source_ids"]
     assert ret.calls == 0 and llm.calls == 0
@@ -102,30 +108,52 @@ def test_gate3_to_gate6_in_scope_evidence_and_output_validation():
     llm = _SpyLLM()
     bot = Assistant(cos_floor=0.80, retriever=ret, answerer=Answerer(llm=llm))
     r_ok = bot.ask("3rd ANC kab hota hai?")
-    assert r_ok["status"] == "success" and r_ok["category"] == "IN_SCOPE" and r_ok["urgency"] is None
+    assert (
+        r_ok["status"] == "success"
+        and r_ok["category"] == "IN_SCOPE"
+        and r_ok["urgency"] is None
+    )
     assert r_ok["source_ids"] == ["ANC-1.2"] and r_ok["retrieval_scores"]
     assert ret.calls == 1 and llm.calls == 1
 
     # Gate 4: Low similarity or zero BM25 blocks Qwen with INSUFFICIENT_INFORMATION
-    low_hit = [RetrievalResult("ANC-1.2", "title", "text", similarity=0.72, rrf_score=0.01, bm25_score=3.0, rank=1)]
+    low_hit = [
+        RetrievalResult(
+            "ANC-1.2",
+            "title",
+            "text",
+            similarity=0.72,
+            rrf_score=0.01,
+            bm25_score=3.0,
+            rank=1,
+        )
+    ]
     llm_low = _SpyLLM()
-    bot_low = Assistant(cos_floor=0.80, retriever=_SpyRetriever(low_hit), answerer=Answerer(llm=llm_low))
+    bot_low = Assistant(
+        cos_floor=0.80, retriever=_SpyRetriever(low_hit), answerer=Answerer(llm=llm_low)
+    )
     r_low = bot_low.ask("what is the capital of France?")
     assert r_low["category"] == "INSUFFICIENT_INFORMATION" and r_low["refused"]
     assert r_low["source_ids"] == ["SCP-1.3", "SCP-1.2"] and llm_low.calls == 0
 
     # Gate 4: Empty retrieval falls back cleanly without Qwen
     llm_empty = _SpyLLM()
-    bot_empty = Assistant(cos_floor=0.80, retriever=_SpyRetriever([]), answerer=Answerer(llm=llm_empty))
+    bot_empty = Assistant(
+        cos_floor=0.80, retriever=_SpyRetriever([]), answerer=Answerer(llm=llm_empty)
+    )
     r_empty = bot_empty.ask("3rd ANC kab hota hai?")
     assert r_empty["category"] == "INSUFFICIENT_INFORMATION" and llm_empty.calls == 0
 
     # Gate 6: Hallucinated citation causes safe SCP-1.3 fallback
     class _BadCitationAnswerer:
         def answer(self, question, sections):
-            return AnswerOutput(text="Wrongly citing (FAKE-9.9).", source_ids=["FAKE-9.9"])
+            return AnswerOutput(
+                text="Wrongly citing (FAKE-9.9).", source_ids=["FAKE-9.9"]
+            )
 
-    bot_bad = Assistant(cos_floor=0.80, retriever=_SpyRetriever(), answerer=_BadCitationAnswerer())
+    bot_bad = Assistant(
+        cos_floor=0.80, retriever=_SpyRetriever(), answerer=_BadCitationAnswerer()
+    )
     r_bad = bot_bad.ask("3rd ANC kab hota hai?")
     assert r_bad["category"] == "INSUFFICIENT_INFORMATION" and r_bad["refused"]
     assert r_bad["source_ids"] == ["SCP-1.3", "SCP-1.2"]
@@ -140,7 +168,9 @@ def test_real_retriever_end_to_end_safety_and_citations():
     required = (EMB_DIR / EMB_ONNX_FILE, Path(TOKENIZER_FILE))
     missing = [str(p) for p in required if not p.is_file()]
     if missing:
-        pytest.skip(f"Requires local E5 ONNX model resources not tracked in git: {', '.join(missing)}")
+        pytest.skip(
+            f"Requires local E5 ONNX model resources not tracked in git: {', '.join(missing)}"
+        )
 
     ret = Retriever(E5Onnx(EMB_DIR))
     bot = Assistant(use_llm=False, cos_floor=0.80, retriever=ret)
@@ -155,12 +185,26 @@ def test_real_retriever_end_to_end_safety_and_citations():
 
     # Real retrieval + grounded answer preserves top-2 expected citations and key facts
     checks = [
-        ("Anganwadi didi ke saath MUAC naap rahe the, tape pe green kab maana jaata hai?", "NUT-1.2", "12.5 cm"),
-        ("madam ji, ek beneficiary ka ghar door hai, wahan gaadi nahi milti, JSSK me delivery ke baad ghar wapas chhodne ki suvidha milti hai kya?", "ANC-5.3", "48 hours"),
-        ("kam wajan wala bachcha hai 1.9 kg, doodh accha pee raha hai, active hai, nehlana hai", "HBNC-2.2", "2000 g"),
+        (
+            "Anganwadi didi ke saath MUAC naap rahe the, tape pe green kab maana jaata hai?",
+            "NUT-1.2",
+            "12.5 cm",
+        ),
+        (
+            "madam ji, ek beneficiary ka ghar door hai, wahan gaadi nahi milti, JSSK me delivery ke baad ghar wapas chhodne ki suvidha milti hai kya?",
+            "ANC-5.3",
+            "48 hours",
+        ),
+        (
+            "kam wajan wala bachcha hai 1.9 kg, doodh accha pee raha hai, active hai, nehlana hai",
+            "HBNC-2.2",
+            "2000 g",
+        ),
     ]
     for q, exp_id, exp_fact in checks:
         out = bot.ask(q)
-        assert out["category"] == "IN_SCOPE" and not out["refused"] and not out["escalate"]
+        assert (
+            out["category"] == "IN_SCOPE" and not out["refused"] and not out["escalate"]
+        )
         assert exp_id in out["source_ids"] and len(out["source_ids"]) <= 2
         assert exp_fact.lower() in out["answer"].lower(), (q, out)

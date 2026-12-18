@@ -1,4 +1,5 @@
 """Hardware-independent GSM modem & offline TTS abstractions + SIM7600 & Mock adapters."""
+
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
@@ -25,24 +26,20 @@ class OfflineTtsEngine(ABC):
     name: str = "base_tts"
 
     @abstractmethod
-    def supports_language(self, language: str) -> bool:
-        ...
+    def supports_language(self, language: str) -> bool: ...
 
     @abstractmethod
-    def synthesize_wav(self, text: str, language: str) -> bytes:
-        ...
+    def synthesize_wav(self, text: str, language: str) -> bytes: ...
 
 
 class GsmGatewayHardware(ABC):
     hardware_name: str = "abstract_gsm"
 
     @abstractmethod
-    def initialize_modem(self) -> GatewayHealthStatus:
-        ...
+    def initialize_modem(self) -> GatewayHealthStatus: ...
 
     @abstractmethod
-    def get_health(self) -> GatewayHealthStatus:
-        ...
+    def get_health(self) -> GatewayHealthStatus: ...
 
     @abstractmethod
     def dial_voice_call(self, phone_number: str) -> str:
@@ -55,8 +52,7 @@ class GsmGatewayHardware(ABC):
         ...
 
     @abstractmethod
-    def hangup_call(self) -> None:
-        ...
+    def hangup_call(self) -> None: ...
 
 
 class Sim7600GatewayAdapter(GsmGatewayHardware):
@@ -123,7 +119,9 @@ class Sim7600GatewayAdapter(GsmGatewayHardware):
     def play_audio_to_call(self, wav_bytes: bytes) -> bool:
         if not wav_bytes:
             return False
-        raise RuntimeError("Physical audio-device playback requires Raspberry Pi ALSA/PCM hardware.")
+        raise RuntimeError(
+            "Physical audio-device playback requires Raspberry Pi ALSA/PCM hardware."
+        )
 
     def hangup_call(self) -> None:
         self._send_at("AT+CHUP")
@@ -219,7 +217,11 @@ class SimulatedGsmGatewayHardware(GsmGatewayHardware):
         return False
 
     def hangup_call(self) -> None:
-        if self.in_call and self.playback_completed_count == 0 and self.playback_succeeds:
+        if (
+            self.in_call
+            and self.playback_completed_count == 0
+            and self.playback_succeeds
+        ):
             self.hung_up_before_playback = True
         self.in_call = False
         self.hangup_count += 1

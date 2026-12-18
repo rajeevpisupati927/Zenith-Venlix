@@ -1,4 +1,5 @@
 """Tests for hybrid BM25 + FAISS retrieval (Prompt 4)."""
+
 import json
 from pathlib import Path
 import faiss
@@ -8,14 +9,19 @@ from config import EMB_DIR, EMB_ONNX_FILE, INDEX, TOKENIZER_FILE
 from ai.embedder import E5Onnx
 from ai.retrieve import RetrievalResult, Retriever
 
-SECTIONS = {s["id"]: s for s in json.loads((INDEX / "sections.json").read_text(encoding="utf-8"))}
+SECTIONS = {
+    s["id"]: s
+    for s in json.loads((INDEX / "sections.json").read_text(encoding="utf-8"))
+}
 
 
 def _require_e5_model() -> None:
     required = (EMB_DIR / EMB_ONNX_FILE, Path(TOKENIZER_FILE))
     missing = [str(p) for p in required if not p.is_file()]
     if missing:
-        pytest.skip(f"Requires local E5 ONNX model resources not tracked in git: {', '.join(missing)}")
+        pytest.skip(
+            f"Requires local E5 ONNX model resources not tracked in git: {', '.join(missing)}"
+        )
 
 
 class _FakeEmbedder:
@@ -72,7 +78,17 @@ def test_missing_index_and_mismatch_errors(tmp_path):
         Retriever(fake_emb, index_dir=tmp_path)
 
     (tmp_path / "sections.json").write_text(
-        json.dumps([{"id": "ANC-1.1", "title": "t", "text": "hello", "doc": "ANC", "index_text": "hello"}]),
+        json.dumps(
+            [
+                {
+                    "id": "ANC-1.1",
+                    "title": "t",
+                    "text": "hello",
+                    "doc": "ANC",
+                    "index_text": "hello",
+                }
+            ]
+        ),
         encoding="utf-8",
     )
     with pytest.raises(FileNotFoundError, match="FAISS"):
@@ -95,11 +111,31 @@ def test_missing_index_and_mismatch_errors(tmp_path):
 
 def test_duplicate_section_id_deduplication(tmp_path):
     (tmp_path / "sections.json").write_text(
-        json.dumps([
-            {"id": "ANC-1.1", "title": "First", "text": "early registration", "doc": "ANC", "index_text": "early registration"},
-            {"id": "ANC-1.1", "title": "Dup", "text": "early registration dup", "doc": "ANC", "index_text": "early registration"},
-            {"id": "ANC-1.2", "title": "Second", "text": "four visits", "doc": "ANC", "index_text": "four visits"},
-        ]),
+        json.dumps(
+            [
+                {
+                    "id": "ANC-1.1",
+                    "title": "First",
+                    "text": "early registration",
+                    "doc": "ANC",
+                    "index_text": "early registration",
+                },
+                {
+                    "id": "ANC-1.1",
+                    "title": "Dup",
+                    "text": "early registration dup",
+                    "doc": "ANC",
+                    "index_text": "early registration",
+                },
+                {
+                    "id": "ANC-1.2",
+                    "title": "Second",
+                    "text": "four visits",
+                    "doc": "ANC",
+                    "index_text": "four visits",
+                },
+            ]
+        ),
         encoding="utf-8",
     )
     idx = faiss.IndexFlatIP(384)
@@ -125,10 +161,22 @@ def test_four_dev_retrieval_misses():
     _require_e5_model()
     ret = Retriever(E5Onnx(EMB_DIR))
     cases = [
-        ("didi, meri ek beneficiary 8 mahine ki pregnant hai, kal jaanch me uska Hb 8.6 aaya hai, koi takleef nahi bata rahi", "ANC-3.1"),
-        ("kam wajan wala bachcha hai 1.9 kg, doodh accha pee raha hai, active hai, nehlana hai", "HBNC-2.2"),
-        ("list me ek bachche ka Penta-2 pichhle mahine se baaki dikh raha hai, wo ghar pe nahi milta, tika kab overdue maana jaata hai?", "VIS-1.3"),
-        ("ek parivar delivery ke baad maayke chala gaya tha, BCG chhoot gaya tha, unka bachcha ab 8 mahine ka hai, ghar pe khel raha hai", "IMM-2.1"),
+        (
+            "didi, meri ek beneficiary 8 mahine ki pregnant hai, kal jaanch me uska Hb 8.6 aaya hai, koi takleef nahi bata rahi",
+            "ANC-3.1",
+        ),
+        (
+            "kam wajan wala bachcha hai 1.9 kg, doodh accha pee raha hai, active hai, nehlana hai",
+            "HBNC-2.2",
+        ),
+        (
+            "list me ek bachche ka Penta-2 pichhle mahine se baaki dikh raha hai, wo ghar pe nahi milta, tika kab overdue maana jaata hai?",
+            "VIS-1.3",
+        ),
+        (
+            "ek parivar delivery ke baad maayke chala gaya tha, BCG chhoot gaya tha, unka bachcha ab 8 mahine ka hai, ghar pe khel raha hai",
+            "IMM-2.1",
+        ),
     ]
     for query, expected_id in cases:
         top2 = [h.section_id for h in ret.search(query, k=2)]

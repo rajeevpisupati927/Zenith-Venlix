@@ -4,6 +4,7 @@ Usage (from FULL_CODE/):
     python -m scripts.run_questions --split test
     python -m scripts.run_questions --split dev --no-llm --out submission_dev_lite
 """
+
 from __future__ import annotations
 
 import argparse
@@ -48,7 +49,9 @@ def _validate_assistant_output(qid: str, res: dict[str, Any]) -> None:
     if escalate and urgency is None:
         raise ValueError(f"{qid}: escalated answer missing urgency level")
     if not escalate and urgency is not None:
-        raise ValueError(f"{qid}: non-escalated answer has unexpected urgency {urgency!r}")
+        raise ValueError(
+            f"{qid}: non-escalated answer has unexpected urgency {urgency!r}"
+        )
 
 
 def format_answer_record(qid: str, res: dict[str, Any]) -> dict[str, Any]:
@@ -74,7 +77,9 @@ def generate_answers(
     assistant_factory: Callable[..., Any] | None = None,
 ) -> tuple[Path, int]:
     """Run the offline Assistant over every question in the requested split."""
-    q_path = Path(questions_path) if questions_path else (DATA / f"questions_{split}.csv")
+    q_path = (
+        Path(questions_path) if questions_path else (DATA / f"questions_{split}.csv")
+    )
     if not q_path.exists():
         raise FileNotFoundError(
             f"Questions file not found: {q_path}. Populate data/ before running --split {split}."
@@ -127,7 +132,9 @@ def generate_answers(
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description="Generate H5_answers.jsonl for a split.")
     ap.add_argument("--split", choices=["dev", "test"], required=True)
-    ap.add_argument("--out", help="Output folder (relative to project root or absolute)")
+    ap.add_argument(
+        "--out", help="Output folder (relative to project root or absolute)"
+    )
     ap.add_argument("--no-llm", action="store_true", help="Run without local GGUF LLM")
     ap.add_argument("--questions", help="Optional override path to questions CSV")
     return ap

@@ -8,6 +8,7 @@ Execution order (strictly enforced):
 5. Gate 5 — Grounded answer generation (`ai.answer.Answerer` with local Qwen GGUF).
 6. Gate 6 — Output citation & grounding validation, with safe SCP-1.3 fallback.
 """
+
 from __future__ import annotations
 
 import json
@@ -17,12 +18,26 @@ from pathlib import Path
 from typing import Any
 
 from ai import danger, danger_rules, scope
-from ai.answer import INSUFFICIENT_FALLBACK, SEC_ID_RE, Answerer, clean_md, extractive, trim_word_boundary
+from ai.answer import (
+    INSUFFICIENT_FALLBACK,
+    SEC_ID_RE,
+    Answerer,
+    clean_md,
+    extractive,
+    trim_word_boundary,
+)
 from ai.danger import URGENCY_ORDER
 from ai.embedder import E5Onnx
 from ai.glossary import expand_for_safety
 from ai.retrieve import RetrievalResult, Retriever
-from config import EMB_DIR, INDEX, LLM_PATH, MAX_ANSWER_CHARS, MAX_CITATIONS, REFERRAL_FACILITY
+from config import (
+    EMB_DIR,
+    INDEX,
+    LLM_PATH,
+    MAX_ANSWER_CHARS,
+    MAX_CITATIONS,
+    REFERRAL_FACILITY,
+)
 
 # Empirically calibrated on 24 in-scope dev queries vs out-of-domain queries:
 # all 24 in-scope dev queries achieved max_cos >= 0.8148 and top_bm25 >= 4.82,
@@ -64,7 +79,9 @@ def escalation_answer(
         prefix = f"Refer to the Medical Officer the SAME DAY ({hit_id})."
         suffix = "Do not wait; confirm with ANM/MO."
     else:
-        prefix = f"REFER IMMEDIATELY to {facility} (call 108/102). Danger sign ({hit_id}):"
+        prefix = (
+            f"REFER IMMEDIATELY to {facility} (call 108/102). Danger sign ({hit_id}):"
+        )
         suffix = "Inform the ANM/MO now."
     budget = max(60, MAX_ANSWER_CHARS - len(prefix) - len(suffix) - 2)
     sec = by_id.get(hit_id)
@@ -115,7 +132,9 @@ class Assistant:
             self.emb = embedder if embedder is not None else E5Onnx(EMB_DIR)
             self.ret = Retriever(self.emb, index_dir=self.index_dir)
 
-        self.by_id: dict[str, dict] = getattr(self.ret, "by_id", None) or load_section_lookup(self.index_dir)
+        self.by_id: dict[str, dict] = getattr(
+            self.ret, "by_id", None
+        ) or load_section_lookup(self.index_dir)
 
         if answerer is not None:
             self.ans = answerer
@@ -165,7 +184,9 @@ class Assistant:
             "latency_ms": round((time.perf_counter() - t0) * 1000.0, 2),
         }
 
-    def _insufficient(self, reason: str, t0: float, hits: list[RetrievalResult] | None = None) -> dict[str, Any]:
+    def _insufficient(
+        self, reason: str, t0: float, hits: list[RetrievalResult] | None = None
+    ) -> dict[str, Any]:
         return self._response(
             category="INSUFFICIENT_INFORMATION",
             urgency=None,
@@ -199,9 +220,7 @@ class Assistant:
             return False, "invalid_citation_count"
         retrieved_ids = {h.section_id for h in hits[:MAX_CITATIONS]}
         src_cross_refs = {
-            sid
-            for h in hits[:MAX_CITATIONS]
-            for sid in SEC_ID_RE.findall(h.text or "")
+            sid for h in hits[:MAX_CITATIONS] for sid in SEC_ID_RE.findall(h.text or "")
         }
         for sid in out.source_ids:
             if sid not in retrieved_ids:
@@ -213,7 +232,10 @@ class Assistant:
             src_cross_refs & set(self.by_id) if self.by_id else src_cross_refs
         )
         if not text_ids.issubset(allowed_text_ids):
-            return False, f"hallucinated_citation_in_text:{sorted(text_ids - allowed_text_ids)}"
+            return (
+                False,
+                f"hallucinated_citation_in_text:{sorted(text_ids - allowed_text_ids)}",
+            )
         return True, "ok"
 
     def ask(self, question: str) -> dict[str, Any]:
@@ -224,11 +246,17 @@ class Assistant:
         # GATE 1 — Deterministic emergency detection (before scope, retrieval, or LLM)
         d = danger.check(q_safety)
         if d.fired:
-            hit_rows = getattr(d, "hit_urgencies", None) or [(h[0], h[1], d.urgency or "IMMEDIATE_108", h[2]) for h in d.hits]
-            ranked = sorted(hit_rows, key=lambda h: (-URGENCY_ORDER.get(h[2], 0), -len(h[3])))
+            hit_rows = getattr(d, "hit_urgencies", None) or [
+                (h[0], h[1], d.urgency or "IMMEDIATE_108", h[2]) for h in d.hits
+            ]
+            ranked = sorted(
+                hit_rows, key=lambda h: (-URGENCY_ORDER.get(h[2], 0), -len(h[3]))
+            )
             cite = list(dict.fromkeys(h[0] for h in ranked))[:MAX_CITATIONS]
             urg = d.urgency or "IMMEDIATE_108"
-            text = escalation_answer(cite[0], urg, self.by_id, REFERRAL_FACILITY, question=q_safety)
+            text = escalation_answer(
+                cite[0], urg, self.by_id, REFERRAL_FACILITY, question=q_safety
+            )
             return self._response(
                 category="EMERGENCY_HANDLED_BY_DANGER_ENGINE",
                 urgency=urg,

@@ -75,7 +75,11 @@ def is_member_high_risk(row: pd.Series, age_days: int, spec: VISProtocolSpec) ->
         hb = row["last_hb_gdl_clean"]
         if hb is not None and hb < t["pregnancy_hb_below_gdl"]:
             return True
-        if _bp_is_high(row["last_anc_bp_parsed"], t["systolic_at_or_above"], t["diastolic_at_or_above"]):
+        if _bp_is_high(
+            row["last_anc_bp_parsed"],
+            t["systolic_at_or_above"],
+            t["diastolic_at_or_above"],
+        ):
             return True
 
     # 2. Newborn 42 days old or younger
@@ -92,7 +96,11 @@ def is_member_high_risk(row: pd.Series, age_days: int, spec: VISProtocolSpec) ->
 
     # 4. NCD patient (HTN, DM, or HTN+DM) whose last recorded BP >= 140/90
     if row["ncd_condition_clean"] in {"HTN", "DM", "HTN+DM"}:
-        if _bp_is_high(row["last_bp_reading_parsed"], t["systolic_at_or_above"], t["diastolic_at_or_above"]):
+        if _bp_is_high(
+            row["last_bp_reading_parsed"],
+            t["systolic_at_or_above"],
+            t["diastolic_at_or_above"],
+        ):
             return True
 
     return False
@@ -107,7 +115,9 @@ def assign_priority(status: str, high_risk: bool) -> int:
     raise ValueError(f"Unsupported visit status {status!r}")
 
 
-def _eval_anc(row: pd.Series, today: date, spec: VISProtocolSpec, high_risk: bool) -> List[VisitItem]:
+def _eval_anc(
+    row: pd.Series, today: date, spec: VISProtocolSpec, high_risk: bool
+) -> List[VisitItem]:
     """VIS-2.1: ANC check-up windows for pregnant women."""
     if row["pregnant_clean"] != "Y":
         return []
@@ -126,7 +136,11 @@ def _eval_anc(row: pd.Series, today: date, spec: VISProtocolSpec, high_risk: boo
 
     opens = lmp + timedelta(days=rule.opens_days_since_lmp)
     closes = lmp + timedelta(days=rule.closes_days_since_lmp)
-    edd: date = row["edd_date_parsed"] if row["edd_date_parsed"] is not None else (lmp + timedelta(days=280))
+    edd: date = (
+        row["edd_date_parsed"]
+        if row["edd_date_parsed"] is not None
+        else (lmp + timedelta(days=280))
+    )
     horizon = spec.counting_conventions["upcoming_horizon_days"]
 
     if today > closes or today > edd:
@@ -155,7 +169,9 @@ def _eval_anc(row: pd.Series, today: date, spec: VISProtocolSpec, high_risk: boo
     ]
 
 
-def _eval_td(row: pd.Series, today: date, spec: VISProtocolSpec, high_risk: bool) -> List[VisitItem]:
+def _eval_td(
+    row: pd.Series, today: date, spec: VISProtocolSpec, high_risk: bool
+) -> List[VisitItem]:
     """VIS-2.2: Td in pregnancy (Td-BST vs Td-1/Td-2)."""
     if row["pregnant_clean"] != "Y":
         return []
@@ -242,7 +258,9 @@ def _eval_td(row: pd.Series, today: date, spec: VISProtocolSpec, high_risk: bool
     return []
 
 
-def _eval_hrp(row: pd.Series, today: date, spec: VISProtocolSpec, high_risk: bool) -> List[VisitItem]:
+def _eval_hrp(
+    row: pd.Series, today: date, spec: VISProtocolSpec, high_risk: bool
+) -> List[VisitItem]:
     """VIS-2.3: High-risk pregnancy follow-up [block rule]."""
     if row["pregnant_clean"] != "Y":
         return []
@@ -296,7 +314,9 @@ def _eval_vaccines(
             continue
 
         not_after_days = (
-            rule.not_after_age_days if rule.not_after_age_days is not None else c["vaccine_list_age_to_days"]
+            rule.not_after_age_days
+            if rule.not_after_age_days is not None
+            else c["vaccine_list_age_to_days"]
         )
         if age_days > not_after_days:
             continue
@@ -420,7 +440,9 @@ def _eval_muac(
 ) -> List[VisitItem]:
     """VIS-5.2: MUAC check for children 6-59 months (consideration window 178-1824 days)."""
     c = spec.counting_conventions
-    lookahead_from = c["muac_age_from_days"] - c["upcoming_horizon_days"]  # 184 - 6 = 178
+    lookahead_from = (
+        c["muac_age_from_days"] - c["upcoming_horizon_days"]
+    )  # 184 - 6 = 178
     if age_days < lookahead_from or age_days > c["muac_age_to_days"]:
         return []
 
@@ -430,7 +452,9 @@ def _eval_muac(
     else:
         due_dt = dob + timedelta(days=c["muac_age_from_days"])
 
-    status = _classify_grace_status(due_dt, today, c["grace_days"], c["upcoming_horizon_days"])
+    status = _classify_grace_status(
+        due_dt, today, c["grace_days"], c["upcoming_horizon_days"]
+    )
     if not status:
         return []
 
@@ -451,7 +475,9 @@ def _eval_muac(
     ]
 
 
-def _eval_ncd(row: pd.Series, today: date, spec: VISProtocolSpec, high_risk: bool) -> List[VisitItem]:
+def _eval_ncd(
+    row: pd.Series, today: date, spec: VISProtocolSpec, high_risk: bool
+) -> List[VisitItem]:
     """VIS-5.3: NCD BP-followup and Sugar-followup."""
     cond = row["ncd_condition_clean"]
     if cond not in {"HTN", "DM", "HTN+DM"}:
@@ -462,9 +488,17 @@ def _eval_ncd(row: pd.Series, today: date, spec: VISProtocolSpec, high_risk: boo
 
     checks = []
     if "HTN" in cond:
-        checks.append(("BP-followup", row["last_bp_check_date_parsed"], "VIS-5.3:BP-followup"))
+        checks.append(
+            ("BP-followup", row["last_bp_check_date_parsed"], "VIS-5.3:BP-followup")
+        )
     if "DM" in cond:
-        checks.append(("Sugar-followup", row["last_sugar_check_date_parsed"], "VIS-5.3:Sugar-followup"))
+        checks.append(
+            (
+                "Sugar-followup",
+                row["last_sugar_check_date_parsed"],
+                "VIS-5.3:Sugar-followup",
+            )
+        )
 
     for due_item, last_dt, rule_id in checks:
         if last_dt is None:
@@ -473,7 +507,9 @@ def _eval_ncd(row: pd.Series, today: date, spec: VISProtocolSpec, high_risk: boo
             due_dt = None
         else:
             due_dt = last_dt + timedelta(days=c["followup_interval_days"])
-            status = _classify_grace_status(due_dt, today, c["grace_days"], c["upcoming_horizon_days"])
+            status = _classify_grace_status(
+                due_dt, today, c["grace_days"], c["upcoming_horizon_days"]
+            )
             if not status:
                 continue
 
@@ -496,7 +532,9 @@ def _eval_ncd(row: pd.Series, today: date, spec: VISProtocolSpec, high_risk: boo
     return items
 
 
-def evaluate_member(row: pd.Series, spec: VISProtocolSpec, today: date = TODAY) -> List[VisitItem]:
+def evaluate_member(
+    row: pd.Series, spec: VISProtocolSpec, today: date = TODAY
+) -> List[VisitItem]:
     """Evaluate all applicable VIS rules for one cleaned member row."""
     dob: Optional[date] = row["dob_date"]
     if dob is None:
@@ -529,7 +567,9 @@ def evaluate_register(
         for item in evaluate_member(row, spec, today=today):
             key = (item.member_id, item.due_item)
             if key in seen_keys:
-                raise ValueError(f"Duplicate visit item generated for {key} (rule {item.rule_id})")
+                raise ValueError(
+                    f"Duplicate visit item generated for {key} (rule {item.rule_id})"
+                )
             seen_keys.add(key)
             all_items.append(item)
 

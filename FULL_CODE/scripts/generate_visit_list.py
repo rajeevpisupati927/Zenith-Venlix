@@ -28,7 +28,11 @@ def generate_production_visit_list(out_dir: Path = SUBMISSION_DIR) -> dict:
 
     # 1. Verify dev truth exact match before publishing
     dev_cmp = compare_against_dev_truth(result.debug_df)
-    if dev_cmp["exact_match_rate"] != 1.0 or dev_cmp["missing_expected_items"] or dev_cmp["unexpected_generated_items"]:
+    if (
+        dev_cmp["exact_match_rate"] != 1.0
+        or dev_cmp["missing_expected_items"]
+        or dev_cmp["unexpected_generated_items"]
+    ):
         raise RuntimeError(f"Refusing to publish: dev-truth check failed: {dev_cmp}")
 
     # 2. Stage to debug_outputs/ and run strict format + evaluate.load_visit_list validation
@@ -61,7 +65,9 @@ def generate_production_visit_list(out_dir: Path = SUBMISSION_DIR) -> dict:
         valid_member_ids=set(result.enriched_register["member_id"]),
     )
     if not final_fmt["is_valid"]:
-        raise RuntimeError(f"Final CSV failed post-write validation: {final_fmt['errors']}")
+        raise RuntimeError(
+            f"Final CSV failed post-write validation: {final_fmt['errors']}"
+        )
 
     sha256 = hashlib.sha256(final_csv.read_bytes()).hexdigest()
     return {
@@ -75,8 +81,15 @@ def generate_production_visit_list(out_dir: Path = SUBMISSION_DIR) -> dict:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Generate and validate H5_visit_list.csv")
-    parser.add_argument("--out-dir", type=Path, default=SUBMISSION_DIR, help="Target directory (default: submission/)")
+    parser = argparse.ArgumentParser(
+        description="Generate and validate H5_visit_list.csv"
+    )
+    parser.add_argument(
+        "--out-dir",
+        type=Path,
+        default=SUBMISSION_DIR,
+        help="Target directory (default: submission/)",
+    )
     args = parser.parse_args()
     summary = generate_production_visit_list(out_dir=args.out_dir)
     print(json.dumps(summary, indent=2))

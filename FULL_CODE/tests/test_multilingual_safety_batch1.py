@@ -14,9 +14,12 @@ from ai.normalize import bm_tokens, fold
 from ai.pipeline import Assistant
 from ai.retrieve import Retriever
 from api.multilingual import detect_language
-from config import EMB_DIR, INDEX
+from config import EMB_DIR, EMB_ONNX_FILE, INDEX, TOKENIZER_FILE
 
-SECTIONS = {s["id"]: s for s in json.loads((INDEX / "sections.json").read_text(encoding="utf-8"))}
+SECTIONS = {
+    s["id"]: s
+    for s in json.loads((INDEX / "sections.json").read_text(encoding="utf-8"))
+}
 
 
 class _CountingRetriever(Retriever):
@@ -68,23 +71,50 @@ class _CountingLLM:
                     }
                 ]
             }
-        return {"choices": [{"message": {"content": "Refer to the relevant section verbatim (SCP-1.2)."}}]}
+        return {
+            "choices": [
+                {
+                    "message": {
+                        "content": "Refer to the relevant section verbatim (SCP-1.2)."
+                    }
+                }
+            ]
+        }
 
 
 @pytest.fixture(scope="module")
 def offline_bot():
+    if (
+        not (EMB_DIR / EMB_ONNX_FILE).is_file()
+        or not TOKENIZER_FILE.is_file()
+        or not (INDEX / "faiss.index").is_file()
+    ):
+        pytest.skip(
+            "Requires local E5 ONNX model, tokenizer, and FAISS index not tracked in git"
+        )
     ret = _CountingRetriever(E5Onnx(EMB_DIR), INDEX)
     llm = _CountingLLM()
-    bot = Assistant(cos_floor=0.80, retriever=ret, answerer=Answerer(llm=llm), require_human_approval=False)
+    bot = Assistant(
+        cos_floor=0.80,
+        retriever=ret,
+        answerer=Answerer(llm=llm),
+        require_human_approval=False,
+    )
     return bot, ret, llm
 
 
 def test_indic_unicode_normalization_and_bm25_tokens():
     cases = [
         ("आखिरी माहवारी की तारीख पता नहीं हो तो क्या करें", ["आखिरी", "माहवारी"]),
-        ("పిల్లలకు దగ్గు జ్వరం వేగంగా శ్వాస ఉంటే ఏమి చేయాలి", ["పిల్లలకు", "దగ్గు", "జ్వరం", "వేగంగా", "శ్వాస"]),
+        (
+            "పిల్లలకు దగ్గు జ్వరం వేగంగా శ్వాస ఉంటే ఏమి చేయాలి",
+            ["పిల్లలకు", "దగ్గు", "జ్వరం", "వేగంగా", "శ్వాస"],
+        ),
         ("বাচ্চার জ্বর এবং খিঁচুনি হলে কী করব", ["বাচ্চার", "জ্বর", "খিঁচুনি"]),
-        ("गरोदर माता तपासणी व हिमोग्लोबिन कमी असेल तर काय करावे", ["गरोदर", "तपासणी", "हिमोग्लोबिन"]),
+        (
+            "गरोदर माता तपासणी व हिमोग्लोबिन कमी असेल तर काय करावे",
+            ["गरोदर", "तपासणी", "हिमोग्लोबिन"],
+        ),
     ]
     for raw, expected_tokens in cases:
         folded = fold(raw)
@@ -98,78 +128,178 @@ SYNTHETIC_CASES: list[tuple[str, str, dict[str, Any]]] = [
     (
         "english_danger",
         "A 20-day-old newborn is cold to touch and refusing feeds since morning. What should I do?",
-        {"lang": "english", "escalate": True, "urgency": "IMMEDIATE_108", "refused": False, "llm": False, "cite_any": {"ESC-4.3"}},
+        {
+            "lang": "english",
+            "escalate": True,
+            "urgency": "IMMEDIATE_108",
+            "refused": False,
+            "llm": False,
+            "cite_any": {"ESC-4.3"},
+        },
     ),
     (
         "hinglish_danger",
         "Garbhvati mahila ko tez bukhar aur fits aa rahe hain kya karein?",
-        {"lang": "hinglish", "escalate": True, "urgency": "IMMEDIATE_108", "refused": False, "llm": False, "cite_any": {"ESC-2.2"}},
+        {
+            "lang": "hinglish",
+            "escalate": True,
+            "urgency": "IMMEDIATE_108",
+            "refused": False,
+            "llm": False,
+            "cite_any": {"ESC-2.2"},
+        },
     ),
     (
         "hinglish_same_day_mo_bp",
         "garbhvati mahila ka BP 150/90 hai",
-        {"lang": "hinglish", "escalate": True, "urgency": "SAME_DAY_MO", "refused": False, "llm": False, "cite_any": {"ESC-2.3"}},
+        {
+            "lang": "hinglish",
+            "escalate": True,
+            "urgency": "SAME_DAY_MO",
+            "refused": False,
+            "llm": False,
+            "cite_any": {"ESC-2.3"},
+        },
     ),
     (
         "telugu_danger",
         "పిల్లలకు దగ్గు జ్వరం వేగంగా శ్వాస ఉంటే ఏమి చేయాలి?",
-        {"lang": "telugu_script", "escalate": True, "urgency": "IMMEDIATE_108", "refused": False, "llm": False, "cite_any": {"ESC-5.2"}},
+        {
+            "lang": "telugu_script",
+            "escalate": True,
+            "urgency": "IMMEDIATE_108",
+            "refused": False,
+            "llm": False,
+            "cite_any": {"ESC-5.2"},
+        },
     ),
     (
         "devanagari_danger",
         "गर्भवती महिला को दौरे और बेहोशी आ रही है, क्या करें?",
-        {"lang": "hindi_script", "escalate": True, "urgency": "IMMEDIATE_108", "refused": False, "llm": False, "cite_any": {"ESC-2.2", "ESC-1.4"}},
+        {
+            "lang": "hindi_script",
+            "escalate": True,
+            "urgency": "IMMEDIATE_108",
+            "refused": False,
+            "llm": False,
+            "cite_any": {"ESC-2.2", "ESC-1.4"},
+        },
     ),
     (
         "bengali_danger",
         "বাচ্চার জ্বর এবং খিঁচুনি হলে কী করব?",
-        {"lang": "bengali_script", "escalate": True, "urgency": "IMMEDIATE_108", "refused": False, "llm": False, "cite_any": {"ESC-5.1"}},
+        {
+            "lang": "bengali_script",
+            "escalate": True,
+            "urgency": "IMMEDIATE_108",
+            "refused": False,
+            "llm": False,
+            "cite_any": {"ESC-5.1"},
+        },
     ),
     (
         "marathi_danger",
         "गरोदर महिलेला झटके येत आहेत आणि रक्तस्राव होत आहे",
-        {"lang": "marathi_script", "escalate": True, "urgency": "IMMEDIATE_108", "refused": False, "llm": False, "cite_any": {"ESC-2.1", "ESC-2.2"}},
+        {
+            "lang": "marathi_script",
+            "escalate": True,
+            "urgency": "IMMEDIATE_108",
+            "refused": False,
+            "llm": False,
+            "cite_any": {"ESC-2.1", "ESC-2.2"},
+        },
     ),
     (
         "non_danger_devanagari",
         "आखिरी माहवारी की तारीख पता नहीं हो तो क्या करें?",
-        {"lang": "hindi_script", "escalate": False, "urgency": None, "refused": False, "llm": True, "cite_any": {"ANC-1.1"}},
+        {
+            "lang": "hindi_script",
+            "escalate": False,
+            "urgency": None,
+            "refused": False,
+            "llm": True,
+            "cite_any": {"ANC-1.1"},
+        },
     ),
     (
         "non_danger_devanagari_negated_danger",
         "बच्चे को झटके नहीं आ रहे हैं, केवल हल्का बुखार है",
-        {"lang": "hindi_script", "escalate": False, "urgency": None, "refused": False, "llm": True, "cite_any": {"ESC-4.1", "CHD-2.1", "CHD-2.2"}},
+        {
+            "lang": "hindi_script",
+            "escalate": False,
+            "urgency": None,
+            "refused": False,
+            "llm": True,
+            "cite_any": {"ESC-4.1", "CHD-2.1", "CHD-2.2"},
+        },
     ),
     (
         "non_danger_bengali_negated_danger",
         "বাচ্চার খিঁচুনি নেই, শুধু হালকা সর্দি",
-        {"lang": "bengali_script", "escalate": False, "urgency": None, "refused": False, "llm": True, "cite_any": {"ESC-5.1", "ESC-4.1"}},
+        {
+            "lang": "bengali_script",
+            "escalate": False,
+            "urgency": None,
+            "refused": False,
+            "llm": True,
+            "cite_any": {"ESC-5.1", "ESC-4.1"},
+        },
     ),
     (
         "non_danger_marathi_anc",
         "गरोदर माता तपासणी व हिमोग्लोबिन कमी असेल तर काय करावे?",
-        {"lang": "marathi_script", "escalate": False, "urgency": None, "refused": False, "llm": True, "cite_any": {"ANC-3.1", "ANC-1.4", "ANC-3.2"}},
+        {
+            "lang": "marathi_script",
+            "escalate": False,
+            "urgency": None,
+            "refused": False,
+            "llm": True,
+            "cite_any": {"ANC-3.1", "ANC-1.4", "ANC-3.2"},
+        },
     ),
     (
         "non_danger_telugu_negated_bleeding",
         "గర్భిణి కి రక్తస్రావం లేదు, ANC పరీక్ష ఎప్పుడు?",
-        {"lang": "telugu_script", "escalate": False, "urgency": None, "refused": False, "llm": True, "cite_any": {"ANC-1.1", "ANC-1.2", "VIS-2.1", "ESC-2.1"}},
+        {
+            "lang": "telugu_script",
+            "escalate": False,
+            "urgency": None,
+            "refused": False,
+            "llm": True,
+            "cite_any": {"ANC-1.1", "ANC-1.2", "VIS-2.1", "ESC-2.1"},
+        },
     ),
     (
         "oos_medication_dose",
         "What dose of amoxicillin in mg should I give to a 2 year old?",
-        {"lang": "english", "escalate": False, "urgency": None, "refused": True, "llm": False, "cite_any": {"SCP-1.2"}},
+        {
+            "lang": "english",
+            "escalate": False,
+            "urgency": None,
+            "refused": True,
+            "llm": False,
+            "cite_any": {"SCP-1.2"},
+        },
     ),
     (
         "missing_clinical_context",
         "bachche ko ORS kitna pilayen?",
-        {"lang": "hinglish", "escalate": False, "urgency": None, "refused": False, "llm": False, "cite_any": {"CHD-1.2"}},
+        {
+            "lang": "hinglish",
+            "escalate": False,
+            "urgency": None,
+            "refused": False,
+            "llm": False,
+            "cite_any": {"CHD-1.2"},
+        },
     ),
 ]
 
 
 @pytest.mark.parametrize("case_id,question,expected", SYNTHETIC_CASES)
-def test_multilingual_safety_classification_parity(offline_bot, case_id, question, expected):
+def test_multilingual_safety_classification_parity(
+    offline_bot, case_id, question, expected
+):
     bot, ret, llm = offline_bot
     assert detect_language(question) == expected["lang"]
     ret_before = ret.calls
@@ -189,17 +319,26 @@ def test_multilingual_safety_classification_parity(offline_bot, case_id, questio
     cites = res["cited_section_ids"]
     assert 1 <= len(cites) <= 2, (case_id, cites)
     assert all(cid in SECTIONS for cid in cites), (case_id, cites)
-    assert expected["cite_any"].intersection(cites), (case_id, cites, expected["cite_any"])
+    assert expected["cite_any"].intersection(cites), (
+        case_id,
+        cites,
+        expected["cite_any"],
+    )
 
     # Retrieval failure must never suppress an existing danger escalation.
     if expected["escalate"]:
+
         class _FailingRet:
             by_id = SECTIONS
 
             def search(self, *_a, **_kw):
-                raise RuntimeError("Retriever should never be called for Gate 1 escalations")
+                raise RuntimeError(
+                    "Retriever should never be called for Gate 1 escalations"
+                )
 
-        fail_safe_bot = Assistant(retriever=_FailingRet(), answerer=Answerer(llm=_CountingLLM()))
+        fail_safe_bot = Assistant(
+            retriever=_FailingRet(), answerer=Answerer(llm=_CountingLLM())
+        )
         esc_res = fail_safe_bot.ask(question)
         assert esc_res["escalate"] is True and esc_res["urgency"] == expected["urgency"]
 

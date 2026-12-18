@@ -24,15 +24,21 @@ def parse_protocols(folder: Path = DATA / "protocols") -> list[dict[str, Any]]:
                 group_id, group_title, cur = m.group(1), m.group(2).strip(), None
                 continue
             if m := LEAF.match(line):
-                cur = {"id": m.group(1), "group_id": group_id, "group_title": group_title,
-                       "doc": path.stem, "title": m.group(2).strip(), "lines": []}
+                cur = {
+                    "id": m.group(1),
+                    "group_id": group_id,
+                    "group_title": group_title,
+                    "doc": path.stem,
+                    "title": m.group(2).strip(),
+                    "lines": [],
+                }
                 sections.append(cur)
                 continue
             if cur is not None:
                 cur["lines"].append(line)
     for s in sections:
         s["text"] = "\n".join(s.pop("lines")).strip()
-        src = s["title"] + "\n" + s["text"]                     # headings hold local words too
+        src = s["title"] + "\n" + s["text"]  # headings hold local words too
         terms = {(a or b).strip() for a, b in ITALIC.findall(src)}
         terms |= {x.strip(" *_") for x in BRACKET.findall(src)}
         s["local_terms"] = sorted(terms)
@@ -58,6 +64,8 @@ def table_to_sentences(text: str) -> str:
 
 
 def index_text(s: dict[str, Any], expansions: str = "") -> str:
-    return (f"{s['id']} {s['group_title']} – {s['title']}\n"
-            f"{table_to_sentences(s['text'])}\n"
-            f"Local terms: {', '.join(s['local_terms'])} {expansions}")
+    return (
+        f"{s['id']} {s['group_title']} – {s['title']}\n"
+        f"{table_to_sentences(s['text'])}\n"
+        f"Local terms: {', '.join(s['local_terms'])} {expansions}"
+    )

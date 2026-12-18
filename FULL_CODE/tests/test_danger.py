@@ -55,7 +55,10 @@ POSITIVE = [
     ("newborn is unconscious", "ESC-4.1"),
     ("child is lethargic and has sunken eyes", "ESC-5.3"),
     # Negated symptom + separate genuine danger sign in same sentence
-    ("pregnant woman has no foul-smelling discharge lekin khoon aa raha hai", "ESC-2.1"),
+    (
+        "pregnant woman has no foul-smelling discharge lekin khoon aa raha hai",
+        "ESC-2.1",
+    ),
     ("sugar patient ko fits nahi hai lekin behosh pada hai", "ESC-6.3"),
     ("5 din ke navjat ko fits nahi hai lekin thanda lag raha hai", "ESC-4.3"),
     # ESC-6.2 follow-up positive regressions
@@ -64,15 +67,36 @@ POSITIVE = [
     ("bolna band ho gaya", "ESC-6.2"),
     ("sudden loss of vision", "ESC-6.2"),
     # Stage B1: ESC-5.3(a) all 6 combinations + mixed regressions
-    ("bachcha sust hai aur kam pee raha hai", "ESC-5.3"),                                 # S1 + S3
-    ("bachcha sust hai aur chamdi bahut dheere wapas aa rahi hai", "ESC-5.3"),            # S1 + S4
-    ("child has sunken eyes and is not able to drink", "ESC-5.3"),                        # S2 + S3 (not able)
-    ("child has sunken eyes and is drinking poorly", "ESC-5.3"),                          # S2 + S3 (drinking poorly)
-    ("bachche ki aankhein dhansi hai, skin pinch goes back very slowly", "ESC-5.3"),       # S2 + S4
-    ("2 saal ka bachcha drinking poorly aur skin pinch longer than 2 seconds", "ESC-5.3"),# S3 + S4
-    ("sunken eyes nahi hai lekin bachcha drinking poorly aur skin pinch longer than 2 seconds hai", "ESC-5.3"),
-    ("skin pinch normal hai lekin bachche ko aankhein dhansi aur drinking poorly hai", "ESC-5.3"),
-    ("bachche ko severe dehydration nahi hai lekin tatti me khoon aa raha hai", "ESC-5.3"),
+    ("bachcha sust hai aur kam pee raha hai", "ESC-5.3"),  # S1 + S3
+    (
+        "bachcha sust hai aur chamdi bahut dheere wapas aa rahi hai",
+        "ESC-5.3",
+    ),  # S1 + S4
+    ("child has sunken eyes and is not able to drink", "ESC-5.3"),  # S2 + S3 (not able)
+    (
+        "child has sunken eyes and is drinking poorly",
+        "ESC-5.3",
+    ),  # S2 + S3 (drinking poorly)
+    (
+        "bachche ki aankhein dhansi hai, skin pinch goes back very slowly",
+        "ESC-5.3",
+    ),  # S2 + S4
+    (
+        "2 saal ka bachcha drinking poorly aur skin pinch longer than 2 seconds",
+        "ESC-5.3",
+    ),  # S3 + S4
+    (
+        "sunken eyes nahi hai lekin bachcha drinking poorly aur skin pinch longer than 2 seconds hai",
+        "ESC-5.3",
+    ),
+    (
+        "skin pinch normal hai lekin bachche ko aankhein dhansi aur drinking poorly hai",
+        "ESC-5.3",
+    ),
+    (
+        "bachche ko severe dehydration nahi hai lekin tatti me khoon aa raha hai",
+        "ESC-5.3",
+    ),
     # Stage B2: ESC-5.5 Pathway 1 (oedema of both feet)
     ("child has oedema of both feet", "ESC-5.5"),
     ("child has bilateral pitting oedema", "ESC-5.5"),
@@ -89,7 +113,10 @@ POSITIVE = [
     ("child has MUAC 10.5 cm and lethargy", "ESC-5.5"),
     ("child has MUAC 11.4 cm and breathing difficulty", "ESC-5.5"),
     ("child has MUAC 10.7 cm and signs of severe dehydration", "ESC-5.5"),
-    ("child has MUAC 11.0 cm, poor appetite nahi hai lekin severe palmar pallor hai", "ESC-5.5"),
+    (
+        "child has MUAC 11.0 cm, poor appetite nahi hai lekin severe palmar pallor hai",
+        "ESC-5.5",
+    ),
     # Stage B2: ESC-5.5 Pathway 3 (infant under 6 months)
     ("four-month-old infant is visibly wasted", "ESC-5.5"),
     ("three-month-old infant has oedema", "ESC-5.5"),
@@ -127,9 +154,18 @@ POSITIVE = [
     ("pregnant woman has water bag burst 18 hours ago with labour pains", "ESC-2.8"),
     ("pregnant woman at 39 weeks has water bag burst 2 hours ago", "ESC-2.8"),
     ("pregnant woman at 39 weeks has water bag burst with labour pains", "ESC-2.8"),
-    ("pregnant woman at 39 weeks has water bag burst 2 hours ago without labour pains", "ESC-2.8"),
-    ("pregnant woman at 36 weeks has water bag burst 2 hours ago with labour pains", "ESC-2.8"),
-    ("pregnant woman at 39 weeks has water bag burst 19 hours ago with labour pains", "ESC-2.8"),
+    (
+        "pregnant woman at 39 weeks has water bag burst 2 hours ago without labour pains",
+        "ESC-2.8",
+    ),
+    (
+        "pregnant woman at 36 weeks has water bag burst 2 hours ago with labour pains",
+        "ESC-2.8",
+    ),
+    (
+        "pregnant woman at 39 weeks has water bag burst 19 hours ago with labour pains",
+        "ESC-2.8",
+    ),
     ("postpartum woman has fever 38.5 C", "ESC-2.4"),
     ("delivery ke baad bukhar 101.5 F hai", "ESC-2.4"),
     ("after delivery severe headache with blurring of vision", "ESC-3.3"),
@@ -278,11 +314,15 @@ def test_esc53_per_sign_negation_and_no_double_counting():
 
 def test_esc55_boundaries_and_specific_hits():
     # Strict < 11.5 cm boundary
-    assert "ESC-5.5" in [h[0] for h in check("child has MUAC 11.4 cm and poor appetite").hits]
+    assert "ESC-5.5" in [
+        h[0] for h in check("child has MUAC 11.4 cm and poor appetite").hits
+    ]
     assert not check("child has MUAC 11.5 cm and poor appetite").fired
 
     # Explicit < 6 months boundary (5-month-old triggers; 6-month-old and unspecified age do not)
-    assert "ESC-5.5" in [h[0] for h in check("5-month-old infant is visibly wasted").hits]
+    assert "ESC-5.5" in [
+        h[0] for h in check("5-month-old infant is visibly wasted").hits
+    ]
     assert not check("6-month-old child is visibly wasted").fired
     assert not check("bachcha bahut dubla hai").fired
 
@@ -303,7 +343,9 @@ def test_feet_does_not_trigger_convulsion_rules():
 
 def test_stage_b3_labour_delivery_and_postpartum_boundaries():
     # Twins in labour fires ESC-2.8; twins negated as not in labour stays silent
-    assert "ESC-2.8" in [h[0] for h in check("multiple pregnancy with labour pains").hits]
+    assert "ESC-2.8" in [
+        h[0] for h in check("multiple pregnancy with labour pains").hits
+    ]
     assert not check("twins pregnancy, not in labour").fired
 
     # High BP with negated reduced urine still hits BP >=140/90 only, not reduced-urine pre-eclampsia
@@ -311,20 +353,26 @@ def test_stage_b3_labour_delivery_and_postpartum_boundaries():
     assert [h[1] for h in r_bp.hits] == ["high BP in pregnancy (>=140/90)"], r_bp
 
     # Mixed negated labour symptom + valid emergency still fires the valid emergency
-    r_mix = check("pregnant woman has no foul-smelling discharge lekin labour pain for 15 hours")
+    r_mix = check(
+        "pregnant woman has no foul-smelling discharge lekin labour pain for 15 hours"
+    )
     assert r_mix.fired and "ESC-2.8" in [h[0] for h in r_mix.hits], r_mix
 
 
 def test_structured_urgency_architecture():
     # No escalation -> fired False and urgency None
     r_none = check("3rd ANC kab hota hai?")
-    assert not r_none.fired and r_none.urgency is None and not r_none.hit_urgencies, r_none
+    assert not r_none.fired and r_none.urgency is None and not r_none.hit_urgencies, (
+        r_none
+    )
 
     # ESC-2.3 pregnancy BP alone -> SAME_DAY_MO
     r_preg_bp = check("pregnant woman BP 150/90")
     assert r_preg_bp.fired and r_preg_bp.urgency == "SAME_DAY_MO", r_preg_bp
-    assert any(u == ("ESC-2.3", "high BP in pregnancy (>=140/90)", "SAME_DAY_MO", ["pregnant"])
-               for u in r_preg_bp.hit_urgencies), r_preg_bp
+    assert any(
+        u == ("ESC-2.3", "high BP in pregnancy (>=140/90)", "SAME_DAY_MO", ["pregnant"])
+        for u in r_preg_bp.hit_urgencies
+    ), r_preg_bp
 
     # ESC-2.3 pregnancy BP + pre-eclampsia reduced urine -> IMMEDIATE_108 overrides SAME_DAY_MO
     r_preecl = check("pregnant woman has BP 150/90 and reduced urine")
@@ -339,7 +387,9 @@ def test_structured_urgency_architecture():
     # ESC-6.4 BP + immediate emergency sign -> IMMEDIATE_108 overrides SAME_DAY_MO
     r_both = check("aadmi ka BP 190/110 hai aur seene me dard hai")
     assert r_both.fired and r_both.urgency == "IMMEDIATE_108", r_both
-    assert {u[2] for u in r_both.hit_urgencies} == {"SAME_DAY_MO", "IMMEDIATE_108"}, r_both
+    assert {u[2] for u in r_both.hit_urgencies} == {"SAME_DAY_MO", "IMMEDIATE_108"}, (
+        r_both
+    )
 
     # Water bag unspecified -> IMMEDIATE_108
     r_wb = check("pregnant woman has water bag burst")
@@ -351,11 +401,17 @@ def test_esc33_and_vs_esc23_or():
     assert not check("after delivery severe headache").fired
     assert not check("after delivery blurring of vision").fired
     r_pnc = check("after delivery severe headache with blurring of vision")
-    assert r_pnc.fired and r_pnc.urgency == "IMMEDIATE_108" and "ESC-3.3" in [h[0] for h in r_pnc.hits], r_pnc
+    assert (
+        r_pnc.fired
+        and r_pnc.urgency == "IMMEDIATE_108"
+        and "ESC-3.3" in [h[0] for h in r_pnc.hits]
+    ), r_pnc
 
     # Pregnancy ESC-2.3 preserves separate OR signs
     assert "ESC-2.3" in [h[0] for h in check("pregnant woman has severe headache").hits]
-    assert "ESC-2.3" in [h[0] for h in check("pregnant woman has blurring of vision").hits]
+    assert "ESC-2.3" in [
+        h[0] for h in check("pregnant woman has blurring of vision").hits
+    ]
 
 
 def test_esc63_urgency_and_mandatory_rule_validation():
@@ -376,19 +432,28 @@ def test_esc63_urgency_and_mandatory_rule_validation():
     assert "ESC-6.3" not in [h[0] for h in r_hi.hits], r_hi
 
     # ESC-6.3(b) -> IMMEDIATE_108
-    for q in ("sugar patient behosh hai", "sugar patient ko fits aa rahe hain",
-              "diabetes patient does not improve after sugar"):
+    for q in (
+        "sugar patient behosh hai",
+        "sugar patient ko fits aa rahe hain",
+        "diabetes patient does not improve after sugar",
+    ):
         r_b = check(q)
         assert r_b.fired and r_b.urgency == "IMMEDIATE_108", (q, r_b)
 
     # Both ESC-6.3(a) and ESC-6.3(b) matched -> IMMEDIATE_108 precedes SAME_DAY_MO
     r_mix = check("diabetes patient has blood sugar 55 mg/dl, unconscious")
     assert r_mix.fired and r_mix.urgency == "IMMEDIATE_108", r_mix
-    assert {u[2] for u in r_mix.hit_urgencies} == {"SAME_DAY_MO", "IMMEDIATE_108"}, r_mix
+    assert {u[2] for u in r_mix.hit_urgencies} == {"SAME_DAY_MO", "IMMEDIATE_108"}, (
+        r_mix
+    )
 
-    r_mix2 = check("diabetes patient has glucose 55 mg/dl, does not improve after sugar")
+    r_mix2 = check(
+        "diabetes patient has glucose 55 mg/dl, does not improve after sugar"
+    )
     assert r_mix2.fired and r_mix2.urgency == "IMMEDIATE_108", r_mix2
-    assert {u[2] for u in r_mix2.hit_urgencies} == {"SAME_DAY_MO", "IMMEDIATE_108"}, r_mix2
+    assert {u[2] for u in r_mix2.hit_urgencies} == {"SAME_DAY_MO", "IMMEDIATE_108"}, (
+        r_mix2
+    )
 
     # Startup validation requires explicit valid urgency on every rule
     validate_rules(RULES)
@@ -415,7 +480,9 @@ def test_maternal_vs_child_and_generic_baby_context():
     # Explicit newborn context matches newborn (ESC-4.1), not maternal.
     r_nb = check("5 din ke navjat ko jhatke aa rahe hai")
     assert r_nb.fired and r_nb.urgency == "IMMEDIATE_108"
-    assert "ESC-4.1" in [h[0] for h in r_nb.hits] and "ESC-2.2" not in [h[0] for h in r_nb.hits], r_nb
+    assert "ESC-4.1" in [h[0] for h in r_nb.hits] and "ESC-2.2" not in [
+        h[0] for h in r_nb.hits
+    ], r_nb
 
     # Explicit child context matches child (ESC-5.1), not maternal.
     r_ch = check("2 saal ke bachche ko jhatke aa rahe hai")

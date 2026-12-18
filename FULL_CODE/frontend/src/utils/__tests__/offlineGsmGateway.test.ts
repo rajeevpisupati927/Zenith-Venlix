@@ -12,11 +12,11 @@ describe('Offline BLE-Only GSM Gateway Client & Simulated Transport', () => {
     vi.unstubAllGlobals();
   });
 
-  it('uses hospital number 6304088189, makes ZERO network/API calls, and emits all lifecycle states', async () => {
+  it('uses fake test hospital number 0000000000, refuses empty default, makes ZERO network/API calls, and emits all lifecycle states', async () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal('fetch', fetchSpy);
 
-    expect(SAMPLE_HOSPITAL_PHONE).toBe('6304088189');
+    expect(SAMPLE_HOSPITAL_PHONE).toBe('');
     const transport = new SimulatedBleGsmGatewayTransport({
       connected: false,
       simReady: true,
@@ -33,11 +33,25 @@ describe('Offline BLE-Only GSM Gateway Client & Simulated Transport', () => {
     expect(scanStates).toEqual(['Scanning', 'Connecting', 'Connected']);
     expect(connectedStatus.uiState).toBe('Connected');
 
+    const missingRes = await client.sendEmergencyCall({
+      requestId: 'ble-req-missing',
+      userInitiated: true,
+      caseInput: {
+        patientName: 'Sita Devi',
+        village: 'Belwadi Tola',
+        sectionIds: ['ESC-2.1'],
+        language: 'english',
+      },
+    });
+    expect(missingRes.status).toBe('rejected');
+    expect(missingRes.uiMessage).toContain('Set the hospital number in Settings');
+
     const updates: AutomatedCallUiUpdate[] = [];
     const res = await client.sendEmergencyCall(
       {
         requestId: 'ble-req-1',
         userInitiated: true,
+        hospitalNumber: '0000000000',
         caseInput: {
           patientName: 'Sita Devi',
           village: 'Belwadi Tola',
@@ -64,6 +78,7 @@ describe('Offline BLE-Only GSM Gateway Client & Simulated Transport', () => {
     await client.sendEmergencyCall({
       requestId: 'ble-req-1',
       userInitiated: true,
+      hospitalNumber: '0000000000',
       caseInput: { village: 'Belwadi Tola', sectionIds: ['ESC-2.1'], language: 'english' },
     });
     expect(transport.callsPlaced).toBe(1);
@@ -79,6 +94,7 @@ describe('Offline BLE-Only GSM Gateway Client & Simulated Transport', () => {
     const lost = await client.sendEmergencyCall({
       requestId: 'ble-lost',
       userInitiated: true,
+      hospitalNumber: '0000000000',
       caseInput: { village: 'Amrapur', sectionIds: ['ESC-2.2'], language: 'telugu_script' },
     });
     expect(lost.status).toBe('offline_unreachable');
@@ -93,6 +109,7 @@ describe('Offline BLE-Only GSM Gateway Client & Simulated Transport', () => {
     const noSim = await client.sendEmergencyCall({
       requestId: 'ble-nosim',
       userInitiated: true,
+      hospitalNumber: '0000000000',
       caseInput: { village: 'Amrapur', sectionIds: ['ESC-2.2'], language: 'telugu_script' },
     });
     expect(noSim.status).toBe('network_failure');
@@ -106,6 +123,7 @@ describe('Offline BLE-Only GSM Gateway Client & Simulated Transport', () => {
     const noNet = await client.sendEmergencyCall({
       requestId: 'ble-nonet',
       userInitiated: true,
+      hospitalNumber: '0000000000',
       caseInput: { village: 'Amrapur', sectionIds: ['ESC-2.2'], language: 'telugu_script' },
     });
     expect(noNet.uiMessage).toContain('Network Unavailable');
@@ -117,6 +135,7 @@ describe('Offline BLE-Only GSM Gateway Client & Simulated Transport', () => {
     const playFail = await client.sendEmergencyCall({
       requestId: 'ble-playfail',
       userInitiated: true,
+      hospitalNumber: '0000000000',
       caseInput: { village: 'Amrapur', sectionIds: ['ESC-2.2'], language: 'telugu_script' },
     });
     expect(playFail.playbackConfirmed).toBe(false);
@@ -128,6 +147,7 @@ describe('Offline BLE-Only GSM Gateway Client & Simulated Transport', () => {
     const busy = await client.sendEmergencyCall({
       requestId: 'ble-busy',
       userInitiated: true,
+      hospitalNumber: '0000000000',
       caseInput: { village: 'Amrapur', sectionIds: ['ESC-2.2'], language: 'telugu_script' },
     });
     expect(busy.status).toBe('busy');

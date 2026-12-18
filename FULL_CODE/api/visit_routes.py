@@ -166,8 +166,18 @@ class MemberDetailOut(BaseModel):
 
 
 class AshaLoginRequest(BaseModel):
-    asha_id: str = Field(..., min_length=2, max_length=32, description="ASHA ID from ashas.csv, e.g. ASHA-096P")
-    asha_name: str = Field(..., min_length=2, max_length=100, description="ASHA Name from ashas.csv, e.g. Sunaina Devi")
+    asha_id: str = Field(
+        ...,
+        min_length=2,
+        max_length=32,
+        description="ASHA ID from ashas.csv, e.g. ASHA-096P",
+    )
+    asha_name: str = Field(
+        ...,
+        min_length=2,
+        max_length=100,
+        description="ASHA Name from ashas.csv, e.g. Sunaina Devi",
+    )
 
 
 class AuthenticatedUserOut(BaseModel):
@@ -200,7 +210,9 @@ def get_service() -> VisitDataService:
 def login_asha(payload: AshaLoginRequest) -> AshaLoginOut:
     svc = get_service()
     try:
-        res = svc.authenticate_asha(asha_id=payload.asha_id, asha_name=payload.asha_name)
+        res = svc.authenticate_asha(
+            asha_id=payload.asha_id, asha_name=payload.asha_name
+        )
     except AuthenticationError as exc:
         raise HTTPException(status_code=401, detail=str(exc)) from exc
     return AshaLoginOut(**res)
@@ -215,7 +227,9 @@ def data_health() -> DataHealthOut:
 def list_ashas() -> AshaListOut:
     svc = get_service()
     ashas = svc.list_ashas()
-    return AshaListOut(reference_date=svc.health()["reference_date"], total=len(ashas), ashas=ashas)
+    return AshaListOut(
+        reference_date=svc.health()["reference_date"], total=len(ashas), ashas=ashas
+    )
 
 
 @router.get(
@@ -224,14 +238,24 @@ def list_ashas() -> AshaListOut:
     responses={400: {"model": ErrorDetail}, 404: {"model": ErrorDetail}},
 )
 def get_visit_list(
-    asha_id: str = Query(..., min_length=2, max_length=32, description="ASHA worker ID, e.g. ASHA-096P"),
-    priority: Optional[int] = Query(None, description="Optional priority filter: 1, 2, or 3"),
-    status: Optional[str] = Query(None, description="Optional status filter: overdue, due_today, or due_this_week"),
-    village: Optional[str] = Query(None, min_length=1, max_length=64, description="Optional village filter"),
+    asha_id: str = Query(
+        ..., min_length=2, max_length=32, description="ASHA worker ID, e.g. ASHA-096P"
+    ),
+    priority: Optional[int] = Query(
+        None, description="Optional priority filter: 1, 2, or 3"
+    ),
+    status: Optional[str] = Query(
+        None, description="Optional status filter: overdue, due_today, or due_this_week"
+    ),
+    village: Optional[str] = Query(
+        None, min_length=1, max_length=64, description="Optional village filter"
+    ),
 ) -> VisitListOut:
     svc = get_service()
     try:
-        res = svc.get_visit_list_for_asha(asha_id=asha_id, priority=priority, status=status, village=village)
+        res = svc.get_visit_list_for_asha(
+            asha_id=asha_id, priority=priority, status=status, village=village
+        )
     except ResourceNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except InvalidFilterError as exc:
@@ -253,7 +277,9 @@ def list_households(
         rows = svc.list_households(asha_id=asha_id, village=village)
     except ResourceNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    return HouseholdListOut(reference_date=svc.health()["reference_date"], total=len(rows), households=rows)
+    return HouseholdListOut(
+        reference_date=svc.health()["reference_date"], total=len(rows), households=rows
+    )
 
 
 @router.get(
@@ -393,11 +419,15 @@ def get_sync_store() -> ServerSyncStore:
 def issue_sync_token(payload: AshaLoginRequest) -> SyncTokenOut:
     svc = get_service()
     try:
-        auth_res = svc.authenticate_asha(asha_id=payload.asha_id, asha_name=payload.asha_name)
+        auth_res = svc.authenticate_asha(
+            asha_id=payload.asha_id, asha_name=payload.asha_name
+        )
     except AuthenticationError as exc:
         raise HTTPException(status_code=401, detail=str(exc)) from exc
     user = auth_res["user"]
-    tok = get_sync_store().issue_sync_token(asha_id=user["asha_id"], asha_name=user["display_name"])
+    tok = get_sync_store().issue_sync_token(
+        asha_id=user["asha_id"], asha_name=user["display_name"]
+    )
     return SyncTokenOut(**tok)
 
 
@@ -441,7 +471,10 @@ def get_sync_status(
         raise HTTPException(status_code=401, detail=str(exc)) from exc
 
     if str(claims["sub"]) != asha_id.strip():
-        raise HTTPException(status_code=403, detail="Authenticated ASHA cannot query another ASHA's sync state.")
+        raise HTTPException(
+            status_code=403,
+            detail="Authenticated ASHA cannot query another ASHA's sync state.",
+        )
     return SyncServerSummaryOut(**store.get_asha_sync_summary(asha_id.strip()))
 
 
@@ -477,7 +510,12 @@ def get_followup_tasks(
 
 @router.post(
     "/followup-tasks",
-    responses={400: {"model": ErrorDetail}, 401: {"model": ErrorDetail}, 403: {"model": ErrorDetail}, 404: {"model": ErrorDetail}},
+    responses={
+        400: {"model": ErrorDetail},
+        401: {"model": ErrorDetail},
+        403: {"model": ErrorDetail},
+        404: {"model": ErrorDetail},
+    },
 )
 def create_followup_task(
     payload: FollowupTaskCreateIn,
@@ -505,7 +543,12 @@ def create_followup_task(
 
 @router.post(
     "/followup-tasks/{task_id}/reschedule",
-    responses={400: {"model": ErrorDetail}, 401: {"model": ErrorDetail}, 403: {"model": ErrorDetail}, 404: {"model": ErrorDetail}},
+    responses={
+        400: {"model": ErrorDetail},
+        401: {"model": ErrorDetail},
+        403: {"model": ErrorDetail},
+        404: {"model": ErrorDetail},
+    },
 )
 def reschedule_followup_task(
     payload: FollowupTaskRescheduleIn,
@@ -531,7 +574,12 @@ def reschedule_followup_task(
 
 @router.post(
     "/followup-tasks/{task_id}/complete",
-    responses={400: {"model": ErrorDetail}, 401: {"model": ErrorDetail}, 403: {"model": ErrorDetail}, 404: {"model": ErrorDetail}},
+    responses={
+        400: {"model": ErrorDetail},
+        401: {"model": ErrorDetail},
+        403: {"model": ErrorDetail},
+        404: {"model": ErrorDetail},
+    },
 )
 def complete_followup_task(
     task_id: str = ApiPath(..., min_length=3, max_length=128),
@@ -555,7 +603,11 @@ def complete_followup_task(
 @router.get(
     "/households/{household_id}/timeline",
     response_model=TimelineOut,
-    responses={401: {"model": ErrorDetail}, 403: {"model": ErrorDetail}, 404: {"model": ErrorDetail}},
+    responses={
+        401: {"model": ErrorDetail},
+        403: {"model": ErrorDetail},
+        404: {"model": ErrorDetail},
+    },
 )
 def get_household_timeline(
     household_id: str = ApiPath(..., min_length=2, max_length=32),
@@ -572,13 +624,23 @@ def get_household_timeline(
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except ResourceNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    return TimelineOut(household_id=household_id.strip(), member_id=None, total=len(events), events=events)
+    return TimelineOut(
+        household_id=household_id.strip(),
+        member_id=None,
+        total=len(events),
+        events=events,
+    )
 
 
 @router.get(
     "/members/{member_id}/timeline",
     response_model=TimelineOut,
-    responses={400: {"model": ErrorDetail}, 401: {"model": ErrorDetail}, 403: {"model": ErrorDetail}, 404: {"model": ErrorDetail}},
+    responses={
+        400: {"model": ErrorDetail},
+        401: {"model": ErrorDetail},
+        403: {"model": ErrorDetail},
+        404: {"model": ErrorDetail},
+    },
 )
 def get_member_timeline(
     member_id: str = ApiPath(..., min_length=2, max_length=32),
@@ -601,12 +663,18 @@ def get_member_timeline(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return TimelineOut(household_id=hid, member_id=member_id.strip(), total=len(events), events=events)
+    return TimelineOut(
+        household_id=hid, member_id=member_id.strip(), total=len(events), events=events
+    )
 
 
 @router.get(
     "/households/{household_id}/verified-observations",
-    responses={401: {"model": ErrorDetail}, 403: {"model": ErrorDetail}, 404: {"model": ErrorDetail}},
+    responses={
+        401: {"model": ErrorDetail},
+        403: {"model": ErrorDetail},
+        404: {"model": ErrorDetail},
+    },
 )
 def list_household_verified_observations(
     household_id: str = ApiPath(..., min_length=2, max_length=32),
@@ -619,8 +687,13 @@ def list_household_verified_observations(
     except ResourceNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     if hh["household"]["asha_id"] != asha_id:
-        raise HTTPException(status_code=403, detail="Authenticated ASHA cannot query another ASHA's household.")
-    items = get_sync_store().list_verified_observations(asha_id=asha_id, household_id=household_id.strip())
+        raise HTTPException(
+            status_code=403,
+            detail="Authenticated ASHA cannot query another ASHA's household.",
+        )
+    items = get_sync_store().list_verified_observations(
+        asha_id=asha_id, household_id=household_id.strip()
+    )
     return {
         "household_id": household_id.strip(),
         "total": len(items),

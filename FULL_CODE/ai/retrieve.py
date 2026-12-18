@@ -3,6 +3,7 @@
 Validates index presence, vector count, and embedding dimension before search.
 Uses reciprocal rank fusion (RRF) deterministically and removes duplicate section IDs.
 """
+
 from __future__ import annotations
 
 import json
@@ -42,9 +43,13 @@ class Retriever:
         sec_path = idx_dir / "sections.json"
         faiss_path = idx_dir / "faiss.index"
         if not sec_path.exists():
-            raise FileNotFoundError(f"Missing sections metadata: {sec_path}. Run `python -m ai.build_index` first.")
+            raise FileNotFoundError(
+                f"Missing sections metadata: {sec_path}. Run `python -m ai.build_index` first."
+            )
         if not faiss_path.exists():
-            raise FileNotFoundError(f"Missing FAISS index: {faiss_path}. Run `python -m ai.build_index` first.")
+            raise FileNotFoundError(
+                f"Missing FAISS index: {faiss_path}. Run `python -m ai.build_index` first."
+            )
 
         self.secs = json.loads(sec_path.read_text(encoding="utf-8"))
         if not self.secs:
@@ -116,7 +121,9 @@ class Retriever:
         fused = 0.65 * bm_norm + 0.35 * cos_norm + 0.25 * rare_norm
 
         # Deterministic sort: highest hybrid score, then highest cosine, then section index
-        ordered = sorted(range(n_secs), key=lambda i: (-float(fused[i]), -float(cos_vec[i]), i))
+        ordered = sorted(
+            range(n_secs), key=lambda i: (-float(fused[i]), -float(cos_vec[i]), i)
+        )
         results: list[RetrievalResult] = []
         seen_ids: set[str] = set()
         for idx in ordered:

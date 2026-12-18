@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useAI } from '../../hooks/useAI';
 import { useKeyboardOpen } from '../../hooks/useKeyboardOpen';
-import { SAMPLE_HOSPITAL_PHONE } from '../../config/emergencyContacts';
+import { getConfiguredHospitalPhone, HOSPITAL_PHONE_MISSING_LABEL } from '../../config/emergencyContacts';
 import { aiService } from '../../services/ai/aiService';
 import {
   CallPermissionStatus,
@@ -349,7 +349,7 @@ export const AIAssistantPage: React.FC = () => {
               </Button>
             }
           >
-            Allow Phone permission once for one-tap emergency calling ({SAMPLE_HOSPITAL_PHONE} Sample).
+            Allow Phone permission once for one-tap emergency calling ({getConfiguredHospitalPhone() || HOSPITAL_PHONE_MISSING_LABEL}).
           </Banner>
         )}
 

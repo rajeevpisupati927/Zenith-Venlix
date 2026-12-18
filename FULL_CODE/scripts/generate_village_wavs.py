@@ -3,6 +3,7 @@
 Usage (from FULL_CODE/):
     python -m scripts.generate_village_wavs
 """
+
 from __future__ import annotations
 
 import subprocess
@@ -10,12 +11,30 @@ import wave
 from pathlib import Path
 
 VILLAGE_WAV_MESSAGES: dict[str, tuple[str, str]] = {
-    "amrapur": ("Amrapur", "It's an emergency in Amrapur village. Immediate assistance is required."),
-    "belwadi_tola": ("Belwadi Tola", "It's an emergency in Belwadi Tola village. Immediate assistance is required."),
-    "kesarganj": ("Kesarganj", "It's an emergency in Kesarganj village. Immediate assistance is required."),
-    "dhanpura": ("Dhanpura", "It's an emergency in Dhanpura village. Immediate assistance is required."),
-    "navagaon_khurd": ("Navagaon Khurd", "It's an emergency in Navagaon Khurd village. Immediate assistance is required."),
-    "sitapahari": ("Sitapahari", "It's an emergency in Sitapahari village. Immediate assistance is required."),
+    "amrapur": (
+        "Amrapur",
+        "It's an emergency in Amrapur village. Immediate assistance is required.",
+    ),
+    "belwadi_tola": (
+        "Belwadi Tola",
+        "It's an emergency in Belwadi Tola village. Immediate assistance is required.",
+    ),
+    "kesarganj": (
+        "Kesarganj",
+        "It's an emergency in Kesarganj village. Immediate assistance is required.",
+    ),
+    "dhanpura": (
+        "Dhanpura",
+        "It's an emergency in Dhanpura village. Immediate assistance is required.",
+    ),
+    "navagaon_khurd": (
+        "Navagaon Khurd",
+        "It's an emergency in Navagaon Khurd village. Immediate assistance is required.",
+    ),
+    "sitapahari": (
+        "Sitapahari",
+        "It's an emergency in Sitapahari village. Immediate assistance is required.",
+    ),
 }
 
 OUT_DIR = Path(__file__).resolve().parents[1] / "api" / "audio" / "villages"

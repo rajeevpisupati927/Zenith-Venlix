@@ -6,7 +6,7 @@
  *   populated strictly from verified patient/household/ASHA fields (never inventing clinical data).
  */
 
-import { normalizeDialablePhone, SAMPLE_EMERGENCY_SMS_RECIPIENT } from '../config/emergencyContacts';
+import { getConfiguredHospitalPhone, normalizeDialablePhone } from '../config/emergencyContacts';
 
 export const MAX_REFERRAL_SMS_CHARS = 160;
 
@@ -281,7 +281,7 @@ export function buildSmsLaunchUri(body: string, recipient = ''): string {
 
 export function buildEmergencySmsLaunchUri(
   body: string,
-  recipient: string = SAMPLE_EMERGENCY_SMS_RECIPIENT,
+  recipient: string = getConfiguredHospitalPhone(),
 ): string {
   const cleanRecipient = normalizeDialablePhone(recipient);
   const encodedBody = encodeURIComponent(body);

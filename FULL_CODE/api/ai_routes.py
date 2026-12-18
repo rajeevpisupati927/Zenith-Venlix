@@ -3,6 +3,7 @@
 Provides `/v1/health`, `/v1/ask`, and `/v1/sections/{sid}` over the 6-gate offline RAG pipeline
 with multilingual preprocessing and response localization (`api/multilingual.py`).
 """
+
 from __future__ import annotations
 
 import os
@@ -35,14 +36,18 @@ _ASK_LOCK = threading.Lock()
 
 class AskIn(BaseModel):
     question: Optional[str] = Field(default=None, description="Standard question field")
-    question_text: Optional[str] = Field(default=None, description="Frontend AIAskRequest question field")
+    question_text: Optional[str] = Field(
+        default=None, description="Frontend AIAskRequest question field"
+    )
     member_id: Optional[str] = Field(default=None, max_length=64)
 
     @model_validator(mode="after")
     def _validate_question(self) -> "AskIn":
         raw = self.question_text if self.question_text is not None else self.question
         if raw is None or not raw.strip():
-            raise ValueError("Provide a non-empty 'question' or 'question_text' (2 to 1000 characters).")
+            raise ValueError(
+                "Provide a non-empty 'question' or 'question_text' (2 to 1000 characters)."
+            )
         trimmed = raw.strip()
         if len(trimmed) < 2 or len(trimmed) > 1000:
             raise ValueError("Question length must be between 2 and 1000 characters.")
@@ -106,7 +111,9 @@ def get_section_lookup() -> Dict[str, Dict[str, Any]]:
 def get_assistant() -> Assistant:
     """Create and reuse one shared offline Assistant instance across all HTTP requests."""
     main_mod = sys.modules.get("api.main")
-    assistant_cls = getattr(main_mod, "Assistant", Assistant) if main_mod is not None else Assistant
+    assistant_cls = (
+        getattr(main_mod, "Assistant", Assistant) if main_mod is not None else Assistant
+    )
     return assistant_cls(
         use_llm=os.getenv("USE_LLM", "1") == "1",
         require_human_approval=False,
@@ -140,7 +147,9 @@ def _section_lookup(request: Request, bot: Any = None) -> Dict[str, Dict[str, An
 @router.get("/health", response_model=HealthOut)
 def ai_health(request: Request) -> HealthOut:
     sections = get_section_lookup()
-    has_override = request.app.dependency_overrides.get(_ORIGINAL_GET_ASSISTANT) is not None
+    has_override = (
+        request.app.dependency_overrides.get(_ORIGINAL_GET_ASSISTANT) is not None
+    )
     was_monkeypatched = get_assistant is not _ORIGINAL_GET_ASSISTANT
     already_loaded = _ORIGINAL_GET_ASSISTANT.cache_info().currsize > 0
     lazy_mode = os.getenv("H5_LAZY_LOAD", "0") == "1"
@@ -265,7 +274,9 @@ def get_protocol_section(
                 break
 
     if sec is None:
-        raise HTTPException(status_code=404, detail=f"Protocol section '{sid}' not found.")
+        raise HTTPException(
+            status_code=404, detail=f"Protocol section '{sid}' not found."
+        )
 
     sec_id = str(sec.get("id", sid))
     text = str(sec.get("text", ""))

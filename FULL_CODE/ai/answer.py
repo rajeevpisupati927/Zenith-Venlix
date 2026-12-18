@@ -4,6 +4,7 @@ CPU-only, offline, deterministic (temperature=0). Never imports torch or transfo
 never invents clinical thresholds/doses/section IDs, and fails safely on missing
 evidence or model errors.
 """
+
 from __future__ import annotations
 
 import re
@@ -125,7 +126,9 @@ def extractive(question: str, sections: list[Any], max_chars: int = 355) -> str:
     for item in ranked:
         sent = item[3]
         add_len = len(sent) + (1 if chosen_entries else 0)
-        if not chosen_entries or (len(chosen_entries) < 4 and used_len + add_len <= max_chars):
+        if not chosen_entries or (
+            len(chosen_entries) < 4 and used_len + add_len <= max_chars
+        ):
             chosen_entries.append(item)
             used_len += add_len
             if len(chosen_entries) >= 4:
@@ -195,18 +198,28 @@ class Answerer:
         if not self.llm:
             return ""
         secs = [_sec_dict(s) for s in sections[:2]]
-        context = "\n\n".join(f"[{s['id']}] {s['title']}\n{s['text'][:900]}" for s in secs)
+        context = "\n\n".join(
+            f"[{s['id']}] {s['title']}\n{s['text'][:900]}" for s in secs
+        )
         out = self.llm.create_chat_completion(
             messages=[
                 {"role": "system", "content": SYSTEM},
-                {"role": "user", "content": f"Protocol text:\n{context}\n\nQuestion: {question}"},
+                {
+                    "role": "user",
+                    "content": f"Protocol text:\n{context}\n\nQuestion: {question}",
+                },
             ],
             max_tokens=96,
             temperature=0,
         )
         return out["choices"][0]["message"]["content"].strip()
 
-    def answer(self, question: str, sections: list[Any], allow_extractive_on_llm_error: bool = True) -> AnswerOutput:
+    def answer(
+        self,
+        question: str,
+        sections: list[Any],
+        allow_extractive_on_llm_error: bool = True,
+    ) -> AnswerOutput:
         secs = [_sec_dict(s) for s in sections[:MAX_CITATIONS] if _sec_dict(s)["id"]]
         if not secs or not any(s["text"].strip() for s in secs):
             return AnswerOutput(
@@ -294,9 +307,16 @@ class Answerer:
             # Keep base protocol sentence + numbers intact within 400 chars;
             # append extra only if it fits cleanly without slicing mid-number.
             if len(combined) <= MAX_ANSWER_CHARS:
-                return AnswerOutput(text=combined, source_ids=cite, used_llm=True, grounded_ok=True)
+                return AnswerOutput(
+                    text=combined, source_ids=cite, used_llm=True, grounded_ok=True
+                )
             # If extra is concise and grounded itself while core starts, prefer core + cite
-            return AnswerOutput(text=base_text[:MAX_ANSWER_CHARS], source_ids=cite, used_llm=True, grounded_ok=True)
+            return AnswerOutput(
+                text=base_text[:MAX_ANSWER_CHARS],
+                source_ids=cite,
+                used_llm=True,
+                grounded_ok=True,
+            )
 
         # Ungrounded LLM output -> discard LLM text and keep verified extractive protocol sentence.
         return AnswerOutput(

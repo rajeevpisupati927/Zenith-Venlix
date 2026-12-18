@@ -108,7 +108,6 @@ SECTION_SUMMARIES: Dict[str, LangMap] = {
         "tenglish": "JSSK kinda government hospital lo prasavam (caesarean tho saha), mandulu, tests, bhojanam, raktham, free transport mariyu 48 gantala taruvata intiki drop cheyadam free; 1 samvatsaram lopu unna jabbu biddaku kuda ilaj & transport free (ANC-5.3).",
         "telugu_script": "JSSK కింద ప్రభుత్వ ఆసుపత్రిలో ప్రసవం (సిజేరియన్‌తో సహా), మందులు, పరీక్షలు, భోజనం, రక్తం, ఉచిత రవాణా మరియు 48 గంటల తర్వాత ఇంటికి పంపడం పూర్తిగా ఉచితం; 1 ఏడాది లోపు జబ్బు పడిన శిశువుకు కూడా చికిత్స, రవాణా ఉచితం (ANC-5.3).",
     },
-
     # ------------------------------------------------------------------ IMM (11)
     "IMM-1.1": {
         "hinglish": "Chandrapuri mein Budhwar aur Shanivar ko teeka lagta hai. Do doses mein kam se kam 4 hafte ka gap rakhein; der hone par series dobara shuru na karein. Halka bukhar/dast ho to bhi teeka de sakte hain; teeke ke baad 30 minute baithein (IMM-1.1).",
@@ -176,7 +175,6 @@ SECTION_SUMMARIES: Dict[str, LangMap] = {
         "tenglish": "Pregnancy lo Td: Td-1 registration appudu, Td-2 dani taruvata 4 varalaku (36 varala lopu) ivvali. Gatha 3 years lo 2 TT/Td doses unte okka Td-Booster matrame chalu. 2018 nundi TT badulu Td istunnaru (IMM-4.1).",
         "telugu_script": "గర్భధారణలో Td: Td-1 నమోదు సమయంలో, Td-2 దాని తర్వాత 4 వారాలకు (36 వారాల లోపు) ఇవ్వాలి. గత 3 ఏళ్లలో 2 TT/Td డోసులు ఉంటే ఒక Td-Booster మాత్రమే సరిపోతుంది. 2018 నుండి TT బదులు Td ఇస్తున్నారు (IMM-4.1).",
     },
-
     # ------------------------------------------------------------------ ESC (31)
     "ESC-1.1": {
         "hinglish": "Ek bhi danger sign ho to bina der kiye usi din turant refer karein: 108 (emergency) ya 102 (JSSK free transport) call karein, nazdeeki FRU / Chandrapuri District Hospital (newborn ke liye SNCU, SAM ke liye NRC) le jayein, ANM/MO ko phone karein aur MCP card saath le jayein (ESC-1.1).",
@@ -364,7 +362,6 @@ SECTION_SUMMARIES: Dict[str, LangMap] = {
         "tenglish": "BP 180/110 leda ekkuva unte ye samasya lekapoyina ade roju MO ku refer cheyandi (NCD-1.2). Tivra thala noppi, gunde noppi, aayasam leda okavaipu balahinatha unte 108 call chesi ventane refer cheyandi (ESC-6.4).",
         "telugu_script": "BP 180/110 లేదా ఎక్కువ ఉంటే లక్షణాలు లేకపోయినా అదే రోజు MO కి రిఫర్ చేయండి (NCD-1.2). తీవ్ర తలనొప్పి, ఛాతీ నొప్పి, ఆయాసం లేదా ఒకవైపు బలహీనత ఉంటే 108 కి కాల్ చేసి వెంటనే రిఫర్ చేయండి (ESC-6.4).",
     },
-
     # ------------------------------------------------------------------ HBNC (8)
     "HBNC-1.1": {
         "hinglish": "Ghar par delivery mein 7 HBNC visits (Din 1, 3, 7, 14, 21, 28, 42); hospital delivery mein 6 visits (Din 3, 7, 14, 21, 28, 42); caesarean ke baad visits Din 7 se shuru hote hain. Har visit par maa aur shishu dono ki jaanch karein (HBNC-1.1).",
@@ -414,7 +411,6 @@ SECTION_SUMMARIES: Dict[str, LangMap] = {
         "tenglish": "HBNC taruvata ASHA bidda 3rd, 6th, 9th, 12th, 15th nelalalo 5 HBYC home visits chestaru — edugudala, teekalu, 6 nelalu thallipaalu, 6 nelalaku anubandha aaharam, ORS/zinc check cheyadaniki (HBNC-4.1).",
         "telugu_script": "HBNC పూర్తయ్యాక ASHA బిడ్డ 3, 6, 9, 12, 15వ నెలల్లో 5 HBYC గృహ సందర్శనలు చేస్తారు — ఎదుగుదల, టీకాలు, 6 నెలల వరకు కేవలం తల్లిపాలు, 6 నెలలకు అనుబంధ ఆహారం, ORS/జింక్ పరిశీలించడానికి (HBNC-4.1).",
     },
-
     # ------------------------------------------------------------------ NUT (7)
     "NUT-1.1": {
         "hinglish": "6 se 59 mahine ke sabhi bachchon ko MUAC tape se naapein aur dono pairon mein sujan (bilateral pitting oedema) dekhein. 6 mahine se chhote shishu mein MUAC nahi naapte (NUT-2.4). Chandrapuri mein har mahine MUAC check hota hai (NUT-1.1).",
@@ -458,7 +454,6 @@ SECTION_SUMMARIES: Dict[str, LangMap] = {
         "tenglish": "Poshakahaara lopam raakunda: modati 6 nelalu kevalam thallipaalu, 6 nelalaku thallipaalatho paatu anubandha aaharam start chesi, jabbu samayam lo mariyu taruvata extra aaharam ivvandi (NUT-2.5).",
         "telugu_script": "పోషకాహార లోపం నివారణకు: మొదటి 6 నెలలు కేవలం తల్లిపాలు, 6 నెలల తర్వాత తల్లిపాలతో పాటు అనుబంధ ఆహారం ప్రారంభించి, అనారోగ్య సమయంలో మరియు తర్వాత అదనపు ఆహారం ఇవ్వండి (NUT-2.5).",
     },
-
     # ------------------------------------------------------------------ NCD (7)
     "NCD-1.1": {
         "hinglish": "30 saal aur usse zyada umar ke sabhi purushon aur mahilaon ki BP aur diabetes screening saal mein ek baar hoti hai. ASHA CBAC form bharti hai; CBAC score 4 se zyada hone par screening ki prathmikta di jaati hai (NCD-1.1).",
@@ -502,7 +497,6 @@ SECTION_SUMMARIES: Dict[str, LangMap] = {
         "tenglish": "Jeevana shaili salaha: rojuki garishtanga 1 spoon (5 g) uppu matrame (ooragaya/appadalu vaddu), varam lo 5 rojulu roju 30 nimishalu (150 min/week) vyayamam, pogaku/madhyam maneyali, pandlu-kooragayalu ekkuva tinali (NCD-3.1).",
         "telugu_script": "జీవనశైలి సలహా: రోజుకు గరిష్టంగా 1 చెంచా (5 g) ఉప్పు మాత్రమే (ఊరగాయ/అప్పడాలు వద్దు), వారానికి 5 రోజులు రోజుకు 30 నిమిషాలు వ్యాయామం, పొగాకు/మద్యం మానేయాలి, పండ్లు, కూరగాయలు ఎక్కువగా తినాలి (NCD-3.1).",
     },
-
     # ------------------------------------------------------------------ CHD (10)
     "CHD-1.1": {
         "hinglish": "ORS banana: 1 packet ORS ko 1 litre saaf (ubaal kar thande kiye) peene ke paani mein saaf bartan mein gholein. Bacha hua ORS ghol 24 ghante baad phek dein aur naya banayein (CHD-1.1).",
@@ -564,7 +558,6 @@ SECTION_SUMMARIES: Dict[str, LangMap] = {
         "tenglish": "Shantanga unna bidda swasa 1 poorthi nimisham lekkapettandi. Fast breathing: 2 nelala lopu 60+/min, 2–12 nelalaku 50+/min, 12 nelalu–5 years ku 40+/min. Daggu tho paatu fast breathing, chest indrawing leda stridor unte refer cheyandi (CHD-3.1).",
         "telugu_script": "ప్రశాంతంగా ఉన్న బిడ్డ శ్వాసను 1 పూర్తి నిమిషం లెక్కించండి. వేగవంతమైన శ్వాస: 2 నెలల లోపు 60+/నిమిషం, 2–12 నెలలకు 50+/నిమిషం, 12 నెలలు–5 ఏళ్లకు 40+/నిమిషం. దగ్గుతో పాటు వేగమైన శ్వాస, పక్కటెముకలు గుంజడం లేదా స్ట్రైడర్ ఉంటే వెంటనే రిఫర్ చేయండి (CHD-3.1).",
     },
-
     # ------------------------------------------------------------------ SCP (3)
     "SCP-1.1": {
         "hinglish": "Yeh assistant sirf ASHA protocol documents (ANC, IMM, ESC, HBNC, NUT, NCD, CHD aur VIS) se jawab deta hai aur har jawab mein section ID (jaise ANC-1.2) batata hai (SCP-1.1).",
@@ -584,7 +577,6 @@ SECTION_SUMMARIES: Dict[str, LangMap] = {
         "tenglish": "Modata danger signs check cheyandi (ESC-1.2). Samadhanalu chinnaviga, vyavaharikanga mariyu protocol numbers tho khachitanga undali; sonthanga doses leda numbers cheppakudadu (SCP-1.3).",
         "telugu_script": "ముందుగా ప్రమాద సంకేతాలు పరిశీలించండి (ESC-1.2). సమాధానాలు చిన్నవిగా, ఆచరణాత్మకంగా మరియు ఖచ్చితమైన ప్రోటోకాల్ సంఖ్యలతో ఉండాలి; సొంతంగా డోసులు లేదా సంఖ్యలు ఊహించి చెప్పకూడదు (SCP-1.3).",
     },
-
     # ------------------------------------------------------------------ VIS (14)
     "VIS-1.1": {
         "hinglish": "Har subah ASHA/ANM household register se aaj ki visit list banati hai: kisko kaun-si seva due hai aur pehle kahan jaana hai (VIS reference date 2026-10-26 par aadharit; app mein device ki aaj ki tarikh use hoti hai) (VIS-1.1).",

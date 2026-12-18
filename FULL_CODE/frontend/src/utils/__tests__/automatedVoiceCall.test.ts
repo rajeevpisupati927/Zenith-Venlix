@@ -65,7 +65,7 @@ describe('Automated Emergency Voice Call Service & Script Builder', () => {
           JSON.stringify({
             call_id: 'ecall-1',
             request_id: 'req-1',
-            destination: '6304088189',
+            destination: '0000000000',
             provider: 'mock',
             language: 'english',
             tts_locale: 'en-IN',
@@ -83,7 +83,7 @@ describe('Automated Emergency Voice Call Service & Script Builder', () => {
           JSON.stringify({
             call_id: 'ecall-1',
             request_id: 'req-1',
-            destination: '6304088189',
+            destination: '0000000000',
             provider: 'mock',
             language: 'english',
             tts_locale: 'en-IN',
@@ -99,7 +99,7 @@ describe('Automated Emergency Voice Call Service & Script Builder', () => {
         JSON.stringify({
           call_id: 'ecall-1',
           request_id: 'req-1',
-          destination: '6304088189',
+          destination: '0000000000',
           provider: 'mock',
           language: 'english',
           tts_locale: 'en-IN',
@@ -116,6 +116,7 @@ describe('Automated Emergency Voice Call Service & Script Builder', () => {
     const finalRes = await initiateAutomatedEmergencyCall({
       userInitiated: true,
       requestId: 'req-1',
+      destination: '0000000000',
       caseInput: { village: 'Belwadi Tola', sectionIds: ['ESC-2.1'], language: 'english' },
       onStatusUpdate: (u) => updates.push(u),
       fetchImpl: fetchMock as unknown as typeof fetch,
@@ -138,7 +139,7 @@ describe('Automated Emergency Voice Call Service & Script Builder', () => {
         JSON.stringify({
           call_id: 'ecall-2',
           request_id: 'req-2',
-          destination: '6304088189',
+          destination: '0000000000',
           provider: 'unconfigured',
           language: 'english',
           tts_locale: 'en-IN',
@@ -153,6 +154,7 @@ describe('Automated Emergency Voice Call Service & Script Builder', () => {
 
     const resUnconf = await initiateAutomatedEmergencyCall({
       userInitiated: true,
+      destination: '0000000000',
       caseInput: { village: 'Kesarganj', sectionIds: ['ESC-2.7'], language: 'english' },
       fetchImpl: unconfFetch as unknown as typeof fetch,
       baseUrl: 'http://127.0.0.1:8001',
@@ -167,6 +169,7 @@ describe('Automated Emergency Voice Call Service & Script Builder', () => {
     });
     const resOffline = await initiateAutomatedEmergencyCall({
       userInitiated: true,
+      destination: '0000000000',
       caseInput: { village: 'Kesarganj', sectionIds: ['ESC-2.7'], language: 'english' },
       fetchImpl: offlineFetch as unknown as typeof fetch,
       baseUrl: 'http://127.0.0.1:8001',

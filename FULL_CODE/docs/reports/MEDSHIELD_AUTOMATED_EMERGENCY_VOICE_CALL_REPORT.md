@@ -16,7 +16,7 @@ MedShield UI (Call Hospital tap, user_initiated=true)
   → FastAPI POST /v1/emergency-call/initiate (FULL_CODE/api/voice_call_routes.py)
   → EmergencyVoiceCallManager (FULL_CODE/api/voice_call_service.py)
   → TelephonyProvider (MockTelephonyProvider / TwilioTelephonyProvider / UnconfiguredTelephonyProvider)
-  → Hospital answers (6304088189 Sample)
+  → Hospital answers (0000000000 Sample)
   → GET /v1/emergency-call/{call_id}/twiml (<Say language="...">...</Say><Hangup/>)
   → POST /v1/emergency-call/{call_id}/webhook/status (playback_completed → disconnected)
 ```
@@ -36,7 +36,7 @@ To activate live outbound calling, set the following environment variables on th
 - `TWILIO_AUTH_TOKEN=<your_token>`
 - `TWILIO_FROM_NUMBER=<your_verified_twilio_number>`
 - `MEDSHIELD_PUBLIC_BASE_URL=https://<public-https-domain-for-webhooks>`
-- `MEDSHIELD_HOSPITAL_PHONE=6304088189` (currently labeled `Chandrapuri District Hospital (Sample)`)
+- `MEDSHIELD_HOSPITAL_PHONE=0000000000` (currently labeled `Chandrapuri District Hospital (Sample)`)
 
 ---
 
@@ -88,5 +88,5 @@ Generated deterministically by `build_emergency_voice_script()` (`voice_call_ser
 ## 7. Remaining Blockers for Live PSTN Calling
 
 1. **Telephony Provider Credentials:** Set `MEDSHIELD_TELEPHONY_PROVIDER=twilio`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`, and `MEDSHIELD_PUBLIC_BASE_URL` on the backend host.
-2. **Destination Verification:** Confirm `6304088189` is the intended hospital number for a controlled live test.
+2. **Destination Verification:** Confirm `0000000000` is the intended hospital number for a controlled live test.
 3. **Uncommitted Working Tree:** No Git commits or pushes were made, per instructions.

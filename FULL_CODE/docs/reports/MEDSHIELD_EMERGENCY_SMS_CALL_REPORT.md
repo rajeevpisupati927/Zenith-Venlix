@@ -10,7 +10,7 @@
 
 ### Central Contact Configuration
 - **File:** [emergencyContacts.ts](file:///C:/Users/VIDWAN/Documents/Zenith-venlix/FULL_CODE/frontend/src/config/emergencyContacts.ts)
-- **Sample Hospital Number:** `6304088189` (`SAMPLE_HOSPITAL_PHONE`, `SAMPLE_EMERGENCY_SMS_RECIPIENT`)
+- **Sample Hospital Number:** `0000000000` (`SAMPLE_HOSPITAL_PHONE`, `SAMPLE_EMERGENCY_SMS_RECIPIENT`)
 - **Label:** `Chandrapuri District Hospital (Sample)` — clearly marked as a sample contact in one central module for easy replacement.
 
 ### Verified Case-Specific Data Fields
@@ -39,7 +39,7 @@ Populated by `buildCaseEmergencySms()` strictly from verified records (`MemberPr
 - **Tenglish:** `EMERGENCY — MedShield` / `Patient:` / `Location:` / `Danger sign:` / `Dayachesi ventane medical assessment erpatu cheyandi.`
 
 ### Open SMS Workflow
-- Clicking **Open SMS** launches `sms:6304088189?body=...` via `buildEmergencySmsLaunchUri()`, opening the Android SMS app with recipient `6304088189` and the localized message prefilled for ASHA review. **SMS is never sent automatically.**
+- Clicking **Open SMS** launches `sms:0000000000?body=...` via `buildEmergencySmsLaunchUri()`, opening the Android SMS app with recipient `0000000000` and the localized message prefilled for ASHA review. **SMS is never sent automatically.**
 
 ---
 
@@ -48,8 +48,8 @@ Populated by `buildCaseEmergencySms()` strictly from verified records (`MemberPr
 - **Native Plugin:** [EmergencyCallPlugin.java](file:///C:/Users/VIDWAN/Documents/Zenith-venlix/FULL_CODE/frontend/android/app/src/main/java/org/chandrapuri/swasthyasaathi/EmergencyCallPlugin.java) (registered in [MainActivity.java](file:///C:/Users/VIDWAN/Documents/Zenith-venlix/FULL_CODE/frontend/android/app/src/main/java/org/chandrapuri/swasthyasaathi/MainActivity.java))
 - **Manifest Permissions:** [AndroidManifest.xml](file:///C:/Users/VIDWAN/Documents/Zenith-venlix/FULL_CODE/frontend/android/app/src/main/AndroidManifest.xml) declares `android.permission.CALL_PHONE`, optional `android.hardware.telephony`, and `<queries>` intents for `ACTION_CALL` and `ACTION_DIAL` (`tel` scheme).
 - **Direct Call Behavior:**
-  - Tapping **Call Hospital** in [ChatMessage.tsx](file:///C:/Users/VIDWAN/Documents/Zenith-venlix/FULL_CODE/frontend/src/components/dashboard/ChatMessage.tsx) or [AlertCard.tsx](file:///C:/Users/VIDWAN/Documents/Zenith-venlix/FULL_CODE/frontend/src/components/alerts/AlertCard.tsx) invokes `callHospitalDirect('6304088189')`.
-  - When `CALL_PHONE` is granted, `EmergencyCallPlugin` launches `Intent(Intent.ACTION_CALL, tel:6304088189)` immediately without a confirmation dialog or dialer middle step.
+  - Tapping **Call Hospital** in [ChatMessage.tsx](file:///C:/Users/VIDWAN/Documents/Zenith-venlix/FULL_CODE/frontend/src/components/dashboard/ChatMessage.tsx) or [AlertCard.tsx](file:///C:/Users/VIDWAN/Documents/Zenith-venlix/FULL_CODE/frontend/src/components/alerts/AlertCard.tsx) invokes `callHospitalDirect('0000000000')`.
+  - When `CALL_PHONE` is granted, `EmergencyCallPlugin` launches `Intent(Intent.ACTION_CALL, tel:0000000000)` immediately without a confirmation dialog or dialer middle step.
   - **Duplicate Call Protection:** Atomic `2,500 ms` debounce in both `emergencyCallService.ts` and `EmergencyCallPlugin.java` blocks rapid repeated taps.
   - **Privacy:** Logs only generic call-launch status (`action_call_launched` / `dialer_fallback`), never patient names or phone numbers.
 
@@ -64,7 +64,7 @@ Populated by `buildCaseEmergencySms()` strictly from verified records (`MemberPr
 - **TypeScript (`npx tsc --noEmit`):** **0 errors**
 - **Frontend Vitest (`npx vitest run`):** **13 / 13 test files passed, 52 / 52 tests passed**
   - Includes all 8 test cases in [emergencySmsAndCall.test.ts](file:///C:/Users/VIDWAN/Documents/Zenith-venlix/FULL_CODE/frontend/src/utils/__tests__/emergencySmsAndCall.test.ts) covering scenarios 1–11 (case-specific SMS, prefilled recipient URI, `ACTION_CALL` launch, `CALL_PHONE` granted without re-prompt, denied/revoked `ACTION_DIAL` fallback, anti-double-tap debounce, missing patient fields, distinct `ESC-*` danger signs, all 5 languages, and non-emergency messages hiding emergency buttons).
-- **Note:** Automated tests mocked the native plugin without placing an actual call to `6304088189`.
+- **Note:** Automated tests mocked the native plugin without placing an actual call to `0000000000`.
 
 ---
 
@@ -80,5 +80,5 @@ Populated by `buildCaseEmergencySms()` strictly from verified records (`MemberPr
 
 ## 5. Remaining Limitations
 
-- **Live Cellular Call & SMS App Handoff:** Automated tests verified intent construction and permission states without placing a real call; live carrier calling to `6304088189` and Android SMS app handoff await manual tap testing on the installed Moto G64.
+- **Live Cellular Call & SMS App Handoff:** Automated tests verified intent construction and permission states without placing a real call; live carrier calling to `0000000000` and Android SMS app handoff await manual tap testing on the installed Moto G64.
 - **Uncommitted Changes:** Per instructions (`No commits or pushes`), all changes remain uncommitted in the working tree for manual testing first.

@@ -1,5 +1,5 @@
 import { API_CONFIG } from '../api/apiConfig';
-import { normalizeDialablePhone, SAMPLE_HOSPITAL_PHONE } from '../../config/emergencyContacts';
+import { getConfiguredHospitalPhone, HOSPITAL_PHONE_MISSING_LABEL, normalizeDialablePhone } from '../../config/emergencyContacts';
 import { buildEmergencyVoiceScript, EmergencyVoiceScriptInput } from '../../utils/emergencyVoiceScript';
 
 export type AutomatedCallLifecycleStatus =
@@ -143,7 +143,20 @@ export async function initiateAutomatedEmergencyCall(params: {
     return unsupported;
   }
 
-  const cleanDest = normalizeDialablePhone(params.destination || SAMPLE_HOSPITAL_PHONE) || SAMPLE_HOSPITAL_PHONE;
+  const cleanDest = normalizeDialablePhone(params.destination || getConfiguredHospitalPhone());
+  if (!cleanDest) {
+    const missingPhone: AutomatedCallUiUpdate = {
+      requestId,
+      status: 'rejected',
+      uiMessage: HOSPITAL_PHONE_MISSING_LABEL,
+      playbackConfirmed: false,
+      autoDisconnected: false,
+      canManualCallFallback: false,
+      voiceScript: scriptCheck.script,
+    };
+    params.onStatusUpdate?.(missingPhone);
+    return missingPhone;
+  }
   const fetchFn = params.fetchImpl || fetch;
   const baseUrl = resolveSimulationApiBaseUrl(params.baseUrl);
 

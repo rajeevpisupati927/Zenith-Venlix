@@ -14,8 +14,8 @@ import {
 } from 'lucide-react';
 import { ChatMessageItem } from '../../types/domain';
 import {
-  SAMPLE_EMERGENCY_SMS_RECIPIENT,
-  SAMPLE_HOSPITAL_PHONE,
+  getConfiguredHospitalPhone,
+  HOSPITAL_PHONE_MISSING_LABEL,
 } from '../../config/emergencyContacts';
 import { authService } from '../../services/auth/authService';
 import {
@@ -131,10 +131,11 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
           })
       : null;
 
+  const hospitalPhone = getConfiguredHospitalPhone();
   const smsRecipient =
     typeof message.metadata?.referral_sms_recipient === 'string' && message.metadata.referral_sms_recipient.trim()
       ? message.metadata.referral_sms_recipient.trim()
-      : SAMPLE_EMERGENCY_SMS_RECIPIENT;
+      : hospitalPhone;
 
   const handleCopySms = async () => {
     if (!referralSms) return;
@@ -154,6 +155,18 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
 
   const handleCallHospital = async () => {
     if (callingHospital) return;
+    if (!hospitalPhone) {
+      setCallState('Call Failed');
+      setCallOutcome({
+        launched: false,
+        mode: 'failed',
+        uiState: 'Call Failed',
+        canDirectCall: false,
+        audioInjectionSupported: false,
+        message: HOSPITAL_PHONE_MISSING_LABEL,
+      });
+      return;
+    }
     if (!villageResolution?.resolved) {
       setCallState('Call Failed');
       setCallOutcome({
@@ -173,7 +186,7 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
     try {
       setCallState('Calling');
       const outcome = await callHospitalDirect(
-        SAMPLE_HOSPITAL_PHONE,
+        hospitalPhone,
         undefined,
         undefined,
         selectedSimSlot,
@@ -285,21 +298,32 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
               <button
                 type="button"
                 className="ss-btn ss-btn-sm ss-btn-secondary"
-                disabled={callingHospital}
+                disabled={callingHospital || !hospitalPhone}
                 onClick={() => void handleCallHospital()}
               >
                 <PhoneCall size={16} strokeWidth={1.75} aria-hidden="true" />
-                <span>{callingHospital ? 'Calling...' : 'Call Hospital (SIM)'}</span>
+                <span>{!hospitalPhone ? HOSPITAL_PHONE_MISSING_LABEL : callingHospital ? 'Calling...' : 'Call Hospital (SIM)'}</span>
               </button>
               {referralSms && (
-                <a
-                  href={buildEmergencySmsLaunchUri(referralSms, smsRecipient)}
-                  className="ss-btn ss-btn-sm ss-btn-secondary"
-                  style={{ textDecoration: 'none' }}
-                >
-                  <MessageSquareShare size={16} strokeWidth={1.75} aria-hidden="true" />
-                  <span>Open SMS</span>
-                </a>
+                smsRecipient ? (
+                  <a
+                    href={buildEmergencySmsLaunchUri(referralSms, smsRecipient)}
+                    className="ss-btn ss-btn-sm ss-btn-secondary"
+                    style={{ textDecoration: 'none' }}
+                  >
+                    <MessageSquareShare size={16} strokeWidth={1.75} aria-hidden="true" />
+                    <span>Open SMS</span>
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    disabled
+                    className="ss-btn ss-btn-sm ss-btn-secondary"
+                  >
+                    <MessageSquareShare size={16} strokeWidth={1.75} aria-hidden="true" />
+                    <span>{HOSPITAL_PHONE_MISSING_LABEL}</span>
+                  </button>
+                )
               )}
             </div>
 
@@ -364,7 +388,7 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
 
             {referralSms && (
               <TechnicalDetails label={`Emergency SMS & Hospital Contact (${callState})`}>
-                <div>Sample Hospital Contact: <code>{SAMPLE_HOSPITAL_PHONE}</code> (UNVERIFIED SAMPLE CONTACT)</div>
+                <div>Hospital Contact: <code>{hospitalPhone || HOSPITAL_PHONE_MISSING_LABEL}</code></div>
                 <pre style={{ margin: '4px 0', whiteSpace: 'pre-wrap', fontFamily: 'var(--font-mono)', fontSize: 12 }}>
                   {referralSms}
                 </pre>

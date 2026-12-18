@@ -90,12 +90,12 @@ describe('ASHA SIM Emergency Calling & Six Village Messages', () => {
     expect(unknown.errorReason).toContain('select and confirm');
   });
 
-  it('uses 6304088189 (UNVERIFIED SAMPLE CONTACT), makes zero network calls, and supports dual-SIM & debounce', async () => {
+  it('uses test placeholder 0000000000, refuses empty default, makes zero network calls, and supports dual-SIM & debounce', async () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal('fetch', fetchSpy);
 
-    expect(SAMPLE_HOSPITAL_PHONE).toBe('6304088189');
-    expect(SAMPLE_HOSPITAL_LABEL).toContain('UNVERIFIED SAMPLE CONTACT');
+    expect(SAMPLE_HOSPITAL_PHONE).toBe('');
+    expect(SAMPLE_HOSPITAL_LABEL).toContain('Chandrapuri District Hospital');
 
     const mockPlugin: EmergencyCallNativePlugin = {
       getCallPermissionStatus: vi.fn(async () => ({ status: 'granted' as const, canDirectCall: true })),
@@ -125,15 +125,19 @@ describe('ASHA SIM Emergency Calling & Six Village Messages', () => {
       })),
     };
 
-    const res = await callHospitalDirect(SAMPLE_HOSPITAL_PHONE, mockPlugin, true, 2);
+    const emptyRes = await callHospitalDirect('', mockPlugin, true, 2);
+    expect(emptyRes.launched).toBe(false);
+    expect(emptyRes.message).toBe('Set the hospital number in Settings');
+
+    const res = await callHospitalDirect('0000000000', mockPlugin, true, 2);
     expect(res.launched).toBe(true);
     expect(res.mode).toBe('direct_call');
     expect(res.uiState).toBe('Manual Message Required');
     expect(res.audioInjectionSupported).toBe(false);
-    expect(mockPlugin.callHospital).toHaveBeenCalledWith({ phoneNumber: '6304088189', simSlotIndex: 2 });
+    expect(mockPlugin.callHospital).toHaveBeenCalledWith({ phoneNumber: '0000000000', simSlotIndex: 2 });
 
     // Rapid duplicate tap blocked
-    const dup = await callHospitalDirect(SAMPLE_HOSPITAL_PHONE, mockPlugin, true, 2);
+    const dup = await callHospitalDirect('0000000000', mockPlugin, true, 2);
     expect(dup.launched).toBe(false);
     expect(dup.mode).toBe('debounced');
     expect(mockPlugin.callHospital).toHaveBeenCalledTimes(1);
@@ -155,7 +159,7 @@ describe('ASHA SIM Emergency Calling & Six Village Messages', () => {
         message: 'Opened dialer fallback.',
       })),
     };
-    const denied = await callHospitalDirect(SAMPLE_HOSPITAL_PHONE, deniedPlugin, true);
+    const denied = await callHospitalDirect('0000000000', deniedPlugin, true);
     expect(denied.uiState).toBe('Permission Required');
     expect(denied.mode).toBe('dialer_fallback');
 
@@ -170,7 +174,7 @@ describe('ASHA SIM Emergency Calling & Six Village Messages', () => {
         message: 'No SIM card detected.',
       })),
     };
-    const noCell = await callHospitalDirect(SAMPLE_HOSPITAL_PHONE, noCellPlugin, true);
+    const noCell = await callHospitalDirect('0000000000', noCellPlugin, true);
     expect(noCell.launched).toBe(false);
     expect(noCell.uiState).toBe('No Cellular Service');
 
@@ -181,7 +185,7 @@ describe('ASHA SIM Emergency Calling & Six Village Messages', () => {
         throw new Error('Telephony service error');
       }),
     };
-    const failed = await callHospitalDirect(SAMPLE_HOSPITAL_PHONE, failPlugin, true);
+    const failed = await callHospitalDirect('0000000000', failPlugin, true);
     expect(failed.launched).toBe(false);
     expect(failed.uiState).toBe('Call Failed');
   });

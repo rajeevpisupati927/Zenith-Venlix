@@ -2,16 +2,31 @@
 
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
 from api import visit_routes
 from api.data_app import create_app
 from api.sync_store import ServerSyncStore
+from config import DATA_DIR, VIS_PROTOCOL_PATH
 from data_engine.service import VisitDataService
 
 
 def test_phase5_cross_feature_combined_sync_idempotency_and_conflicts(tmp_path):
-    store = ServerSyncStore(db_path=tmp_path / "sync_p5.sqlite", secret="phase5-test-secret")
+    required = (
+        VIS_PROTOCOL_PATH,
+        DATA_DIR / "ashas.csv",
+        DATA_DIR / "households.csv",
+        DATA_DIR / "household_register.csv",
+    )
+    missing = [str(p) for p in required if not p.is_file()]
+    if missing:
+        pytest.skip(
+            f"Requires local data/ files not tracked in git: {', '.join(missing)}"
+        )
+    store = ServerSyncStore(
+        db_path=tmp_path / "sync_p5.sqlite", secret="phase5-test-secret"
+    )
     svc = VisitDataService()
     ashas = svc.list_ashas()
     a1 = ashas[0]["asha_id"]
@@ -172,7 +187,13 @@ def test_phase5_cross_feature_combined_sync_idempotency_and_conflicts(tmp_path):
                     "name": "Integrated Morning Route",
                     "total_straight_line_km": 0.42,
                     "status": "ACTIVE",
-                    "stops": [{"household_id": hh1, "stop_order": 1, "visit_status": "VISITED"}],
+                    "stops": [
+                        {
+                            "household_id": hh1,
+                            "stop_order": 1,
+                            "visit_status": "VISITED",
+                        }
+                    ],
                     "version": 1,
                     "created_at": "2026-10-26T09:12:00Z",
                     "updated_at": "2026-10-26T09:12:00Z",

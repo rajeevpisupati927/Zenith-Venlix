@@ -1,4 +1,5 @@
 """Automated tests for provider-independent MedShield Emergency Voice Call service."""
+
 from __future__ import annotations
 
 import pytest
@@ -75,14 +76,17 @@ def test_voice_script_all_supported_languages(lang, expected_locale, expected_ph
 
 def test_unsupported_language_does_not_silently_fallback_to_english():
     res = build_emergency_voice_script(
-        VoiceScriptInput(village="Amrapur", section_ids=["ESC-2.1"], language="tamil_script")
+        VoiceScriptInput(
+            village="Amrapur", section_ids=["ESC-2.1"], language="tamil_script"
+        )
     )
     assert res["supported"] is False
     assert res["script"] == ""
     assert "not supported" in res["unsupported_reason"]
 
 
-def test_mock_provider_full_lifecycle_and_hangup_after_playback():
+def test_mock_provider_full_lifecycle_and_hangup_after_playback(monkeypatch):
+    monkeypatch.setenv("MEDSHIELD_HOSPITAL_PHONE", "0000000000")
     mock_prov = MockTelephonyProvider(outcome="success")
     mgr = EmergencyVoiceCallManager(provider=mock_prov)
 
@@ -128,7 +132,10 @@ def test_mock_provider_full_lifecycle_and_hangup_after_playback():
     "outcome",
     ["busy", "no_answer", "rejected", "network_failure", "provider_failure"],
 )
-def test_mock_provider_failure_outcomes_never_claim_playback_delivered(outcome):
+def test_mock_provider_failure_outcomes_never_claim_playback_delivered(
+    monkeypatch, outcome
+):
+    monkeypatch.setenv("MEDSHIELD_HOSPITAL_PHONE", "0000000000")
     mgr = EmergencyVoiceCallManager(provider=MockTelephonyProvider(outcome=outcome))
     res = mgr.initiate_call(
         request_id=f"req-{outcome}",
@@ -150,7 +157,8 @@ def test_auto_call_rejected_without_explicit_user_tap():
         )
 
 
-def test_unconfigured_provider_reports_missing_credentials_honestly():
+def test_unconfigured_provider_reports_missing_credentials_honestly(monkeypatch):
+    monkeypatch.setenv("MEDSHIELD_HOSPITAL_PHONE", "0000000000")
     mgr = EmergencyVoiceCallManager(provider=UnconfiguredTelephonyProvider())
     res = mgr.initiate_call(
         request_id="req-unconf",
@@ -165,7 +173,26 @@ def test_unconfigured_provider_reports_missing_credentials_honestly():
     assert len(cfg["missing_env_vars"]) >= 1
 
 
-def test_fastapi_routes_and_twiml_hangup_after_say():
+def test_empty_hospital_phone_does_not_dial(monkeypatch):
+    monkeypatch.delenv("MEDSHIELD_HOSPITAL_PHONE", raising=False)
+    mock_prov = MockTelephonyProvider(outcome="success")
+    mgr = EmergencyVoiceCallManager(provider=mock_prov)
+    cfg = mgr.get_config_summary()
+    assert cfg["hospital_phone_configured"] is False
+    assert cfg["sample_hospital_number"] == ""
+    with pytest.raises(ValueError, match="Set the hospital number in Settings"):
+        mgr.initiate_call(
+            request_id="req-missing-phone",
+            user_initiated=True,
+            script_input=VoiceScriptInput(
+                village="Sitapahari", section_ids=["ESC-5.2"]
+            ),
+        )
+    assert mock_prov.calls_started == 0
+
+
+def test_fastapi_routes_and_twiml_hangup_after_say(monkeypatch):
+    monkeypatch.setenv("MEDSHIELD_HOSPITAL_PHONE", "0000000000")
     app = create_app()
     mgr = get_voice_call_manager()
     orig = mgr.provider
@@ -175,8 +202,8 @@ def test_fastapi_routes_and_twiml_hangup_after_say():
 
         cfg = client.get("/v1/emergency-call/config")
         assert cfg.status_code == 200
-        assert cfg.json()["sample_hospital_number"] == "6304088189"
-        assert cfg.json()["is_sample_number"] is True
+        assert cfg.json()["sample_hospital_number"] == "0000000000"
+        assert cfg.json()["hospital_phone_configured"] is True
 
         init_resp = client.post(
             "/v1/emergency-call/initiate",
@@ -212,10 +239,18 @@ def test_fastapi_routes_and_twiml_hangup_after_say():
         mgr.set_provider(orig)
 
 
-def test_six_prerecorded_village_wavs_and_interactive_simulation_lifecycle():
+def test_six_prerecorded_village_wavs_and_interactive_simulation_lifecycle(monkeypatch):
+    monkeypatch.setenv("MEDSHIELD_HOSPITAL_PHONE", "0000000000")
     from api.voice_call_service import get_village_wav_path, resolve_village_slug
 
-    villages = ["Amrapur", "Belwadi Tola", "Kesarganj", "Dhanpura", "Navagaon Khurd", "Sitapahari"]
+    villages = [
+        "Amrapur",
+        "Belwadi Tola",
+        "Kesarganj",
+        "Dhanpura",
+        "Navagaon Khurd",
+        "Sitapahari",
+    ]
     for v in villages:
         slug = resolve_village_slug(v)
         assert slug is not None

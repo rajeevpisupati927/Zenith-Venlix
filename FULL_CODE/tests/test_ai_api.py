@@ -77,7 +77,10 @@ def test_ai_health_ask_and_sections(monkeypatch):
     assert h_json["offline"] is True
     assert h_json["sections_count"] > 0
 
-    in_scope = client.post("/v1/ask", json={"question_text": "3rd ANC kab hota hai?", "member_id": "MEM-101"})
+    in_scope = client.post(
+        "/v1/ask",
+        json={"question_text": "3rd ANC kab hota hai?", "member_id": "MEM-101"},
+    )
     assert in_scope.status_code == 200
     res1 = in_scope.json()
     assert res1["escalate"] is False
@@ -86,7 +89,9 @@ def test_ai_health_ask_and_sections(monkeypatch):
     assert res1["metadata"]["member_id"] == "MEM-101"
     assert res1["redirect_target"] is None
 
-    danger_res = client.post("/v1/ask", json={"question_text": "baby ko jhatke aa rahe hai"})
+    danger_res = client.post(
+        "/v1/ask", json={"question_text": "baby ko jhatke aa rahe hai"}
+    )
     assert danger_res.status_code == 200
     assert danger_res.json()["escalate"] is True
     assert danger_res.json()["refused"] is False
@@ -117,9 +122,15 @@ def test_multilingual_detection_expansion_and_reply_matching(monkeypatch):
     from api.multilingual import detect_language, expand_for_pipeline
 
     assert detect_language("What is checked at ANC?") == "english"
-    assert detect_language("ANC check-up me Hb aur urine kyon check karte hai?") == "hinglish"
+    assert (
+        detect_language("ANC check-up me Hb aur urine kyon check karte hai?")
+        == "hinglish"
+    )
     assert detect_language("बच्चे को झटके आ रहे हैं") == "hindi_script"
-    assert detect_language("ANC checkup lo Hb mariyu BP enduku check chestaru?") == "tenglish"
+    assert (
+        detect_language("ANC checkup lo Hb mariyu BP enduku check chestaru?")
+        == "tenglish"
+    )
     assert detect_language("Nak heartattack ochindhi") == "tenglish"
     assert detect_language("BP ekkuva unte em cheyyali?") == "tenglish"
     assert detect_language("Tell me about ANC check-ups") == "english"
@@ -135,7 +146,10 @@ def test_multilingual_detection_expansion_and_reply_matching(monkeypatch):
     from config import INDEX
     from api.multilingual import _SECTION_SUMMARIES
 
-    sec_ids = {s["id"] for s in json.loads((INDEX / "sections.json").read_text(encoding="utf-8"))}
+    sec_ids = {
+        s["id"]
+        for s in json.loads((INDEX / "sections.json").read_text(encoding="utf-8"))
+    }
     assert sec_ids.issubset(set(_SECTION_SUMMARIES))
     for sid in sec_ids:
         entry = _SECTION_SUMMARIES[sid]

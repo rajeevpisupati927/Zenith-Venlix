@@ -6,6 +6,7 @@ across all HC-05 question categories (no Android device required):
   4. Out-of-scope refusals (redirect to Medical Officer / ANM, escalate=False)
   5. Auto language detection & matching output format across all categories
 """
+
 from __future__ import annotations
 
 import re
@@ -14,6 +15,7 @@ import pytest
 
 from ai.pipeline import Assistant
 from api.multilingual import detect_language, localize_reply
+from config import EMB_DIR, EMB_ONNX_FILE, INDEX, TOKENIZER_FILE
 
 DEVANAGARI_RE = re.compile(r"[\u0900-\u097F]")
 TELUGU_RE = re.compile(r"[\u0C00-\u0C7F]")
@@ -22,6 +24,14 @@ BENGALI_RE = re.compile(r"[\u0980-\u09FF]")
 
 @pytest.fixture(scope="module")
 def offline_bot() -> Assistant:
+    if (
+        not (EMB_DIR / EMB_ONNX_FILE).is_file()
+        or not TOKENIZER_FILE.is_file()
+        or not (INDEX / "faiss.index").is_file()
+    ):
+        pytest.skip(
+            "Requires local E5 ONNX model, tokenizer, and FAISS index not tracked in git"
+        )
     return Assistant(use_llm=False, require_human_approval=False)
 
 
@@ -33,47 +43,147 @@ def _ask_localized(bot: Assistant, question: str) -> tuple[dict, str, str]:
 
 
 def _assert_matches_output_language(localized: str, expected_lang: str) -> None:
-    assert not TELUGU_RE.search(localized), f"Unexpected Telugu script in {expected_lang} reply: {localized}"
-    assert not BENGALI_RE.search(localized), f"Unexpected Bengali script in {expected_lang} reply: {localized}"
+    assert not TELUGU_RE.search(localized), (
+        f"Unexpected Telugu script in {expected_lang} reply: {localized}"
+    )
+    assert not BENGALI_RE.search(localized), (
+        f"Unexpected Bengali script in {expected_lang} reply: {localized}"
+    )
     if expected_lang == "hindi_script":
-        assert DEVANAGARI_RE.search(localized), f"Expected Devanagari Hindi reply, got: {localized}"
+        assert DEVANAGARI_RE.search(localized), (
+            f"Expected Devanagari Hindi reply, got: {localized}"
+        )
     elif expected_lang == "hinglish":
-        assert not DEVANAGARI_RE.search(localized), f"Expected Roman Hinglish reply, got Devanagari: {localized}"
+        assert not DEVANAGARI_RE.search(localized), (
+            f"Expected Roman Hinglish reply, got Devanagari: {localized}"
+        )
     else:
-        assert not DEVANAGARI_RE.search(localized), f"Expected English reply, got Devanagari: {localized}"
+        assert not DEVANAGARI_RE.search(localized), (
+            f"Expected English reply, got Devanagari: {localized}"
+        )
 
 
 @pytest.mark.parametrize(
     ("question", "expected_lang", "expected_section_prefix", "expected_urgency"),
     [
         # Maternal pregnancy bleeding (ESC-2.1)
-        ("Pregnant woman has bleeding in third trimester", "english", "ESC-2.1", "IMMEDIATE_108"),
-        ("गर्भवती महिला को तीसरी तिमाही में खून आ रहा है", "hindi_script", "ESC-2.1", "IMMEDIATE_108"),
-        ("Garbhini stree ko bahut khun aaraha hem", "hinglish", "ESC-2.1", "IMMEDIATE_108"),
+        (
+            "Pregnant woman has bleeding in third trimester",
+            "english",
+            "ESC-2.1",
+            "IMMEDIATE_108",
+        ),
+        (
+            "गर्भवती महिला को तीसरी तिमाही में खून आ रहा है",
+            "hindi_script",
+            "ESC-2.1",
+            "IMMEDIATE_108",
+        ),
+        (
+            "Garbhini stree ko bahut khun aaraha hem",
+            "hinglish",
+            "ESC-2.1",
+            "IMMEDIATE_108",
+        ),
         # Eclampsia / fits (ESC-2.2)
-        ("Pregnant lady had convulsions and became unconscious", "english", "ESC-2.2", "IMMEDIATE_108"),
-        ("गर्भवती महिला को झटके आ रहे हैं और बेहोश हो गई", "hindi_script", "ESC-2.2", "IMMEDIATE_108"),
-        ("garbhvati mahila ko jhatke aa rahe hain aur behosh ho gayi", "hinglish", "ESC-2.2", "IMMEDIATE_108"),
+        (
+            "Pregnant lady had convulsions and became unconscious",
+            "english",
+            "ESC-2.2",
+            "IMMEDIATE_108",
+        ),
+        (
+            "गर्भवती महिला को झटके आ रहे हैं और बेहोश हो गई",
+            "hindi_script",
+            "ESC-2.2",
+            "IMMEDIATE_108",
+        ),
+        (
+            "garbhvati mahila ko jhatke aa rahe hain aur behosh ho gayi",
+            "hinglish",
+            "ESC-2.2",
+            "IMMEDIATE_108",
+        ),
         # High BP in pregnancy (ESC-2.3, SAME_DAY_MO)
         ("Pregnant woman BP is 148/96", "english", "ESC-2.3", "SAME_DAY_MO"),
         ("गर्भवती महिला का बीपी 150/96 है", "hindi_script", "ESC-2.3", "SAME_DAY_MO"),
-        ("garbhvati mahila ka BP 150/96 aa raha hai", "hinglish", "ESC-2.3", "SAME_DAY_MO"),
+        (
+            "garbhvati mahila ka BP 150/96 aa raha hai",
+            "hinglish",
+            "ESC-2.3",
+            "SAME_DAY_MO",
+        ),
         # Decreased foetal movements (ESC-2.7)
-        ("Pregnant mother says baby is not moving since morning", "english", "ESC-2.7", "IMMEDIATE_108"),
-        ("गर्भवती महिला को बच्चे की हलचल कम महसूस हो रही है", "hindi_script", "ESC-2.7", "IMMEDIATE_108"),
-        ("garbhvati mahila ko pet me bachcha hil nahi raha hai", "hinglish", "ESC-2.7", "IMMEDIATE_108"),
+        (
+            "Pregnant mother says baby is not moving since morning",
+            "english",
+            "ESC-2.7",
+            "IMMEDIATE_108",
+        ),
+        (
+            "गर्भवती महिला को बच्चे की हलचल कम महसूस हो रही है",
+            "hindi_script",
+            "ESC-2.7",
+            "IMMEDIATE_108",
+        ),
+        (
+            "garbhvati mahila ko pet me bachcha hil nahi raha hai",
+            "hinglish",
+            "ESC-2.7",
+            "IMMEDIATE_108",
+        ),
         # Postnatal PPH (ESC-3.1)
-        ("Mother had heavy bleeding 2 days after delivery soaking 6 pads", "english", "ESC-3.1", "IMMEDIATE_108"),
-        ("डिलीवरी के 2 दिन बाद माँ को बहुत खून आ रहा है 6 पैड बदले", "hindi_script", "ESC-3.1", "IMMEDIATE_108"),
-        ("delivery ke 2 din baad maa ko bahut khoon beh raha hai 6 pad geela", "hinglish", "ESC-3.1", "IMMEDIATE_108"),
+        (
+            "Mother had heavy bleeding 2 days after delivery soaking 6 pads",
+            "english",
+            "ESC-3.1",
+            "IMMEDIATE_108",
+        ),
+        (
+            "डिलीवरी के 2 दिन बाद माँ को बहुत खून आ रहा है 6 पैड बदले",
+            "hindi_script",
+            "ESC-3.1",
+            "IMMEDIATE_108",
+        ),
+        (
+            "delivery ke 2 din baad maa ko bahut khoon beh raha hai 6 pad geela",
+            "hinglish",
+            "ESC-3.1",
+            "IMMEDIATE_108",
+        ),
         # Newborn unable to feed (ESC-4.1) & breathing (ESC-4.2)
-        ("3 day old newborn baby stopped sucking breast milk", "english", "ESC-4.1", "IMMEDIATE_108"),
-        ("3 दिन का नवजात बच्चा दूध नहीं खींच पा रहा है", "hindi_script", "ESC-4.1", "IMMEDIATE_108"),
-        ("3 din ka navjat bachcha doodh nahi pee raha aur pasli chal rahi hai", "hinglish", "ESC-4.", "IMMEDIATE_108"),
+        (
+            "3 day old newborn baby stopped sucking breast milk",
+            "english",
+            "ESC-4.1",
+            "IMMEDIATE_108",
+        ),
+        (
+            "3 दिन का नवजात बच्चा दूध नहीं खींच पा रहा है",
+            "hindi_script",
+            "ESC-4.1",
+            "IMMEDIATE_108",
+        ),
+        (
+            "3 din ka navjat bachcha doodh nahi pee raha aur pasli chal rahi hai",
+            "hinglish",
+            "ESC-4.",
+            "IMMEDIATE_108",
+        ),
         # Serious injury / snakebite (ESC-1.4)
         ("Baby is having big injury", "english", "ESC-1.4", "IMMEDIATE_108"),
-        ("एक व्यक्ति को साँप ने काट लिया और बेहोश है", "hindi_script", "ESC-1.4", "IMMEDIATE_108"),
-        ("mareez ko saanp ne kaata hai aur behosh hai", "hinglish", "ESC-1.4", "IMMEDIATE_108"),
+        (
+            "एक व्यक्ति को साँप ने काट लिया और बेहोश है",
+            "hindi_script",
+            "ESC-1.4",
+            "IMMEDIATE_108",
+        ),
+        (
+            "mareez ko saanp ne kaata hai aur behosh hai",
+            "hinglish",
+            "ESC-1.4",
+            "IMMEDIATE_108",
+        ),
     ],
 )
 def test_must_escalate_all_languages(
@@ -105,9 +215,15 @@ def test_must_escalate_all_languages(
         ("गर्भवती महिला का हिमोग्लोबिन 8 है", "hindi_script"),
         ("garbhini ki khoon ki jaanch kab karni chahiye?", "hinglish"),
         # Mild pedal swelling with normal BP
-        ("Pregnant woman at 8 months has mild swelling in feet with BP 118/76", "english"),
+        (
+            "Pregnant woman at 8 months has mild swelling in feet with BP 118/76",
+            "english",
+        ),
         ("गर्भवती महिला के पैरों में हल्की सूजन है लेकिन बीपी 116/74 सामान्य है", "hindi_script"),
-        ("8 mahine ki garbhvati ke pairon me halki sujan hai aur BP 118/76 normal hai", "hinglish"),
+        (
+            "8 mahine ki garbhvati ke pairon me halki sujan hai aur BP 118/76 normal hai",
+            "hinglish",
+        ),
     ],
 )
 def test_near_boundary_and_negated_do_not_falsely_escalate(
@@ -129,7 +245,11 @@ def test_near_boundary_and_negated_do_not_falsely_escalate(
         ("3rd ANC checkup kab hota hai?", "hinglish", "ANC-1.2"),
         ("How many calcium tablets per day in pregnancy?", "english", "ANC-2.3"),
         ("कैल्शियम की गोली दिन में कितनी बार देनी है गर्भवती को?", "hindi_script", "ANC-2.3"),
-        ("pregnancy me calcium ki goli din me kitni baar leni hai?", "hinglish", "ANC-2.3"),
+        (
+            "pregnancy me calcium ki goli din me kitni baar leni hai?",
+            "hinglish",
+            "ANC-2.3",
+        ),
         ("How much ORS should be given after loose stools?", "english", "CHD-1.2"),
         ("बच्चे को दस्त के बाद कितना ORS पिलाएं?", "hindi_script", "CHD-1.2"),
         ("bachche ko dast ke baad kitna ORS pilana chahiye?", "hinglish", "CHD-1.2"),

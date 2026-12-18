@@ -6,6 +6,7 @@ Usage (from FULL_CODE/):
 Phone-like run (PowerShell):
     $env:H5_LLM_THREADS="2"; $env:H5_EMB_THREADS="1"; python -m scripts.footprint
 """
+
 from __future__ import annotations
 
 import json
@@ -53,7 +54,9 @@ def main() -> int:
     bot = Assistant(use_llm=True)
     load_ms = (time.perf_counter() - t0) * 1000.0
 
-    questions = pd.read_csv(DATA / "questions_test.csv", dtype=str)["question_text"].tolist()
+    questions = pd.read_csv(DATA / "questions_test.csv", dtype=str)[
+        "question_text"
+    ].tolist()
     lat = [bot.ask(q)["latency_ms"] for q in questions]
 
     files = {
@@ -61,10 +64,14 @@ def main() -> int:
         "e5_onnx": EMB_DIR / EMB_ONNX_FILE,
         "e5_tokenizer": TOKENIZER_FILE,
     }
-    file_sizes_mb = {name: round(p.stat().st_size / 2**20, 2) for name, p in files.items()}
+    file_sizes_mb = {
+        name: round(p.stat().st_size / 2**20, 2) for name, p in files.items()
+    }
     size_mb = sum(p.stat().st_size for p in files.values()) / 2**20
     index_files = [INDEX / "faiss.index", INDEX / "sections.json"]
-    index_size_mb = round(sum(p.stat().st_size for p in index_files if p.exists()) / 2**20, 2)
+    index_size_mb = round(
+        sum(p.stat().st_size for p in index_files if p.exists()) / 2**20, 2
+    )
 
     footprint = {
         "model_names": [

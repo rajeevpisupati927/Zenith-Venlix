@@ -1,4 +1,5 @@
 """FastAPI router for provider-independent automated emergency voice calls."""
+
 from __future__ import annotations
 
 from functools import lru_cache
@@ -9,7 +10,6 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from api.voice_call_service import (
-    SAMPLE_HOSPITAL_PHONE,
     EmergencyVoiceCallManager,
     MockTelephonyProvider,
     TwilioTelephonyProvider,
@@ -29,7 +29,7 @@ def get_voice_call_manager() -> EmergencyVoiceCallManager:
 class EmergencyVoiceCallInitiateIn(BaseModel):
     request_id: str = Field(..., min_length=4, max_length=128)
     user_initiated: bool = Field(...)
-    destination: str = Field(default=SAMPLE_HOSPITAL_PHONE, max_length=32)
+    destination: str = Field(default="", max_length=32)
     patient_name: Optional[str] = Field(default=None, max_length=80)
     member_id: Optional[str] = Field(default=None, max_length=64)
     age_label: Optional[str] = Field(default=None, max_length=32)
@@ -50,7 +50,9 @@ def get_emergency_call_config() -> Dict[str, Any]:
 
 
 @router.post("/initiate")
-def initiate_emergency_voice_call(payload: EmergencyVoiceCallInitiateIn) -> Dict[str, Any]:
+def initiate_emergency_voice_call(
+    payload: EmergencyVoiceCallInitiateIn,
+) -> Dict[str, Any]:
     mgr = get_voice_call_manager()
     if payload.simulation_mode:
         if not resolve_village_slug(payload.village):
@@ -114,7 +116,9 @@ def complete_simulated_playback_endpoint(call_id: str) -> Dict[str, Any]:
 
 
 @router.post("/sim/{call_id}/fail")
-def fail_simulated_call_endpoint(call_id: str, outcome: str = "rejected") -> Dict[str, Any]:
+def fail_simulated_call_endpoint(
+    call_id: str, outcome: str = "rejected"
+) -> Dict[str, Any]:
     record = get_voice_call_manager().fail_simulated_call(call_id, outcome=outcome)
     if not record:
         raise HTTPException(status_code=404, detail="Simulated call not found.")
@@ -125,7 +129,9 @@ def fail_simulated_call_endpoint(call_id: str, outcome: str = "rejected") -> Dic
 def serve_village_wav(village_slug: str) -> FileResponse:
     wav = get_village_wav_path(village_slug)
     if not wav:
-        raise HTTPException(status_code=404, detail=f"Prerecorded WAV not found for '{village_slug}'.")
+        raise HTTPException(
+            status_code=404, detail=f"Prerecorded WAV not found for '{village_slug}'."
+        )
     return FileResponse(path=str(wav), media_type="audio/wav", filename=wav.name)
 
 
@@ -153,7 +159,9 @@ def handle_emergency_call_status_webhook(
     call_id: str,
     CallStatus: str = Form(default=""),
 ) -> Dict[str, Any]:
-    record = get_voice_call_manager().handle_provider_status_callback(call_id, CallStatus)
+    record = get_voice_call_manager().handle_provider_status_callback(
+        call_id, CallStatus
+    )
     if not record:
         raise HTTPException(status_code=404, detail="Emergency call record not found.")
     return {"ok": True, "call_id": call_id, "status": record.status}

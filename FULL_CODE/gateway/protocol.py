@@ -1,4 +1,5 @@
 """BLE GATT protocol, encrypted/authenticated frame envelope, and payload contracts."""
+
 from __future__ import annotations
 
 import base64
@@ -89,7 +90,9 @@ def encrypt_ble_frame(
     gateway_id: str,
 ) -> Dict[str, str]:
     """Produce an authenticated encrypted BLE frame (HMAC-SHA256 + SHA256-CTR stream)."""
-    plaintext = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    plaintext = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode(
+        "utf-8"
+    )
     nonce = secrets.token_bytes(16)
     stream = _derive_keystream(shared_key, nonce, len(plaintext))
     ciphertext = bytes(a ^ b for a, b in zip(plaintext, stream))

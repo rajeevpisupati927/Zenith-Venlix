@@ -1,7 +1,7 @@
 # MedShield — ASHA's Own SIM Emergency Calling Architecture & Verification Report
 
 **Date:** `2026-12-18` (`+05:30`)  
-**Emergency Destination:** `6304088189` (`Chandrapuri District Hospital (UNVERIFIED SAMPLE CONTACT)`)  
+**Emergency Destination:** `0000000000` (`Chandrapuri District Hospital (UNVERIFIED SAMPLE CONTACT)`)  
 **Target Device:** Motorola Moto G64 5G (`ZA222MJZQZ`, Android `15` / API `35`, `org.chandrapuri.swasthyasaathi`)
 
 ---
@@ -15,11 +15,11 @@
 MedShield Emergency Panel (ChatMessage.tsx / AlertCard.tsx)
   │  1. Resolve ASHA -> Village (villageEmergencyMessages.ts; zero AI, 100% offline)
   │  2. Select exact static village emergency message (6 villages)
-  │  3. Display destination 6304088189 (UNVERIFIED SAMPLE CONTACT)
+  │  3. Display destination 0000000000 (UNVERIFIED SAMPLE CONTACT)
   ▼
 emergencyCallService.ts -> EmergencyCallPlugin.java
   │  4. Check Airplane Mode, SIM_STATE_READY, dual-SIM / default voice sub, CALL_PHONE
-  │  5. Explicit tap -> Intent(Intent.ACTION_CALL, tel:6304088189) via ASHA's SIM
+  │  5. Explicit tap -> Intent(Intent.ACTION_CALL, tel:0000000000) via ASHA's SIM
   │     (or safe Intent.ACTION_DIAL fallback if CALL_PHONE denied)
   ▼
 Android 15 Telecom / Cellular Network -> CALL CONNECTED — MANUAL MESSAGE REQUIRED
@@ -93,6 +93,6 @@ Derived directly from `data/ashas.csv` and `data/households.csv` in [villageEmer
 
 ## 7. What Is Verified vs Unverified
 
-- **Verified:** All 6 static messages, all 5 ASHA-to-village mappings (including multi-village `ASHA-KQXR` confirmation), `6304088189` (`UNVERIFIED SAMPLE CONTACT`), `CALL_PHONE` / `ACTION_DIAL` / dual-SIM / debounce logic, zero network calls, APK install & cold launch with `WIFI=0` / `AIRPLANE=0` / `IN_SERVICE`, and SQLite data preservation.
-- **Not Yet Physically Verified:** Placing an actual live cellular call to a developer-controlled test number (`6304088189` was not dialed during automated verification per safety rules).
+- **Verified:** All 6 static messages, all 5 ASHA-to-village mappings (including multi-village `ASHA-KQXR` confirmation), `0000000000` (`UNVERIFIED SAMPLE CONTACT`), `CALL_PHONE` / `ACTION_DIAL` / dual-SIM / debounce logic, zero network calls, APK install & cold launch with `WIFI=0` / `AIRPLANE=0` / `IN_SERVICE`, and SQLite data preservation.
+- **Not Yet Physically Verified:** Placing an actual live cellular call to a developer-controlled test number (`0000000000` was not dialed during automated verification per safety rules).
 - **Git:** No commits or pushes performed.

@@ -85,43 +85,124 @@ def build_visit_explanation(
         hb = _get(member_row, "last_hb_gdl_clean")
         anc_bp = _get(member_row, "last_anc_bp_parsed")
         if preg:
-            facts.append({"field": "pregnant", "label": "Pregnant", "value": str(preg), "source_column": "pregnant"})
+            facts.append(
+                {
+                    "field": "pregnant",
+                    "label": "Pregnant",
+                    "value": str(preg),
+                    "source_column": "pregnant",
+                }
+            )
         if lmp:
-            facts.append({"field": "lmp_date", "label": "LMP Date", "value": lmp, "source_column": "lmp_date"})
+            facts.append(
+                {
+                    "field": "lmp_date",
+                    "label": "LMP Date",
+                    "value": lmp,
+                    "source_column": "lmp_date",
+                }
+            )
         if edd:
-            facts.append({"field": "edd", "label": "EDD", "value": edd, "source_column": "edd"})
+            facts.append(
+                {"field": "edd", "label": "EDD", "value": edd, "source_column": "edd"}
+            )
         if hb is not None:
-            facts.append({"field": "last_hb_gdl", "label": "Last Hb (g/dL)", "value": str(hb), "source_column": "last_hb_gdl"})
+            facts.append(
+                {
+                    "field": "last_hb_gdl",
+                    "label": "Last Hb (g/dL)",
+                    "value": str(hb),
+                    "source_column": "last_hb_gdl",
+                }
+            )
         if anc_bp is not None:
             bp_str = getattr(anc_bp, "normalized_str", str(anc_bp))
-            facts.append({"field": "last_anc_bp", "label": "Last ANC BP", "value": str(bp_str), "source_column": "last_anc_bp"})
+            facts.append(
+                {
+                    "field": "last_anc_bp",
+                    "label": "Last ANC BP",
+                    "value": str(bp_str),
+                    "source_column": "last_anc_bp",
+                }
+            )
     elif sec == "VIS-3.1":
         dob = _iso_str(_get(member_row, "dob_date"))
         if dob:
-            facts.append({"field": "dob", "label": "Date of Birth", "value": dob, "source_column": "dob"})
+            facts.append(
+                {
+                    "field": "dob",
+                    "label": "Date of Birth",
+                    "value": dob,
+                    "source_column": "dob",
+                }
+            )
     elif sec == "VIS-4.1":
         pod = _get(member_row, "place_of_delivery_clean")
         if pod:
-            facts.append({"field": "place_of_delivery", "label": "Place of Delivery", "value": str(pod), "source_column": "place_of_delivery"})
+            facts.append(
+                {
+                    "field": "place_of_delivery",
+                    "label": "Place of Delivery",
+                    "value": str(pod),
+                    "source_column": "place_of_delivery",
+                }
+            )
     elif sec == "VIS-5.2":
         muac = _get(member_row, "last_muac_cm_clean")
         muac_dt = _iso_str(_get(member_row, "last_muac_date_parsed"))
         if muac is not None:
-            facts.append({"field": "last_muac_cm", "label": "Last MUAC (cm)", "value": str(muac), "source_column": "last_muac_cm"})
+            facts.append(
+                {
+                    "field": "last_muac_cm",
+                    "label": "Last MUAC (cm)",
+                    "value": str(muac),
+                    "source_column": "last_muac_cm",
+                }
+            )
         if muac_dt:
-            facts.append({"field": "last_muac_date", "label": "Last MUAC Date", "value": muac_dt, "source_column": "last_muac_date"})
+            facts.append(
+                {
+                    "field": "last_muac_date",
+                    "label": "Last MUAC Date",
+                    "value": muac_dt,
+                    "source_column": "last_muac_date",
+                }
+            )
     elif sec == "VIS-5.3":
         cond = _get(member_row, "ncd_condition_clean")
         bp_dt = _iso_str(_get(member_row, "last_bp_check_date_parsed"))
         sugar_dt = _iso_str(_get(member_row, "last_sugar_check_date_parsed"))
         if cond:
-            facts.append({"field": "ncd_condition", "label": "NCD Condition", "value": str(cond), "source_column": "ncd_condition"})
+            facts.append(
+                {
+                    "field": "ncd_condition",
+                    "label": "NCD Condition",
+                    "value": str(cond),
+                    "source_column": "ncd_condition",
+                }
+            )
         if bp_dt:
-            facts.append({"field": "last_bp_check_date", "label": "Last BP Check", "value": bp_dt, "source_column": "last_bp_check_date"})
+            facts.append(
+                {
+                    "field": "last_bp_check_date",
+                    "label": "Last BP Check",
+                    "value": bp_dt,
+                    "source_column": "last_bp_check_date",
+                }
+            )
         if sugar_dt:
-            facts.append({"field": "last_sugar_check_date", "label": "Last Sugar Check", "value": sugar_dt, "source_column": "last_sugar_check_date"})
+            facts.append(
+                {
+                    "field": "last_sugar_check_date",
+                    "label": "Last Sugar Check",
+                    "value": sugar_dt,
+                    "source_column": "last_sugar_check_date",
+                }
+            )
 
-    due_clause = f" (due {due_date_iso})" if due_date_iso else " (no prior check date recorded)"
+    due_clause = (
+        f" (due {due_date_iso})" if due_date_iso else " (no prior check date recorded)"
+    )
     risk_clause = (
         " Elevated to Priority 1 due to VIS-5.1 high-risk criteria."
         if item.is_high_risk
@@ -196,32 +277,74 @@ def extract_member_data_quality_flags(
         if action == "clear_invalid_date":
             add_flag("INVALID_DATE", col, f"Invalid date in '{col}': {details}", raw)
         elif action == "missing_dose_date":
-            add_flag("MISSING_REQUIRED_DATE", col, f"Recorded dose in '{col}' is missing administration date", raw)
+            add_flag(
+                "MISSING_REQUIRED_DATE",
+                col,
+                f"Recorded dose in '{col}' is missing administration date",
+                raw,
+            )
         elif cat == "deduplicated":
-            add_flag("DUPLICATE_OPERATIONAL_RECORD", col, f"Duplicate operational token collapsed in '{col}'", raw, "info")
+            add_flag(
+                "DUPLICATE_OPERATIONAL_RECORD",
+                col,
+                f"Duplicate operational token collapsed in '{col}'",
+                raw,
+                "info",
+            )
         elif cat in ("unknown_code", "placeholder_unrecorded") or action in (
             "clear_invalid_bp",
             "clear_invalid_number",
             "clear_unexpected_flag",
             "clear_unexpected_code",
         ):
-            add_flag("UNVERIFIED_VALUE", col, f"Unverified or placeholder value in '{col}': {details}", raw)
+            add_flag(
+                "UNVERIFIED_VALUE",
+                col,
+                f"Unverified or placeholder value in '{col}': {details}",
+                raw,
+            )
         elif action == "flag_inverted_bp":
-            add_flag("CONFLICTING_RECORD", col, f"Conflicting blood pressure reading in '{col}' (systolic <= diastolic)", raw)
+            add_flag(
+                "CONFLICTING_RECORD",
+                col,
+                f"Conflicting blood pressure reading in '{col}' (systolic <= diastolic)",
+                raw,
+            )
         elif cat == "mapping_mismatch":
-            add_flag("MISSING_REFERENCE", col, f"Mapping inconsistency in '{col}': {details}", raw)
+            add_flag(
+                "MISSING_REFERENCE",
+                col,
+                f"Mapping inconsistency in '{col}': {details}",
+                raw,
+            )
 
     # 2. Structural missing references & chronological/biological checks (never overwrites source)
     if not str(_get(member_row, "household_id", "")).strip():
-        add_flag("MISSING_REFERENCE", "household_id", "Missing household_id reference on member record")
+        add_flag(
+            "MISSING_REFERENCE",
+            "household_id",
+            "Missing household_id reference on member record",
+        )
     if not str(_get(member_row, "asha_id", "")).strip():
-        add_flag("MISSING_REFERENCE", "asha_id", "Missing assigned asha_id on member record")
+        add_flag(
+            "MISSING_REFERENCE", "asha_id", "Missing assigned asha_id on member record"
+        )
 
     dob_iso = _iso_str(_get(member_row, "dob_date"))
     if not dob_iso:
-        add_flag("MISSING_REQUIRED_DATE", "dob", "Missing or invalid date of birth prevents age-based VIS checks", _get(member_row, "dob"))
+        add_flag(
+            "MISSING_REQUIRED_DATE",
+            "dob",
+            "Missing or invalid date of birth prevents age-based VIS checks",
+            _get(member_row, "dob"),
+        )
     elif dob_iso > reference_date_iso:
-        add_flag("INVALID_DATE", "dob", f"Date of birth ({dob_iso}) is after operational date ({reference_date_iso})", dob_iso)
+        add_flag(
+            "INVALID_DATE",
+            "dob",
+            f"Date of birth ({dob_iso}) is after operational date ({reference_date_iso})",
+            dob_iso,
+        )
 
     sex = str(_get(member_row, "sex", "")).strip().upper()
     preg = str(_get(member_row, "pregnant_clean", "")).strip().upper()
@@ -230,16 +353,38 @@ def extract_member_data_quality_flags(
 
     if preg == "Y":
         if sex == "M":
-            add_flag("CONFLICTING_RECORD", "pregnant", "Member marked pregnant='Y' while sex='M'", "Y/M")
+            add_flag(
+                "CONFLICTING_RECORD",
+                "pregnant",
+                "Member marked pregnant='Y' while sex='M'",
+                "Y/M",
+            )
         if not lmp_iso:
-            add_flag("MISSING_REQUIRED_DATE", "lmp_date", "Pregnant member is missing LMP date needed for ANC scheduling")
+            add_flag(
+                "MISSING_REQUIRED_DATE",
+                "lmp_date",
+                "Pregnant member is missing LMP date needed for ANC scheduling",
+            )
         if lmp_iso and edd_iso and lmp_iso > edd_iso:
-            add_flag("CONFLICTING_RECORD", "edd", f"EDD ({edd_iso}) precedes LMP date ({lmp_iso})", f"{lmp_iso}->{edd_iso}")
+            add_flag(
+                "CONFLICTING_RECORD",
+                "edd",
+                f"EDD ({edd_iso}) precedes LMP date ({lmp_iso})",
+                f"{lmp_iso}->{edd_iso}",
+            )
 
     ncd = str(_get(member_row, "ncd_condition_clean", "")).strip().upper()
     if "HTN" in ncd and not _iso_str(_get(member_row, "last_bp_check_date_parsed")):
-        add_flag("MISSING_REQUIRED_DATE", "last_bp_check_date", "Hypertension record missing last BP check date")
+        add_flag(
+            "MISSING_REQUIRED_DATE",
+            "last_bp_check_date",
+            "Hypertension record missing last BP check date",
+        )
     if "DM" in ncd and not _iso_str(_get(member_row, "last_sugar_check_date_parsed")):
-        add_flag("MISSING_REQUIRED_DATE", "last_sugar_check_date", "Diabetes record missing last blood sugar check date")
+        add_flag(
+            "MISSING_REQUIRED_DATE",
+            "last_sugar_check_date",
+            "Diabetes record missing last blood sugar check date",
+        )
 
     return flags

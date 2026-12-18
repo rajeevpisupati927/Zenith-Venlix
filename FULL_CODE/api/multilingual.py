@@ -10,10 +10,22 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, Literal, Tuple
 
-from ai.glossary import INDIC_SAFETY_CONCEPTS, inline_expand_concepts, ordered_english_gloss
+from ai.glossary import (
+    INDIC_SAFETY_CONCEPTS,
+    inline_expand_concepts,
+    ordered_english_gloss,
+)
 from api.multilingual_sections import SECTION_SUMMARIES as _SECTION_SUMMARIES
 
-Lang = Literal["english", "hinglish", "hindi_script", "marathi_script", "bengali_script", "tenglish", "telugu_script"]
+Lang = Literal[
+    "english",
+    "hinglish",
+    "hindi_script",
+    "marathi_script",
+    "bengali_script",
+    "tenglish",
+    "telugu_script",
+]
 
 _TELUGU_SCRIPT_RE = re.compile(r"[\u0C00-\u0C7F]")
 _BENGALI_SCRIPT_RE = re.compile(r"[\u0980-\u09FF]")
@@ -189,12 +201,16 @@ def detect_language(question: str, preferred_language: str | None = None) -> Lan
     if _BENGALI_SCRIPT_RE.search(question):
         return "bengali_script"
     if _DEVANAGARI_RE.search(question):
-        if _MARATHI_CUES_RE.search(question) and not _HINDI_DEVANAGARI_VERB_RE.search(question):
+        if _MARATHI_CUES_RE.search(question) and not _HINDI_DEVANAGARI_VERB_RE.search(
+            question
+        ):
             return "marathi_script"
         return "hindi_script"
     if _TENGLISH_WORDS_RE.search(question):
         return "tenglish"
-    if _TENGLISH_KI_DATIVE_RE.search(question) and not _HINGLISH_ONLY_CLAUSE_RE.search(question):
+    if _TENGLISH_KI_DATIVE_RE.search(question) and not _HINGLISH_ONLY_CLAUSE_RE.search(
+        question
+    ):
         return "tenglish"
     if _HINGLISH_WORDS_RE.search(question):
         return "hinglish"

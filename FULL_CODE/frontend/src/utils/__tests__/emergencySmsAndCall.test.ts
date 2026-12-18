@@ -2,7 +2,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatMessage } from '../../components/dashboard/ChatMessage';
-import { SAMPLE_EMERGENCY_SMS_RECIPIENT, SAMPLE_HOSPITAL_PHONE } from '../../config/emergencyContacts';
+import { HOSPITAL_PHONE_MISSING_LABEL, HOSPITAL_PHONE_STORAGE_KEY, SAMPLE_HOSPITAL_PHONE } from '../../config/emergencyContacts';
 import {
   callHospitalDirect,
   EmergencyCallNativePlugin,
@@ -54,8 +54,8 @@ describe('Case-Specific Emergency SMS & Direct Hospital Call', () => {
       sectionIds: ['ESC-5.2'],
       language: 'english',
     });
-    const uri = buildEmergencySmsLaunchUri(body);
-    expect(uri.startsWith(`sms:${SAMPLE_EMERGENCY_SMS_RECIPIENT}?body=`)).toBe(true);
+    const uri = buildEmergencySmsLaunchUri(body, '0000000000');
+    expect(uri.startsWith('sms:0000000000?body=')).toBe(true);
     expect(decodeURIComponent(uri.split('?body=')[1])).toBe(body);
   });
 
@@ -74,13 +74,13 @@ describe('Case-Specific Emergency SMS & Direct Hospital Call', () => {
       })),
     };
 
-    const first = await callHospitalDirect(SAMPLE_HOSPITAL_PHONE, mockPlugin, true);
+    const first = await callHospitalDirect('0000000000', mockPlugin, true);
     expect(first.launched).toBe(true);
     expect(first.mode).toBe('direct_call');
     expect(mockPlugin.callHospital).toHaveBeenCalledTimes(1);
-    expect(mockPlugin.callHospital).toHaveBeenCalledWith({ phoneNumber: '6304088189' });
+    expect(mockPlugin.callHospital).toHaveBeenCalledWith({ phoneNumber: '0000000000' });
 
-    const second = await callHospitalDirect(SAMPLE_HOSPITAL_PHONE, mockPlugin, true);
+    const second = await callHospitalDirect('0000000000', mockPlugin, true);
     expect(second.launched).toBe(false);
     expect(second.mode).toBe('debounced');
     expect(mockPlugin.callHospital).toHaveBeenCalledTimes(1);
@@ -130,7 +130,7 @@ describe('Case-Specific Emergency SMS & Direct Hospital Call', () => {
       })),
     };
 
-    const outcome = await callHospitalDirect(SAMPLE_HOSPITAL_PHONE, mockPlugin, true);
+    const outcome = await callHospitalDirect('0000000000', mockPlugin, true);
     expect(outcome.launched).toBe(true);
     expect(outcome.mode).toBe('dialer_fallback');
     expect(outcome.canDirectCall).toBe(false);
@@ -178,6 +178,7 @@ describe('Case-Specific Emergency SMS & Direct Hospital Call', () => {
   });
 
   it('11. renders Open SMS and Call Hospital only on emergency messages, never on non-emergency messages', () => {
+    expect(SAMPLE_HOSPITAL_PHONE).toBe('');
     const emergencyMsg: ChatMessageItem = {
       id: 'm-esc',
       sender: 'assistant',
@@ -190,11 +191,23 @@ describe('Case-Specific Emergency SMS & Direct Hospital Call', () => {
         detected_language: 'english',
       },
     };
+    const emptyConfigHtml = renderToStaticMarkup(React.createElement(ChatMessage, { message: emergencyMsg }));
+    expect(emptyConfigHtml).toContain(HOSPITAL_PHONE_MISSING_LABEL);
+    expect(emptyConfigHtml).not.toContain('sms:');
+
+    const store = new Map<string, string>([[HOSPITAL_PHONE_STORAGE_KEY, '0000000000']]);
+    vi.stubGlobal('window', {
+      localStorage: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => store.set(k, v),
+        removeItem: (k: string) => store.delete(k),
+      },
+    });
     const emergencyHtml = renderToStaticMarkup(React.createElement(ChatMessage, { message: emergencyMsg }));
     expect(emergencyHtml).toContain('Open SMS');
     expect(emergencyHtml).toContain('Call Hospital (SIM)');
     expect(emergencyHtml).not.toContain('Simulate Voice Call');
-    expect(emergencyHtml).toContain(SAMPLE_HOSPITAL_PHONE);
+    expect(emergencyHtml).toContain('0000000000');
 
     const normalMsg: ChatMessageItem = {
       id: 'm-norm',

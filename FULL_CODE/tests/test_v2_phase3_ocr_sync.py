@@ -2,16 +2,33 @@
 
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
 from api import visit_routes
 from api.data_app import create_app
 from api.sync_store import ServerSyncStore
+from config import DATA_DIR, VIS_PROTOCOL_PATH
 from data_engine.service import VisitDataService
 
 
-def test_sync_accepts_human_verified_observations_idempotently_and_rejects_unverified(tmp_path):
-    store = ServerSyncStore(db_path=tmp_path / "sync_p3.sqlite", secret="phase3-test-secret")
+def test_sync_accepts_human_verified_observations_idempotently_and_rejects_unverified(
+    tmp_path,
+):
+    required = (
+        VIS_PROTOCOL_PATH,
+        DATA_DIR / "ashas.csv",
+        DATA_DIR / "households.csv",
+        DATA_DIR / "household_register.csv",
+    )
+    missing = [str(p) for p in required if not p.is_file()]
+    if missing:
+        pytest.skip(
+            f"Requires local data/ files not tracked in git: {', '.join(missing)}"
+        )
+    store = ServerSyncStore(
+        db_path=tmp_path / "sync_p3.sqlite", secret="phase3-test-secret"
+    )
     svc = VisitDataService()
     ashas = svc.list_ashas()
     a1 = ashas[0]["asha_id"]

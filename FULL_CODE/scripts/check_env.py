@@ -5,6 +5,7 @@ Usage (from FULL_CODE/, with .venv active):
     python -m scripts.check_env --no-llm   # skip loading the LLM
 Exit code 0 = everything required is present and loads; 1 = something is missing.
 """
+
 from __future__ import annotations
 
 import platform
@@ -15,10 +16,22 @@ from pathlib import Path
 
 from config import ROOT, DATA, LLM_PATH, EMB_DIR, EMB_ONNX_FILE, TOKENIZER_FILE
 
-REQUIRED = ["numpy", "pandas", "onnxruntime", "tokenizers", "faiss-cpu", "rank-bm25", "rapidfuzz",
-            "fastapi", "uvicorn", "pydantic", "psutil", "llama-cpp-python"]
+REQUIRED = [
+    "numpy",
+    "pandas",
+    "onnxruntime",
+    "tokenizers",
+    "faiss-cpu",
+    "rank-bm25",
+    "rapidfuzz",
+    "fastapi",
+    "uvicorn",
+    "pydantic",
+    "psutil",
+    "llama-cpp-python",
+]
 DEV_ONLY = ["pytest"]
-OPTIONAL = ["onnx"]                      # only needed to make an optional int8 copy of the ONNX model
+OPTIONAL = ["onnx"]  # only needed to make an optional int8 copy of the ONNX model
 MUST_NOT_BE_NEEDED = ["torch", "transformers", "sentence-transformers", "optimum"]
 
 problems = []
@@ -51,12 +64,22 @@ for group, names in (("required", REQUIRED), ("dev", DEV_ONLY), ("optional", OPT
 for name in MUST_NOT_BE_NEEDED:
     v = version(name)
     if v:
-        print(f"  note {name:<18} {v:<12} installed, but the runtime must not import it")
+        print(
+            f"  note {name:<18} {v:<12} installed, but the runtime must not import it"
+        )
 
 print("\n[data]")
-for rel in ["protocols", "questions_dev.csv", "questions_test.csv", "dev_truth.jsonl",
-            "household_register.csv", "households.csv", "ashas.csv",
-            "dev_truth_visit_list.csv", "dev_truth_visit_scope.csv"]:
+for rel in [
+    "protocols",
+    "questions_dev.csv",
+    "questions_test.csv",
+    "dev_truth.jsonl",
+    "household_register.csv",
+    "households.csv",
+    "ashas.csv",
+    "dev_truth_visit_list.csv",
+    "dev_truth_visit_scope.csv",
+]:
     path = DATA / rel
     ok = path.exists()
     extra = f"{len(list(path.glob('*.md')))} .md files" if ok and path.is_dir() else ""
@@ -74,21 +97,39 @@ for path in [LLM_PATH, emb_onnx, TOKENIZER_FILE]:
         problems.append(f"{path.relative_to(ROOT)} is missing")
 for other in sorted(EMB_DIR.glob("*.onnx")) if EMB_DIR.exists() else []:
     if other.name != EMB_ONNX_FILE:
-        print(f"  info another ONNX file exists: {other.name} ({mb(other):.0f} MiB); not used unless H5_EMB_ONNX is set")
+        print(
+            f"  info another ONNX file exists: {other.name} ({mb(other):.0f} MiB); not used unless H5_EMB_ONNX is set"
+        )
 
 if emb_onnx.exists() and version("onnxruntime"):
     import onnxruntime as ort
+
     print("\n[ONNX model]")
     sess = ort.InferenceSession(str(emb_onnx), providers=["CPUExecutionProvider"])
     print("  inputs: ", [(i.name, i.shape) for i in sess.get_inputs()])
     print("  outputs:", [(o.name, o.shape) for o in sess.get_outputs()])
     size = mb(emb_onnx)
-    guess = "full precision (float32)" if size > 300 else "probably int8-quantised" if size < 200 else "unclear"
-    print(f"  size {size:.0f} MiB -> {guess} (multilingual-e5-small is ~450 MiB in float32, ~115 MiB in int8)")
+    guess = (
+        "full precision (float32)"
+        if size > 300
+        else "probably int8-quantised"
+        if size < 200
+        else "unclear"
+    )
+    print(
+        f"  size {size:.0f} MiB -> {guess} (multilingual-e5-small is ~450 MiB in float32, ~115 MiB in int8)"
+    )
     if version("onnx"):
         import onnx
+
         model = onnx.load(str(emb_onnx), load_external_data=False)
-        quant_ops = {"MatMulInteger", "DynamicQuantizeLinear", "QLinearMatMul", "QuantizeLinear", "DequantizeLinear"}
+        quant_ops = {
+            "MatMulInteger",
+            "DynamicQuantizeLinear",
+            "QLinearMatMul",
+            "QuantizeLinear",
+            "DequantizeLinear",
+        }
         found = sorted({n.op_type for n in model.graph.node} & quant_ops)
         print(f"  quantisation operators in the graph: {found or 'none (float model)'}")
 
@@ -101,17 +142,20 @@ if not problems:
 
     t = time.perf_counter()
     tok = Tokenizer.from_file(str(TOKENIZER_FILE))
-    if hasattr(tok, "enable_truncation"):                     # tokenizers 0.x
+    if hasattr(tok, "enable_truncation"):  # tokenizers 0.x
         tok.no_padding()
         tok.enable_truncation(256)
         pad_id = tok.token_to_id("<pad>")
-        enc = tok.encode_batch([
-            "query: 3rd ANC kab hota hai?",
-            "passage: Schedule of ANC check-ups during pregnancy.",
-            "passage: Giving ORS to a child with diarrhoea.",
-        ])
-    else:                                                     # tokenizers 1.x
+        enc = tok.encode_batch(
+            [
+                "query: 3rd ANC kab hota hai?",
+                "passage: Schedule of ANC check-ups during pregnancy.",
+                "passage: Giving ORS to a child with diarrhoea.",
+            ]
+        )
+    else:  # tokenizers 1.x
         from tokenizers import Truncation
+
         compiled = tok.compile()
         pad_id = compiled.token_to_id("<pad>")
         enc = compiled.encode_batch(
@@ -128,8 +172,8 @@ if not problems:
     ids = np.full((len(enc), width), pad_id, dtype=np.int64)
     mask = np.zeros((len(enc), width), dtype=np.int64)
     for row, e in enumerate(enc):
-        ids[row, :len(e.ids)] = e.ids
-        mask[row, :len(e.ids)] = 1
+        ids[row, : len(e.ids)] = e.ids
+        mask[row, : len(e.ids)] = 1
 
     sess = ort.InferenceSession(str(emb_onnx), providers=["CPUExecutionProvider"])
     in_names = {i.name for i in sess.get_inputs()}
@@ -157,11 +201,17 @@ if not problems:
 
     valid_nums = bool(np.isfinite(raw_out).all() and np.isfinite(v).all())
     sims = v[1:] @ v[0]
-    print(f"  tokenizers {tokenizers.__version__}, inputs { {k: x.shape for k, x in feed.items()} }")
-    print(f"  raw output '{out_name}' shape {raw_out.shape}, pooled shape {v.shape}, finite={valid_nums}, "
-          f"{(time.perf_counter() - t) * 1000:.0f} ms including load")
-    print(f"  similarity: ANC passage {sims[0]:.3f}, ORS passage {sims[1]:.3f} "
-          f"({'ok' if sims[0] > sims[1] else 'CHECK: ANC should score higher'})")
+    print(
+        f"  tokenizers {tokenizers.__version__}, inputs { {k: x.shape for k, x in feed.items()} }"
+    )
+    print(
+        f"  raw output '{out_name}' shape {raw_out.shape}, pooled shape {v.shape}, finite={valid_nums}, "
+        f"{(time.perf_counter() - t) * 1000:.0f} ms including load"
+    )
+    print(
+        f"  similarity: ANC passage {sims[0]:.3f}, ORS passage {sims[1]:.3f} "
+        f"({'ok' if sims[0] > sims[1] else 'CHECK: ANC should score higher'})"
+    )
     if not valid_nums:
         problems.append("embedding output contains NaN or Inf values")
     if sims[0] <= sims[1]:
@@ -170,24 +220,41 @@ if not problems:
 if not problems and "--no-llm" not in sys.argv:
     print("\n[LLM test]")
     from llama_cpp import Llama
+
     t = time.perf_counter()
     llm = Llama(model_path=str(LLM_PATH), n_ctx=512, n_threads=2, verbose=False)
     load_s = time.perf_counter() - t
     t = time.perf_counter()
-    out = llm.create_chat_completion(messages=[{"role": "user", "content": "Reply with one word: OK"}],
-                                     max_tokens=8, temperature=0)
+    out = llm.create_chat_completion(
+        messages=[{"role": "user", "content": "Reply with one word: OK"}],
+        max_tokens=8,
+        temperature=0,
+    )
     reply = out["choices"][0]["message"]["content"].strip()
-    print(f"  loaded in {load_s:.1f} s; replied {reply!r} "
-          f"in {(time.perf_counter() - t) * 1000:.0f} ms")
+    print(
+        f"  loaded in {load_s:.1f} s; replied {reply!r} "
+        f"in {(time.perf_counter() - t) * 1000:.0f} ms"
+    )
     if not reply:
         problems.append("LLM returned an empty reply")
 
-imported_forbidden = [m for m in ("torch", "transformers", "sentence_transformers", "optimum") if m in sys.modules]
+imported_forbidden = [
+    m
+    for m in ("torch", "transformers", "sentence_transformers", "optimum")
+    if m in sys.modules
+]
 if imported_forbidden:
     problems.append(f"forbidden modules imported at runtime: {imported_forbidden}")
 else:
     print("\n[runtime isolation]")
     print("  ok   torch, transformers, sentence_transformers, optimum not imported")
 
-print("\n" + ("ALL REQUIRED CHECKS PASSED" if not problems else "PROBLEMS:\n  - " + "\n  - ".join(problems)))
+print(
+    "\n"
+    + (
+        "ALL REQUIRED CHECKS PASSED"
+        if not problems
+        else "PROBLEMS:\n  - " + "\n  - ".join(problems)
+    )
+)
 sys.exit(1 if problems else 0)

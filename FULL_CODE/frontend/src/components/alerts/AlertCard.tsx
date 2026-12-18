@@ -12,9 +12,9 @@ import {
 } from 'lucide-react';
 import { AlertStatus, EscalationAlertItem } from '../../types/domain';
 import {
-  SAMPLE_EMERGENCY_SMS_RECIPIENT,
+  getConfiguredHospitalPhone,
+  HOSPITAL_PHONE_MISSING_LABEL,
   SAMPLE_HOSPITAL_LABEL,
-  SAMPLE_HOSPITAL_PHONE,
 } from '../../config/emergencyContacts';
 import {
   callHospitalDirect,
@@ -79,8 +79,22 @@ export const AlertCard: React.FC<AlertCardProps> = ({
       })
     : null;
 
+  const hospitalPhone = getConfiguredHospitalPhone();
+
   const handleCallHospital = async () => {
     if (callingHospital) return;
+    if (!hospitalPhone) {
+      setCallState('Call Failed');
+      setCallOutcome({
+        launched: false,
+        mode: 'failed',
+        uiState: 'Call Failed',
+        canDirectCall: false,
+        audioInjectionSupported: false,
+        message: HOSPITAL_PHONE_MISSING_LABEL,
+      });
+      return;
+    }
     if (!villageResolution?.resolved) {
       setCallState('Call Failed');
       setCallOutcome({
@@ -97,7 +111,7 @@ export const AlertCard: React.FC<AlertCardProps> = ({
     setCallState('Calling');
     setCallOutcome(null);
     try {
-      const outcome = await callHospitalDirect(SAMPLE_HOSPITAL_PHONE);
+      const outcome = await callHospitalDirect(hospitalPhone);
       setCallOutcome(outcome);
       setCallState(outcome.uiState);
     } finally {
@@ -269,7 +283,7 @@ export const AlertCard: React.FC<AlertCardProps> = ({
                   SIM Emergency Call &amp; SMS · {callState}
                 </span>
                 <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                  {SAMPLE_HOSPITAL_LABEL}: {SAMPLE_EMERGENCY_SMS_RECIPIENT}
+                  {SAMPLE_HOSPITAL_LABEL}: {hospitalPhone || HOSPITAL_PHONE_MISSING_LABEL}
                 </span>
               </div>
 
@@ -298,7 +312,7 @@ export const AlertCard: React.FC<AlertCardProps> = ({
                 <button
                   type="button"
                   className="ss-btn ss-btn-sm"
-                  disabled={callingHospital}
+                  disabled={callingHospital || !hospitalPhone}
                   onClick={() => void handleCallHospital()}
                   style={{
                     background: 'var(--status-error-solid-bg)',
@@ -307,16 +321,27 @@ export const AlertCard: React.FC<AlertCardProps> = ({
                   }}
                 >
                   <PhoneCall size={15} strokeWidth={1.75} />
-                  <span>{callingHospital ? 'Calling...' : 'Call Hospital'}</span>
+                  <span>{!hospitalPhone ? HOSPITAL_PHONE_MISSING_LABEL : callingHospital ? 'Calling...' : 'Call Hospital'}</span>
                 </button>
-                <a
-                  href={buildEmergencySmsLaunchUri(referralSms, SAMPLE_EMERGENCY_SMS_RECIPIENT)}
-                  className="ss-btn ss-btn-sm ss-btn-secondary"
-                  style={{ textDecoration: 'none' }}
-                >
-                  <MessageSquareShare size={15} strokeWidth={1.75} />
-                  <span>Open SMS</span>
-                </a>
+                {hospitalPhone ? (
+                  <a
+                    href={buildEmergencySmsLaunchUri(referralSms, hospitalPhone)}
+                    className="ss-btn ss-btn-sm ss-btn-secondary"
+                    style={{ textDecoration: 'none' }}
+                  >
+                    <MessageSquareShare size={15} strokeWidth={1.75} />
+                    <span>Open SMS</span>
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    disabled
+                    className="ss-btn ss-btn-sm ss-btn-secondary"
+                  >
+                    <MessageSquareShare size={15} strokeWidth={1.75} />
+                    <span>{HOSPITAL_PHONE_MISSING_LABEL}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   className="ss-btn ss-btn-sm ss-btn-ghost"

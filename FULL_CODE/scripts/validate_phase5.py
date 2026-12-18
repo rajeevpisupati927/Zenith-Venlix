@@ -8,7 +8,14 @@ import shutil
 import subprocess
 import sys
 
-from config import DATA_DIR, EVALUATE_PATH, ROOT, SUBMISSION_DEV_DIR, TODAY_ISO
+from config import (
+    DATA_DIR,
+    EVALUATE_PATH,
+    ROOT,
+    SAMPLE_SUBMISSION_DIR,
+    SUBMISSION_DEV_DIR,
+    TODAY_ISO,
+)
 from data_engine.visit_list import (
     compare_against_dev_truth,
     run_visit_pipeline,
@@ -29,7 +36,9 @@ def main() -> None:
     csv_check_2 = ROOT / "debug_outputs" / "phase5_repro_check.csv"
     write_visit_csv(run2.submission_df, csv_check_2)
     hash2 = hashlib.sha256(csv_check_2.read_bytes()).hexdigest()
-    assert hash1 == hash2, "Non-deterministic visit list output between consecutive runs!"
+    assert hash1 == hash2, (
+        "Non-deterministic visit list output between consecutive runs!"
+    )
 
     # 2. Validate against dev truth
     dev_cmp = compare_against_dev_truth(run1.debug_df)
@@ -41,7 +50,9 @@ def main() -> None:
     items_per_hh = dbg.groupby("household_id")["member_id"].nunique()
     members_with_items = set(dbg["member_id"])
     members_without_items = len(reg) - len(members_with_items)
-    high_risk_members_with_multiple = dbg[dbg["is_high_risk"]].groupby("member_id").size()
+    high_risk_members_with_multiple = (
+        dbg[dbg["is_high_risk"]].groupby("member_id").size()
+    )
 
     edge_case_stats = {
         "total_register_members": len(reg),
@@ -50,11 +61,15 @@ def main() -> None:
         "members_with_multiple_items": int((items_per_member > 1).sum()),
         "max_items_single_member": int(items_per_member.max()),
         "households_with_multiple_due_members": int((items_per_hh > 1).sum()),
-        "high_risk_members_with_multiple_items": int((high_risk_members_with_multiple > 1).sum()),
+        "high_risk_members_with_multiple_items": int(
+            (high_risk_members_with_multiple > 1).sum()
+        ),
         "sample_multi_item_members": [
             {
                 "member_id": mid,
-                "items": dbg[dbg["member_id"] == mid][["due_item", "priority", "status", "rule_id"]].to_dict("records"),
+                "items": dbg[dbg["member_id"] == mid][
+                    ["due_item", "priority", "status", "rule_id"]
+                ].to_dict("records"),
             }
             for mid in items_per_member[items_per_member > 1].index[:3]
         ],
@@ -67,7 +82,10 @@ def main() -> None:
 
     # 5. Run official evaluate.py using isolated sample_submission/H5_answers.jsonl in submission_dev/
     # (Kept strictly separate from Akhil's AI QA module and final submission/)
-    shutil.copyfile(ROOT / "sample_submission" / "H5_answers.jsonl", SUBMISSION_DEV_DIR / "H5_answers.jsonl")
+    shutil.copyfile(
+        SAMPLE_SUBMISSION_DIR / "H5_answers.jsonl",
+        SUBMISSION_DEV_DIR / "H5_answers.jsonl",
+    )
     eval_score_path = ROOT / "debug_outputs" / "phase5_eval_score.json"
     proc = subprocess.run(
         [

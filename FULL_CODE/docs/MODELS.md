@@ -24,10 +24,10 @@ If `pip` is not found, type `python -m pip install huggingface_hub` instead (Mac
 **Step 2.** Download the models.
 
 ```
-python download_models.py
+python FULL_CODE/pack/download_models.py --dir models
 ```
 
-By default this downloads the two default models (about 1 GB) into a folder named `models`. To also download the optional models (about 2.7 GB in total), type `python download_models.py --all` instead.
+By default this downloads the two default models (about 1 GB) into a folder named `models`. To also download the optional models (about 2.7 GB in total), type `python FULL_CODE/pack/download_models.py --dir models --all` instead.
 
 After this, your assistant must work with the network switched off. Organisers may also provide a local mirror at the venue.
 

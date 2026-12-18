@@ -10,7 +10,7 @@ import { resolveRoleConfig } from '../../roles/roleRegistry';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { BottomNavigation } from './BottomNavigation';
-import { FloatingAIButton } from './FloatingAIButton';
+import { t } from '../../i18n/strings';
 
 export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, logout } = useAuth();
@@ -36,7 +36,15 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const activeNav = roleConfig.navItems.find((item) =>
     location.pathname.startsWith(item.path),
   );
-  const pageTitle = isChatRoute ? 'AI Health Assistant' : activeNav?.label || 'MedShield';
+  const pageTitle = isChatRoute
+    ? t('nav.askAi')
+    : location.pathname.startsWith('/asha/visits')
+      ? t('nav.allVisits')
+      : location.pathname.startsWith('/asha/field-maps')
+        ? t('nav.mapAndRoutes')
+        : location.pathname.startsWith('/asha/profile')
+          ? t('nav.profile')
+          : activeNav?.label || 'MedShield';
 
   return (
     <div className={`ss-shell${isChatRoute ? ' ss-shell--chat' : ''}`}>
@@ -93,7 +101,6 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       </div>
 
       <BottomNavigation roleConfig={roleConfig} hidden={isKeyboardOpen} />
-      <FloatingAIButton hidden={isChatRoute || isKeyboardOpen} />
     </div>
   );
 };

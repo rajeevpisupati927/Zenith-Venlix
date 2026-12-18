@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   Activity,
   AlertTriangle,
@@ -32,6 +33,14 @@ export const ProfilePage: React.FC = () => {
   const { operationalDate, isDevOverride } = useOperationalDate();
   const { summary: syncSummary, syncing, triggerSync, refresh: refreshSync } = useSyncStatus();
   const { preference, resolvedTheme } = useTheme();
+  const location = useLocation();
+
+  useEffect(() => {
+    if (location.hash === '#sync' && typeof document !== 'undefined') {
+      const el = document.getElementById('sync');
+      el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [location.hash]);
 
   const [healthStatus, setHealthStatus] = useState<{
     checking: boolean;
@@ -206,6 +215,7 @@ export const ProfilePage: React.FC = () => {
       </Card>
 
       {/* Compact Offline SQLite & Sync Overview + Progressive Disclosure */}
+      <div id="sync" style={{ scrollMarginTop: 72 }}>
       <Card padding={18} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div className="ss-section-header">
           <div className="ss-section-title-group">
@@ -599,6 +609,7 @@ export const ProfilePage: React.FC = () => {
           </div>
         </ExpandableSection>
       </Card>
+      </div>
     </div>
   );
 };

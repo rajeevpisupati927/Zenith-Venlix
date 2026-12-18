@@ -9,6 +9,7 @@ import { FieldMapsPage } from './FieldMapsPage';
 import { AIAssistantPage } from './AIAssistantPage';
 import { AlertsPage } from './AlertsPage';
 import { ProfilePage } from './ProfilePage';
+import { MorePage } from './MorePage';
 
 export const AshaRoutes: React.FC = () => {
   return (
@@ -21,6 +22,7 @@ export const AshaRoutes: React.FC = () => {
         <Route path="field-maps" element={<FieldMapsPage />} />
         <Route path="assistant" element={<AIAssistantPage />} />
         <Route path="alerts" element={<AlertsPage />} />
+        <Route path="more" element={<MorePage />} />
         <Route path="profile" element={<ProfilePage />} />
         <Route path="*" element={<Navigate to="overview" replace />} />
       </Routes>

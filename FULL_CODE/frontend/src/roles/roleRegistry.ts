@@ -1,11 +1,13 @@
 import { UserRole } from '../types/domain';
 
+import { t } from '../i18n/strings';
+
 export interface RoleNavItem {
   id: string;
   label: string;
   mobileLabel: string;
   path: string;
-  iconKey: 'overview' | 'visits' | 'households' | 'maps' | 'ai' | 'alerts' | 'profile';
+  iconKey: 'overview' | 'visits' | 'households' | 'maps' | 'ai' | 'alerts' | 'more' | 'profile';
 }
 
 export interface RoleDashboardConfig {
@@ -30,45 +32,38 @@ export const ROLE_REGISTRY: Record<string, RoleDashboardConfig> = {
     navItems: [
       {
         id: 'overview',
-        label: 'Overview',
-        mobileLabel: 'Home',
+        label: t('nav.today'),
+        mobileLabel: t('nav.today'),
         path: '/asha/overview',
         iconKey: 'overview',
       },
       {
-        id: 'visits',
-        label: 'Visit List',
-        mobileLabel: 'Visits',
-        path: '/asha/visits',
-        iconKey: 'visits',
-      },
-      {
         id: 'households',
-        label: 'Households',
-        mobileLabel: 'Houses',
+        label: t('nav.households'),
+        mobileLabel: t('nav.households'),
         path: '/asha/households',
         iconKey: 'households',
       },
       {
-        id: 'field-maps',
-        label: 'Field Maps & Routes',
-        mobileLabel: 'Maps',
-        path: '/asha/field-maps',
-        iconKey: 'maps',
+        id: 'ai',
+        label: t('nav.askAi'),
+        mobileLabel: t('nav.askAi'),
+        path: '/asha/assistant',
+        iconKey: 'ai',
       },
       {
         id: 'alerts',
-        label: 'Alerts & Refusals',
-        mobileLabel: 'Alerts',
+        label: t('nav.alerts'),
+        mobileLabel: t('nav.alerts'),
         path: '/asha/alerts',
         iconKey: 'alerts',
       },
       {
-        id: 'profile',
-        label: 'Profile & Settings',
-        mobileLabel: 'Profile',
-        path: '/asha/profile',
-        iconKey: 'profile',
+        id: 'more',
+        label: t('nav.more'),
+        mobileLabel: t('nav.more'),
+        path: '/asha/more',
+        iconKey: 'more',
       },
     ],
   },

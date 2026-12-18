@@ -60,7 +60,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     color: !isActive && item.iconKey === 'ai' ? 'var(--ai-accent)' : 'currentColor',
                   }}
                 >
-                  <NavIcon iconKey={item.iconKey} size={18} />
+                  <NavIcon iconKey={item.iconKey} size={20} />
                 </span>
                 <span>{item.label}</span>
               </>

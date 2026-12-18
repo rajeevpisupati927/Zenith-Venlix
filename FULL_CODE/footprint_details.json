@@ -1,19 +1,19 @@
 {
   "model_names": [
     "Qwen2.5-0.5B-Instruct q4_k_m (GGUF)",
-    "multilingual-e5-small ONNX (model.onnx)"
+    "multilingual-e5-small ONNX (model_int8.onnx)"
   ],
-  "model_size_mb": 933.4,
-  "peak_ram_mb": 1435.7,
-  "median_latency_ms_cpu": 4168.6,
+  "model_size_mb": 597.6,
+  "peak_ram_mb": 1110.0,
+  "median_latency_ms_cpu": 3713.88,
   "offline": true,
   "n_test_questions": 200,
-  "p95_latency_ms_cpu": 8734.91,
-  "mean_latency_ms_cpu": 3506.43,
-  "load_time_ms": 3336.1,
+  "p95_latency_ms_cpu": 7083.22,
+  "mean_latency_ms_cpu": 2999.25,
+  "load_time_ms": 2762.0,
   "model_file_sizes_mb": {
     "llm_gguf": 468.64,
-    "e5_onnx": 448.48,
+    "e5_onnx": 112.63,
     "e5_tokenizer": 16.29
   },
   "index_size_mb": 0.29,

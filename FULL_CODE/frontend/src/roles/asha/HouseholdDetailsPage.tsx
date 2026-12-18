@@ -10,7 +10,6 @@ import {
   MapPin,
   MessageSquarePlus,
   Stethoscope,
-  User,
   Users,
 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
@@ -18,6 +17,8 @@ import { useDataMode } from '../../hooks/useDataMode';
 import { useHouseholdDetail, useMemberDetail } from '../../hooks/useHouseholds';
 import { dataService } from '../../services/data/dataService';
 import { FollowupNoteOut, MemberProfileOut } from '../../types/domain';
+import { t } from '../../i18n/strings';
+import { formatDay, formatTime } from '../../utils/formatDate';
 import {
   Button,
   Card,
@@ -29,6 +30,8 @@ import {
   Modal,
   PriorityBadge,
   StatusBadge,
+  StatusChip,
+  TechnicalDetails,
   VoiceNoteControl,
 } from '../../components/common';
 
@@ -61,19 +64,13 @@ const MemberProfileBody: React.FC<{ member: MemberProfileOut }> = ({ member }) =
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14, fontSize: 13.5 }}>
       {/* Demographics */}
-      <div
-        className="ss-neu-inset"
+      <section
         style={{
-          padding: 12,
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
           gap: 10,
         }}
       >
-        <div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Member ID</div>
-          <strong style={{ fontFamily: 'var(--font-mono)' }}>{member.member_id}</strong>
-        </div>
         <div>
           <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Relation / Sex</div>
           <strong>
@@ -81,53 +78,60 @@ const MemberProfileBody: React.FC<{ member: MemberProfileOut }> = ({ member }) =
           </strong>
         </div>
         <div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>DOB</div>
-          <strong>{member.dob || 'Not recorded'}</strong>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Date of birth</div>
+          <strong className="ss-date-nowrap">
+            {member.dob ? formatDay(member.dob) : t('status.noDate')}
+          </strong>
         </div>
         <div>
           <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Age (days)</div>
           <strong>{member.age_days !== null ? member.age_days : 'Not recorded'}</strong>
         </div>
-      </div>
+      </section>
+
+      <TechnicalDetails>
+        <div>Member ID: <code>{member.member_id}</code></div>
+        {member.dob && <div>Raw DOB: <code>{member.dob}</code></div>}
+      </TechnicalDetails>
 
       {/* Maternal / ANC Context */}
       {hasMaternalInfo && (
-        <Card padding={14} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <strong style={{ fontSize: 13.5, color: 'var(--text-heading)' }}>
-            Maternal & ANC Health Information
+        <section className="ss-inner-section">
+          <strong style={{ fontSize: 14, color: 'var(--text-heading)' }}>
+            Maternal &amp; ANC Health Information
           </strong>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
             <div>Pregnant: <strong>{member.pregnant ?? 'Not recorded'}</strong></div>
-            <div>LMP: <strong>{member.lmp_date ?? 'Not recorded'}</strong></div>
-            <div>EDD: <strong>{member.edd ?? 'Not recorded'}</strong></div>
+            <div>LMP: <strong className="ss-date-nowrap">{member.lmp_date ? formatDay(member.lmp_date) : 'Not recorded'}</strong></div>
+            <div>EDD: <strong className="ss-date-nowrap">{member.edd ? formatDay(member.edd) : 'Not recorded'}</strong></div>
             <div>ANC Visits: <strong>{member.anc_visits_count}</strong></div>
             <div>Last ANC BP: <strong>{member.last_anc_bp ?? 'Not recorded'}</strong></div>
             <div>Last Hb (g/dL): <strong>{member.last_hb_gdl ?? 'Not recorded'}</strong></div>
             <div>Td Booster Eligible: <strong>{member.td_booster_eligible ?? 'Not recorded'}</strong></div>
           </div>
           {tdEntries.length > 0 && (
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+            <div className="ss-chips-row" style={{ marginTop: 4 }}>
               {tdEntries.map(([dose, dt]) => (
-                <span key={dose} className="ss-badge ss-badge-soft">
-                  {dose}: {dt || 'Pending'}
-                </span>
+                <StatusChip key={dose} variant="info">
+                  {dose}: {dt ? formatDay(dt) : 'Pending'}
+                </StatusChip>
               ))}
             </div>
           )}
-        </Card>
+        </section>
       )}
 
       {/* Child / Newborn / Nutrition Context */}
       {hasChildInfo && (
-        <Card padding={14} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <strong style={{ fontSize: 13.5, color: 'var(--text-heading)' }}>
-            Newborn, Immunisation & Nutrition Information
+        <section className="ss-inner-section">
+          <strong style={{ fontSize: 14, color: 'var(--text-heading)' }}>
+            Newborn, Immunisation &amp; Nutrition Information
           </strong>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
             <div>Delivery: <strong>{member.place_of_delivery ?? 'Not recorded'}</strong></div>
             <div>Birth Weight: <strong>{member.birth_weight_kg !== null ? `${member.birth_weight_kg} kg` : 'Not recorded'}</strong></div>
             <div>MUAC: <strong>{member.last_muac_cm !== null ? `${member.last_muac_cm} cm` : 'Not recorded'}</strong></div>
-            <div>MUAC Date: <strong>{member.last_muac_date ?? 'Not recorded'}</strong></div>
+            <div>MUAC Date: <strong className="ss-date-nowrap">{member.last_muac_date ? formatDay(member.last_muac_date) : 'Not recorded'}</strong></div>
             <div>Pitting Oedema: <strong>{member.bilateral_pitting_oedema ?? 'Not recorded'}</strong></div>
             <div>
               HBNC Days Done:{' '}
@@ -137,31 +141,31 @@ const MemberProfileBody: React.FC<{ member: MemberProfileOut }> = ({ member }) =
             </div>
           </div>
           {vaccineEntries.length > 0 && (
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+            <div className="ss-chips-row" style={{ marginTop: 4 }}>
               {vaccineEntries.map(([vax, dt]) => (
-                <span key={vax} className="ss-badge ss-badge-neutral">
-                  {vax}: {dt || 'Not recorded'}
-                </span>
+                <StatusChip key={vax} variant="neutral">
+                  {vax}: {dt ? formatDay(dt) : 'Not recorded'}
+                </StatusChip>
               ))}
             </div>
           )}
-        </Card>
+        </section>
       )}
 
       {/* NCD Context */}
       {hasNcdInfo && (
-        <Card padding={14} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <strong style={{ fontSize: 13.5, color: 'var(--text-heading)' }}>
+        <section className="ss-inner-section">
+          <strong style={{ fontSize: 14, color: 'var(--text-heading)' }}>
             NCD Health Information
           </strong>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
             <div>Condition: <strong>{member.ncd_condition ?? 'Not recorded'}</strong></div>
             <div>Last BP Reading: <strong>{member.last_bp_reading ?? 'Not recorded'}</strong></div>
-            <div>Last BP Date: <strong>{member.last_bp_check_date ?? 'Not recorded'}</strong></div>
+            <div>Last BP Date: <strong className="ss-date-nowrap">{member.last_bp_check_date ? formatDay(member.last_bp_check_date) : 'Not recorded'}</strong></div>
             <div>Last RBS (mg/dL): <strong>{member.last_rbs_mg_dl ?? 'Not recorded'}</strong></div>
-            <div>Last Sugar Date: <strong>{member.last_sugar_check_date ?? 'Not recorded'}</strong></div>
+            <div>Last Sugar Date: <strong className="ss-date-nowrap">{member.last_sugar_check_date ? formatDay(member.last_sugar_check_date) : 'Not recorded'}</strong></div>
           </div>
-        </Card>
+        </section>
       )}
 
       {!hasMaternalInfo && !hasChildInfo && !hasNcdInfo && (
@@ -306,74 +310,63 @@ export const HouseholdDetailsPage: React.FC = () => {
       {!loading && !error && data && (
         <>
           {/* Section 1: Household Information */}
-          <Card padding={20} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'flex-start',
-                justifyContent: 'space-between',
-                gap: 12,
-                flexWrap: 'wrap',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <Card padding={18} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
                 <span
                   style={{
                     width: 44,
                     height: 44,
-                    borderRadius: 13,
+                    borderRadius: 'var(--radius-control)',
                     background: 'var(--accent-gradient)',
                     color: 'var(--text-on-brand)',
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
+                    flexShrink: 0,
                   }}
                 >
-                  <Home size={20} />
+                  <Home size={20} strokeWidth={1.75} />
                 </span>
-                <div>
-                  <h2 style={{ fontSize: 20 }}>
+                <div className="ss-card-title-row">
+                  <h2 style={{ fontSize: 20, overflowWrap: 'break-word', wordBreak: 'normal' }}>
                     House {data.household.house_no} · {data.household.head_name}
                   </h2>
-                  <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 2 }}>
-                    <span style={{ fontFamily: 'var(--font-mono)' }}>{data.household.household_id}</span>
-                    {' · '}Reference Date {data.reference_date}
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 12,
+                      flexWrap: 'wrap',
+                      fontSize: 13,
+                      color: 'var(--text-secondary)',
+                      marginTop: 3,
+                    }}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <MapPin size={14} strokeWidth={1.75} />
+                      {data.household.village}
+                    </span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <Users size={14} strokeWidth={1.75} />
+                      {data.household.members_count} members
+                    </span>
                   </div>
                 </div>
               </div>
 
-              {data.household.highest_priority ? (
-                <PriorityBadge priority={data.household.highest_priority} />
-              ) : (
-                <span className="ss-badge ss-badge-neutral">No Active Due Items</span>
+              {data.household.highest_priority && (
+                <div className="ss-chips-row">
+                  <PriorityBadge priority={data.household.highest_priority} />
+                </div>
               )}
             </div>
 
-            <div
-              className="ss-neu-inset"
-              style={{
-                padding: 12,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 18,
-                flexWrap: 'wrap',
-                fontSize: 13.5,
-                color: 'var(--text-secondary)',
-              }}
-            >
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <MapPin size={15} />
-                <strong>Village:</strong> {data.household.village}
-              </span>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <Users size={15} />
-                <strong>Members:</strong> {data.household.members_count}
-              </span>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <User size={15} />
-                <strong>ASHA:</strong> {data.household.asha_name} ({data.household.asha_id})
-              </span>
-            </div>
+            <TechnicalDetails>
+              <div>Household ID: <code>{data.household.household_id}</code></div>
+              <div>Reference date: <code>{data.reference_date}</code></div>
+              <div>Assigned ASHA: {data.household.asha_name} (<code>{data.household.asha_id}</code>)</div>
+            </TechnicalDetails>
           </Card>
 
           {/* Section 2: Household Members & Health Context Access */}
@@ -391,45 +384,26 @@ export const HouseholdDetailsPage: React.FC = () => {
                 description="No member records were returned for this household."
               />
             ) : (
-              <div className="ss-grid ss-grid-2">
+              <div className="ss-divider-list">
                 {data.members.map((m) => {
                   const isExpanded = Boolean(expandedMembers[m.member_id]);
                   return (
-                    <div
-                      key={m.member_id}
-                      className="ss-neu-inset"
-                      style={{
-                        padding: 14,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 10,
-                      }}
-                    >
+                    <div key={m.member_id} className="ss-divider-row">
                       {/* Level 1: Member Summary */}
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'flex-start',
-                          justifyContent: 'space-between',
-                          gap: 8,
-                          flexWrap: 'wrap',
-                        }}
-                      >
-                        <div style={{ minWidth: 0, flex: 1 }}>
-                          <strong style={{ fontSize: 15, overflowWrap: 'anywhere' }}>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
+                        <div className="ss-card-title-row">
+                          <strong style={{ fontSize: 15, overflowWrap: 'break-word', wordBreak: 'normal' }}>
                             {m.name}
                           </strong>
-                          <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+                          <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 2 }}>
                             {m.relation} · {m.sex}
-                            {m.due_items_count > 0
-                              ? ` · ${m.due_items_count} due`
-                              : ''}
+                            {m.due_items_count > 0 ? ` · ${m.due_items_count} due` : ''}
                           </div>
                         </div>
-                        {m.highest_priority ? (
-                          <PriorityBadge priority={m.highest_priority} />
-                        ) : (
-                          <span className="ss-badge ss-badge-success">No Due Items</span>
+                        {m.highest_priority && (
+                          <div className="ss-chips-row">
+                            <PriorityBadge priority={m.highest_priority} />
+                          </div>
                         )}
                       </div>
 
@@ -440,37 +414,27 @@ export const HouseholdDetailsPage: React.FC = () => {
                         aria-hidden={!isExpanded}
                       >
                         <div className="ss-disclosure-inner">
-                          <div
-                            style={{
-                              display: 'flex',
-                              flexDirection: 'column',
-                              gap: 8,
-                              paddingTop: 6,
-                              borderTop: '1px solid var(--border-subtle)',
-                            }}
-                          >
+                          <div className="ss-inner-section">
                             <div className="ss-kv-grid">
                               <div>
-                                <div className="ss-kv-label">Member ID</div>
-                                <div className="ss-kv-value" style={{ fontFamily: 'var(--font-mono)' }}>
-                                  {m.member_id}
+                                <div className="ss-kv-label">Date of birth</div>
+                                <div className="ss-kv-value">
+                                  <span className="ss-date-nowrap">
+                                    {m.dob ? formatDay(m.dob) : t('status.noDate')}
+                                  </span>
                                 </div>
                               </div>
-                              <div>
-                                <div className="ss-kv-label">Date of Birth</div>
-                                <div className="ss-kv-value">{m.dob || 'Not recorded'}</div>
+                            </div>
+                            {(m.pregnant === 'Y' || m.ncd_condition) && (
+                              <div className="ss-chips-row">
+                                {m.pregnant === 'Y' && <StatusChip variant="info">Pregnant</StatusChip>}
+                                {m.ncd_condition && <StatusChip variant="warn">{m.ncd_condition}</StatusChip>}
                               </div>
-                            </div>
-                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                              {m.pregnant === 'Y' && (
-                                <span className="ss-badge ss-badge-info">Pregnant</span>
-                              )}
-                              {m.ncd_condition && (
-                                <span className="ss-badge ss-badge-warning">
-                                  NCD: {m.ncd_condition}
-                                </span>
-                              )}
-                            </div>
+                            )}
+                            <TechnicalDetails>
+                              <div>Member ID: <code>{m.member_id}</code></div>
+                              {m.dob && <div>Raw DOB: <code>{m.dob}</code></div>}
+                            </TechnicalDetails>
                           </div>
                         </div>
                       </div>
@@ -495,10 +459,10 @@ export const HouseholdDetailsPage: React.FC = () => {
                             }))
                           }
                           rightIcon={
-                            isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />
+                            isExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />
                           }
                         >
-                          {isExpanded ? 'Hide Details' : 'View Details'}
+                          {isExpanded ? t('common.hideDetails') : t('common.viewDetails')}
                         </Button>
 
                         <Button
@@ -509,7 +473,7 @@ export const HouseholdDetailsPage: React.FC = () => {
                             setMemberNoteFeedback(null);
                             setSelectedMemberId(m.member_id);
                           }}
-                          leftIcon={<Stethoscope size={14} />}
+                          leftIcon={<Stethoscope size={15} />}
                         >
                           Health Record
                         </Button>
@@ -524,76 +488,66 @@ export const HouseholdDetailsPage: React.FC = () => {
           {/* Section 3: Household Visit History / Applicable Due Items */}
           <Card padding={18} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div>
-              <h3 style={{ fontSize: 17 }}>Applicable Visits & Due Items</h3>
+              <h3 style={{ fontSize: 17 }}>Scheduled Visits</h3>
               <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 2 }}>
-                Items currently due for this household as of {data.reference_date}.
+                Visits due for members in this household.
               </p>
             </div>
 
             {completionError && (
-              <ErrorState title="Visit completion error" message={completionError} />
+              <ErrorState title="Visit update error" message={completionError} />
             )}
 
             {data.due_items.length === 0 ? (
               <EmptyState
                 title="No due visits in this household"
-                description="No overdue, today, or this-week visits are scheduled for members of this household."
+                description="No overdue, due now, or upcoming visits are scheduled for this household."
               />
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div className="ss-divider-list">
                 {data.due_items.map((item) => {
                   const key = `${item.member_id}-${item.due_item}`;
                   const isItemExpanded = Boolean(expandedDueItems[key]);
+                  const edgeClass = item.completed_at
+                    ? 'ss-divider-row--edge-success'
+                    : item.priority === 1
+                      ? 'ss-divider-row--edge-danger'
+                      : item.priority === 2
+                        ? 'ss-divider-row--edge-warn'
+                        : '';
                   return (
                     <div
                       key={key}
-                      className="ss-neu-inset"
-                      style={{
-                        padding: 12,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 8,
-                      }}
+                      className={`ss-divider-row ${edgeClass}`.trim()}
                     >
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: 10,
-                          flexWrap: 'wrap',
-                        }}
-                      >
-                        <div style={{ minWidth: 0, flex: 1 }}>
-                          <div style={{ fontWeight: 700, fontSize: 14, overflowWrap: 'anywhere' }}>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
+                        <div className="ss-card-title-row">
+                          <div style={{ fontWeight: 700, fontSize: 14.5, overflowWrap: 'break-word', wordBreak: 'normal' }}>
                             {item.member_name} — {item.due_item}
                           </div>
                           <div
                             style={{
-                              fontSize: 12.5,
+                              fontSize: 13,
                               color: 'var(--text-secondary)',
                               display: 'flex',
                               alignItems: 'center',
-                              gap: 8,
-                              marginTop: 3,
+                              gap: 6,
+                              marginTop: 2,
                               flexWrap: 'wrap',
                             }}
                           >
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                              <Calendar size={13} />
-                              {item.due_date || 'Date not recorded'}
+                            <span className="ss-date-nowrap" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                              <Calendar size={14} strokeWidth={1.75} />
+                              {item.due_date ? formatDay(item.due_date) : t('status.noDate')}
                             </span>
                           </div>
                         </div>
 
-                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                          <PriorityBadge priority={item.priority} highRisk={item.is_high_risk} />
+                        <div className="ss-chips-row">
                           {item.completed_at ? (
-                            <span className="ss-badge ss-badge-success">
-                              <CheckCircle2 size={12} /> Completed
-                            </span>
+                            <StatusChip variant="success">{t('status.done')}</StatusChip>
                           ) : (
-                            <StatusBadge status={item.status} />
+                            <StatusBadge status={item.status} dueDate={item.due_date} />
                           )}
                         </div>
                       </div>
@@ -604,38 +558,22 @@ export const HouseholdDetailsPage: React.FC = () => {
                         aria-hidden={!isItemExpanded}
                       >
                         <div className="ss-disclosure-inner">
-                          <div
-                            style={{
-                              paddingTop: 8,
-                              borderTop: '1px solid var(--border-subtle)',
-                            }}
-                          >
-                            <div className="ss-kv-grid">
-                              <div>
-                                <div className="ss-kv-label">Member ID</div>
-                                <div className="ss-kv-value" style={{ fontFamily: 'var(--font-mono)' }}>
-                                  {item.member_id}
-                                </div>
+                          <div className="ss-inner-section">
+                            {item.completed_at && (
+                              <div style={{ fontSize: 13 }}>
+                                <strong>{t('status.done')}:</strong>{' '}
+                                <span className="ss-date-nowrap">
+                                  {formatDay(item.completed_at)} · {formatTime(item.completed_at)}
+                                </span>
                               </div>
-                              <div>
-                                <div className="ss-kv-label">Protocol Section</div>
-                                <div className="ss-kv-value">{item.source_section}</div>
-                              </div>
-                              <div>
-                                <div className="ss-kv-label">Rule ID</div>
-                                <div className="ss-kv-value" style={{ fontFamily: 'var(--font-mono)' }}>
-                                  {item.rule_id}
-                                </div>
-                              </div>
-                              {item.completed_at && (
-                                <div>
-                                  <div className="ss-kv-label">Completed At</div>
-                                  <div className="ss-kv-value">
-                                    {new Date(item.completed_at).toLocaleString()}
-                                  </div>
-                                </div>
-                              )}
-                            </div>
+                            )}
+                            <TechnicalDetails>
+                              <div>Member ID: <code>{item.member_id}</code></div>
+                              <div>Protocol section: <code>{item.source_section}</code></div>
+                              <div>Rule ID: <code>{item.rule_id}</code></div>
+                              {item.due_date && <div>Raw due date: <code>{item.due_date}</code></div>}
+                              {item.completed_at && <div>Completed timestamp: <code>{item.completed_at}</code></div>}
+                            </TechnicalDetails>
                           </div>
                         </div>
                       </div>
@@ -660,10 +598,10 @@ export const HouseholdDetailsPage: React.FC = () => {
                             }))
                           }
                           rightIcon={
-                            isItemExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />
+                            isItemExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />
                           }
                         >
-                          {isItemExpanded ? 'Hide Details' : 'View Details'}
+                          {isItemExpanded ? t('common.hideDetails') : t('common.viewDetails')}
                         </Button>
 
                         {!item.completed_at &&
@@ -685,15 +623,15 @@ export const HouseholdDetailsPage: React.FC = () => {
                                   await refetch();
                                 } catch (err) {
                                   setCompletionError(
-                                    err instanceof Error ? err.message : 'Failed to complete visit.',
+                                    err instanceof Error ? err.message : 'Failed to update visit.',
                                   );
                                 } finally {
                                   setCompletingKey(null);
                                 }
                               }}
-                              leftIcon={<CheckCircle2 size={14} />}
+                              leftIcon={<CheckCircle2 size={15} />}
                             >
-                              Complete
+                              {t('visits.markVisitDone')}
                             </Button>
                           )}
                       </div>
@@ -776,9 +714,9 @@ export const HouseholdDetailsPage: React.FC = () => {
                           }}
                         >
                           <div>{n.note_text}</div>
-                          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
+                          <div className="ss-date-nowrap" style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
                             {n.member_name ? `${n.member_name} · ` : 'Household · '}
-                            {new Date(n.created_at).toLocaleString()}
+                            {formatDay(n.created_at)} · {formatTime(n.created_at)}
                           </div>
                         </div>
                       ))}
@@ -888,8 +826,8 @@ export const HouseholdDetailsPage: React.FC = () => {
                       }}
                     >
                       <div>{n.note_text}</div>
-                      <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
-                        {new Date(n.created_at).toLocaleString()}
+                      <div className="ss-date-nowrap" style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                        {formatDay(n.created_at)} · {formatTime(n.created_at)}
                       </div>
                     </div>
                   ))}

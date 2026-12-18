@@ -12,6 +12,7 @@ import { useAI } from '../../hooks/useAI';
 import { useKeyboardOpen } from '../../hooks/useKeyboardOpen';
 import { aiService } from '../../services/ai/aiService';
 import { ProtocolSectionOut } from '../../types/domain';
+import { t } from '../../i18n/strings';
 import {
   Button,
   Card,
@@ -20,6 +21,7 @@ import {
   FormattedProtocolText,
   LoadingSkeleton,
   Modal,
+  TechnicalDetails,
   VoiceReviewPanel,
   VoiceTriggerButton,
   useOfflineVoice,
@@ -99,16 +101,16 @@ export const AIAssistantPage: React.FC = () => {
   };
 
   const statusTitle = isPreviewMode
-    ? 'AI Health Assistant — UI Preview Mode'
+    ? t('ai.titlePreview')
     : health?.status === 'pending_native_ai'
-      ? 'AI Health Assistant — Native AI Pending'
+      ? t('ai.titlePending')
       : health?.service === 'swasthya-saathi-ai-native'
         ? health.status === 'ok'
-          ? 'AI Health Assistant — On-Device Offline RAG'
+          ? t('ai.titleOffline')
           : health.status === 'loading'
-            ? 'AI Health Assistant — Loading Models...'
-            : 'AI Health Assistant — On-Device Error'
-        : 'AI Health Assistant — Live /v1/ask Endpoint';
+            ? t('ai.titleLoading')
+            : t('ai.titleError')
+        : t('ai.titleLive');
 
   const statusDetails = isPreviewMode
     ? 'Akhil’s POST /v1/ask and GET /v1/sections/{id} services are not yet connected. Preview responses validate chat, citation, escalation, and refusal layouts without generating clinical medical advice.'
@@ -437,9 +439,10 @@ export const AIAssistantPage: React.FC = () => {
                   </strong>
                 )}
                 {sectionModal.data.document && (
-                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                    Source: {sectionModal.data.document.replace(/_/g, ' ')}
-                  </span>
+                  <TechnicalDetails>
+                    <div>Source: {sectionModal.data.document.replace(/_/g, ' ')}</div>
+                    <div>Section ID: <code>{sectionModal.sectionId}</code></div>
+                  </TechnicalDetails>
                 )}
               </div>
             )}

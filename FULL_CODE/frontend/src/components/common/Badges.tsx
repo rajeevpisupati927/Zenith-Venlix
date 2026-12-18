@@ -1,52 +1,59 @@
 import React from 'react';
-import { AlertTriangle, Clock, CalendarCheck, CalendarClock } from 'lucide-react';
 import { VisitPriority, VisitStatus } from '../../types/domain';
+import { humanize, t } from '../../i18n/strings';
+import { formatSince } from '../../utils/formatDate';
+import { getOperationalDateIso } from '../../utils/operationalDate';
+import { StatusChip, StatusChipVariant } from './StatusChip';
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export const PriorityBadge: React.FC<{ priority: VisitPriority | number; highRisk?: boolean }> = ({
   priority,
-  highRisk,
 }) => {
   if (priority === 1) {
-    return (
-      <span className="ss-badge ss-badge-p1">
-        <AlertTriangle size={12} />
-        {highRisk ? 'P1 · High Risk' : 'P1 · Urgent'}
-      </span>
-    );
+    return <StatusChip variant="danger">{t('status.urgent')}</StatusChip>;
   }
   if (priority === 2) {
-    return <span className="ss-badge ss-badge-p2">P2 · Routine Due</span>;
+    return <StatusChip variant="warn">{t('status.due')}</StatusChip>;
   }
-  return <span className="ss-badge ss-badge-p3">P3 · This Week</span>;
+  return <StatusChip variant="neutral">{t('status.thisWeek')}</StatusChip>;
 };
 
-export const StatusBadge: React.FC<{ status: VisitStatus | string }> = ({ status }) => {
+export const StatusBadge: React.FC<{
+  status: VisitStatus | string;
+  dueDate?: string | null;
+  operationalDate?: string;
+}> = ({ status, dueDate, operationalDate }) => {
+  const opIso = operationalDate ?? getOperationalDateIso();
+  const hasIsoDueDate = Boolean(dueDate && ISO_DATE_RE.test(dueDate.trim()));
+  const cleanDue = hasIsoDueDate ? dueDate!.trim() : null;
+
+  if (status === 'completed' || status === 'done' || status === 'resolved') {
+    return <StatusChip variant="success">{t('status.done')}</StatusChip>;
+  }
+
   if (status === 'overdue') {
-    return (
-      <span className="ss-badge ss-badge-error">
-        <Clock size={12} />
-        Overdue
-      </span>
-    );
+    const label = cleanDue
+      ? t('status.overdueSince', { since: formatSince(cleanDue) })
+      : t('status.overdue');
+    return <StatusChip variant="danger">{label}</StatusChip>;
   }
+
   if (status === 'due_today') {
-    return (
-      <span className="ss-badge ss-badge-warning">
-        <CalendarCheck size={12} />
-        Due Today
-      </span>
-    );
+    const isBeforeToday = Boolean(cleanDue && cleanDue < opIso);
+    const label = isBeforeToday
+      ? t('status.dueNowSince', { since: formatSince(cleanDue!) })
+      : t('status.dueNow');
+    return <StatusChip variant="warn">{label}</StatusChip>;
   }
+
   if (status === 'due_this_week') {
-    return (
-      <span className="ss-badge ss-badge-info">
-        <CalendarClock size={12} />
-        Due This Week
-      </span>
-    );
+    return <StatusChip variant="neutral">{t('status.thisWeek')}</StatusChip>;
   }
-  if (status === 'completed' || status === 'synced' || status === 'resolved') {
-    return <span className="ss-badge ss-badge-success">{status}</span>;
-  }
-  return <span className="ss-badge ss-badge-neutral">{status}</span>;
+
+  let variant: StatusChipVariant = 'neutral';
+  if (status === 'synced') variant = 'success';
+  else if (status === 'pending_sync' || status === 'conflict') variant = 'warn';
+
+  return <StatusChip variant={variant}>{humanize(status)}</StatusChip>;
 };

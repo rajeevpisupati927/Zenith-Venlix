@@ -14,6 +14,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { useHouseholds } from '../../hooks/useHouseholds';
 import { useVisits } from '../../hooks/useVisits';
 import { HouseholdSummaryOut, VisitItemOut } from '../../types/domain';
+import { t } from '../../i18n/strings';
 import {
   Button,
   Card,
@@ -24,6 +25,8 @@ import {
   PriorityBadge,
   StatCard,
   StatusBadge,
+  StatusChip,
+  TechnicalDetails,
 } from '../../components/common';
 
 interface VillageRouteGroup {
@@ -202,7 +205,7 @@ export const FieldMapsPage: React.FC = () => {
             onClick={() => navigate('/asha/visits')}
           />
           <StatCard
-            label="Priority 1 Stops"
+            label="Urgent Stops"
             value={totalP1Households}
             subtitle="Urgent household follow-ups"
             icon={<MapPin size={18} />}
@@ -303,17 +306,17 @@ export const FieldMapsPage: React.FC = () => {
               title={group.village}
               subtitle={`${group.households.length} houses · ${group.dueVisitsCount} due visits`}
               badge={
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <div className="ss-chips-row">
                   {group.p1Count > 0 && (
-                    <span className="ss-badge ss-badge-error">{group.p1Count} P1</span>
+                    <StatusChip variant="danger">{group.p1Count} urgent</StatusChip>
                   )}
                   {group.overdueCount > 0 && (
-                    <span className="ss-badge ss-badge-warning">{group.overdueCount} Overdue</span>
+                    <StatusChip variant="warn">{group.overdueCount} overdue</StatusChip>
                   )}
                 </div>
               }
             >
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 4 }}>
+              <div className="ss-divider-list" style={{ paddingTop: 4 }}>
                 {group.households.map((hh) => {
                   const hhVisits = visitsByHousehold.get(hh.household_id) ?? [];
                   const dueCount = hh.due_items_count ?? hhVisits.length;
@@ -321,64 +324,62 @@ export const FieldMapsPage: React.FC = () => {
                   return (
                     <div
                       key={hh.household_id}
-                      className="ss-neu-inset"
-                      style={{
-                        padding: '12px 14px',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        gap: 12,
-                        flexWrap: 'wrap',
-                      }}
+                      className="ss-divider-row"
                     >
-                      <div style={{ minWidth: 0, flex: '1 1 220px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                          <span
-                            style={{
-                              fontWeight: 700,
-                              fontSize: 14,
-                              color: 'var(--text-heading)',
-                            }}
-                          >
-                            House {hh.house_no}
-                          </span>
-                          {hh.highest_priority && <PriorityBadge priority={hh.highest_priority} />}
-                          <span
-                            className={`ss-badge ${dueCount > 0 ? 'ss-badge-info' : 'ss-badge-neutral'}`}
-                          >
-                            {dueCount} due
-                          </span>
+                      <div className="ss-card-title-row">
+                        <span
+                          style={{
+                            fontWeight: 700,
+                            fontSize: 14.5,
+                            color: 'var(--text-heading)',
+                            overflowWrap: 'break-word',
+                            wordBreak: 'normal',
+                          }}
+                        >
+                          House {hh.house_no} · {hh.head_name}
+                        </span>
+                        <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 2 }}>
+                          {hh.members_count} members
                         </div>
-                        <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 4 }}>
-                          Head: {hh.head_name} · {hh.members_count} members · ID {hh.household_id}
-                        </div>
-                        {hhVisits.length > 0 && (
-                          <div
-                            style={{
-                              display: 'flex',
-                              gap: 6,
-                              flexWrap: 'wrap',
-                              alignItems: 'center',
-                              marginTop: 6,
-                            }}
-                          >
-                            <ClipboardList size={13} style={{ color: 'var(--palette-ocean-blue)' }} />
-                            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                              Next: {hhVisits[0].member_name} ({hhVisits[0].due_item})
-                            </span>
-                            <StatusBadge status={hhVisits[0].status} />
-                          </div>
+                      </div>
+
+                      <div className="ss-chips-row">
+                        {hh.highest_priority && <PriorityBadge priority={hh.highest_priority} />}
+                        {dueCount > 0 && (
+                          <StatusChip variant="info">{dueCount} due</StatusChip>
                         )}
                       </div>
 
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => navigate(`/asha/households/${hh.household_id}`)}
-                        rightIcon={<ArrowRight size={14} />}
-                      >
-                        Open House
-                      </Button>
+                      {hhVisits.length > 0 && (
+                        <div
+                          style={{
+                            display: 'flex',
+                            gap: 6,
+                            flexWrap: 'wrap',
+                            alignItems: 'center',
+                          }}
+                        >
+                          <ClipboardList size={14} style={{ color: 'var(--palette-ocean-blue)' }} />
+                          <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                            Next: {hhVisits[0].member_name} ({hhVisits[0].due_item})
+                          </span>
+                          <StatusBadge status={hhVisits[0].status} dueDate={hhVisits[0].due_date} />
+                        </div>
+                      )}
+
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                        <TechnicalDetails>
+                          <div>Household ID: <code>{hh.household_id}</code></div>
+                        </TechnicalDetails>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => navigate(`/asha/households/${hh.household_id}`)}
+                          rightIcon={<ArrowRight size={15} />}
+                        >
+                          {t('common.openHousehold')}
+                        </Button>
+                      </div>
                     </div>
                   );
                 })}

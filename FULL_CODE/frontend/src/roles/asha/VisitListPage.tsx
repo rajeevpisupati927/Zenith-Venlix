@@ -14,8 +14,8 @@ import {
   EmptyState,
   ErrorState,
   Input,
-  LoadingSkeleton,
   Modal,
+  Skeleton,
   StatusBadge,
   StatusChip,
   TechnicalDetails,
@@ -215,7 +215,7 @@ export const VisitListPage: React.FC = () => {
       </Card>
 
       {/* Content States */}
-      {loading && <LoadingSkeleton rows={4} height={116} />}
+      {loading && <Skeleton variant="row" count={4} height={96} />}
 
       {!loading && error && (
         <ErrorState

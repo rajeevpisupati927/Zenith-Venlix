@@ -38,7 +38,7 @@ export function renderInlineMarkdown(text: string, keyPrefix = 'inline'): React.
             padding: '1px 6px',
             borderRadius: 6,
             fontSize: '0.9em',
-            background: 'var(--bg-surface-muted, rgba(148, 163, 184, 0.14))',
+            background: 'var(--bg-surface-muted)',
             color: 'var(--text-heading)',
           }}
         >
@@ -113,7 +113,7 @@ export const FormattedProtocolText: React.FC<FormattedProtocolTextProps> = ({ co
             <thead>
               <tr
                 style={{
-                  background: 'var(--bg-surface-muted, rgba(148, 163, 184, 0.12))',
+                  background: 'var(--bg-surface-muted)',
                   borderBottom: '1px solid var(--border-subtle)',
                 }}
               >

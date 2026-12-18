@@ -350,7 +350,7 @@ export const LoginPage: React.FC = () => {
                   fontSize: 13.5,
                   color: 'var(--text-secondary)',
                   cursor: 'pointer',
-                  minHeight: 36,
+                  minHeight: 44,
                 }}
               >
                 <input
@@ -380,7 +380,10 @@ export const LoginPage: React.FC = () => {
                       fontSize: 13.5,
                       fontWeight: 600,
                       cursor: 'pointer',
-                      padding: '6px 4px',
+                      padding: '8px 6px',
+                      minHeight: 44,
+                      display: 'inline-flex',
+                      alignItems: 'center',
                     }}
                   >
                     Activate / Reset Local Account
@@ -400,7 +403,10 @@ export const LoginPage: React.FC = () => {
                     fontSize: 13.5,
                     fontWeight: 600,
                     cursor: 'pointer',
-                    padding: '6px 4px',
+                    padding: '8px 6px',
+                    minHeight: 44,
+                    display: 'inline-flex',
+                    alignItems: 'center',
                   }}
                 >
                   {isDevPreviewEnabled ? 'Forgot password?' : 'Sign-in help?'}
@@ -435,7 +441,7 @@ export const LoginPage: React.FC = () => {
                     value={devOutcome}
                     onChange={(e) => setDevOutcome(e.target.value as DevAuthPreviewOutcome)}
                     className="ss-input"
-                    style={{ minHeight: 38, padding: '6px 10px', fontSize: 13 }}
+                    style={{ minHeight: 44, padding: '8px 10px', fontSize: 13 }}
                   >
                     <option value="success">Preview Session (ASHA_WORKER)</option>
                     <option value="invalid_credentials">Simulate Invalid Credentials State</option>

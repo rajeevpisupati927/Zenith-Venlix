@@ -194,13 +194,16 @@ textarea {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 42px;
+  min-height: var(--touch-min);
+  max-width: 100%;
   padding: 9px 16px;
   border-radius: 10px;
   border: 1px solid transparent;
   font-weight: 600;
   font-size: 14px;
   line-height: 1.25;
+  white-space: normal;
+  text-align: center;
   cursor: pointer;
   transition:
     background-color var(--transition-fast),
@@ -237,7 +240,7 @@ textarea {
   background: var(--btn-secondary-bg);
   color: var(--btn-secondary-text);
   border-color: var(--btn-secondary-border);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+  box-shadow: var(--shadow-button-sm);
 }
 
 .ss-btn-secondary:hover:not(:disabled) {
@@ -257,7 +260,7 @@ textarea {
 }
 
 .ss-btn-sm {
-  min-height: 36px;
+  min-height: var(--touch-min);
   padding: 6px 12px;
   font-size: 13px;
   border-radius: var(--radius-sm);
@@ -602,6 +605,7 @@ html.ss-route-chat #root {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 10px;
   background: transparent;
   border: none;
@@ -704,7 +708,7 @@ html.ss-route-chat #root {
 }
 
 .ss-grid-stats {
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
 }
 
 .ss-grid-2 {
@@ -817,7 +821,7 @@ html.ss-route-chat #root {
 .ss-modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.56);
+  background: var(--backdrop-modal);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
   display: flex;
@@ -876,13 +880,8 @@ html.ss-route-chat #root {
    ========================================================================== */
 
 .ss-surface-supporting {
-  background: var(--palette-pale-cyan);
-  border-color: var(--accent-soft-border);
-}
-
-[data-theme='dark'] .ss-surface-supporting {
-  background: rgba(202, 240, 248, 0.06);
-  border-color: rgba(144, 224, 239, 0.2);
+  background: var(--surface-supporting-bg);
+  border-color: var(--surface-supporting-border);
 }
 
 /* Scroll clearance so content never hides behind bottom bar */
@@ -1065,12 +1064,16 @@ html.ss-route-chat #root {
   font-weight: 600;
   line-height: 20px;
   color: var(--text-heading);
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .ss-list-row-subtitle {
   font-size: 13px;
   line-height: 18px;
   color: var(--text-secondary);
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .ss-list-row-caption {
@@ -1110,13 +1113,14 @@ html.ss-route-chat #root {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 24px;
-  padding: 0 10px;
+  min-height: 24px;
+  max-width: 100%;
+  padding: 3px 10px;
   border-radius: var(--radius-chip);
   font-size: 12px;
   font-weight: 600;
-  line-height: 1;
-  white-space: nowrap;
+  line-height: 1.25;
+  overflow-wrap: break-word;
 }
 
 .ss-status-chip-dot {
@@ -1221,7 +1225,7 @@ html.ss-route-chat #root {
   position: fixed;
   inset: 0;
   z-index: 60;
-  background: rgba(3, 4, 94, 0.36);
+  background: var(--backdrop-sheet);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -1579,9 +1583,9 @@ html.ss-route-chat #root {
 .ss-chat-composer-field {
   flex: 1;
   min-width: 0;
-  min-height: 36px;
+  min-height: var(--touch-min);
   max-height: 92px;
-  padding: 8px 4px;
+  padding: 10px 4px;
   border: none;
   background: transparent;
   color: var(--text-primary);
@@ -1764,4 +1768,10 @@ html.ss-route-chat #root {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+[lang='te'] body,
+[lang='hi'] body,
+.ss-text-indic {
+  font: var(--text-body-te);
 }

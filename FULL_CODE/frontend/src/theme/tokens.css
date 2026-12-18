@@ -73,7 +73,7 @@
 
   /* Transitions */
   --transition-fast: 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  --transition-smooth: 210ms cubic-bezier(0.22, 1, 0.36, 1);
+  --transition-smooth: 200ms cubic-bezier(0.22, 1, 0.36, 1);
   --transition-theme: 200ms ease;
 }
 
@@ -123,7 +123,14 @@
   --text-heading: var(--palette-deep-navy);
   --text-link: var(--palette-ocean-blue);
   --text-on-brand: var(--neutral-0);
+  --text-on-brand-muted: rgba(255, 255, 255, 0.82);
   --text-on-pale: var(--palette-deep-navy);
+
+  --shadow-button-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --backdrop-modal: rgba(0, 0, 0, 0.56);
+  --backdrop-sheet: rgba(3, 4, 94, 0.36);
+  --surface-supporting-bg: var(--palette-pale-cyan);
+  --surface-supporting-border: var(--accent-soft-border);
 
   /* Interactive & Brand Accents (General App: Deep Twilight + Light Cyan + Bright Teal) */
   --accent-primary: var(--palette-deep-navy);
@@ -250,7 +257,14 @@
   --text-heading: #f8fafc;
   --text-link: var(--palette-pale-cyan);
   --text-on-brand: var(--neutral-0);
+  --text-on-brand-muted: rgba(255, 255, 255, 0.82);
   --text-on-pale: var(--palette-deep-navy);
+
+  --shadow-button-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --backdrop-modal: rgba(0, 0, 0, 0.72);
+  --backdrop-sheet: rgba(0, 0, 0, 0.74);
+  --surface-supporting-bg: rgba(202, 240, 248, 0.06);
+  --surface-supporting-border: rgba(144, 224, 239, 0.2);
 
   --accent-primary: var(--palette-pale-cyan);
   --accent-primary-hover: var(--neutral-0);

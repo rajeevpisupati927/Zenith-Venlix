@@ -157,8 +157,8 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, onInspectSect
                 onClick={() => onInspectSection?.(secId)}
                 style={{
                   cursor: onInspectSection ? 'pointer' : 'default',
-                  minHeight: 32,
-                  padding: '4px 10px',
+                  minHeight: 44,
+                  padding: '6px 12px',
                   fontSize: 12,
                 }}
               >
@@ -173,7 +173,7 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, onInspectSect
           style={{
             fontSize: 11.5,
             fontVariantNumeric: 'tabular-nums',
-            color: isUser ? 'rgba(255,255,255,0.78)' : 'var(--text-muted)',
+            color: isUser ? 'var(--text-on-brand-muted)' : 'var(--text-muted)',
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',

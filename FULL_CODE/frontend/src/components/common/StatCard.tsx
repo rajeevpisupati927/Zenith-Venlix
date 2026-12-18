@@ -27,7 +27,7 @@ export const StatCard: React.FC<StatCardProps> = ({
 
   const iconColorMap: Record<NonNullable<StatCardProps['highlight']>, string> = {
     navy: 'var(--btn-primary-text)',
-    ocean: '#ffffff',
+    ocean: 'var(--btn-primary-text)',
     cyan: 'var(--text-heading)',
     neutral: 'var(--text-secondary)',
   };

@@ -76,7 +76,7 @@ export const Modal: React.FC<ModalProps> = ({
             onClick={onClose}
             aria-label="Close dialog"
             className="ss-btn ss-btn-ghost ss-btn-sm"
-            style={{ minWidth: 36, padding: 6 }}
+            style={{ minWidth: 44, minHeight: 44, padding: 6 }}
           >
             <X size={18} />
           </button>

@@ -1,29 +1,19 @@
 import React, { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import {
-  ArrowRight,
-  ClipboardList,
-  Compass,
-  Home,
-  Info,
-  MapPin,
-  MapPinned,
-  Navigation,
-} from 'lucide-react';
+import { MapPinned } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { useHouseholds } from '../../hooks/useHouseholds';
 import { useVisits } from '../../hooks/useVisits';
 import { HouseholdSummaryOut, VisitItemOut } from '../../types/domain';
 import { t } from '../../i18n/strings';
+import { formatVisitName } from '../../utils/visitNames';
 import {
-  Button,
+  Banner,
   Card,
   EmptyState,
   ErrorState,
   ExpandableSection,
-  LoadingSkeleton,
-  PriorityBadge,
-  StatCard,
+  ListRow,
+  Skeleton,
   StatusBadge,
   StatusChip,
   TechnicalDetails,
@@ -38,7 +28,6 @@ interface VillageRouteGroup {
 }
 
 export const FieldMapsPage: React.FC = () => {
-  const navigate = useNavigate();
   const { user } = useAuth();
   const ashaId = user?.ashaId;
 
@@ -59,11 +48,8 @@ export const FieldMapsPage: React.FC = () => {
     const map = new Map<string, VisitItemOut[]>();
     for (const visit of visits) {
       const existing = map.get(visit.household_id);
-      if (existing) {
-        existing.push(visit);
-      } else {
-        map.set(visit.household_id, [visit]);
-      }
+      if (existing) existing.push(visit);
+      else map.set(visit.household_id, [visit]);
     }
     return map;
   }, [visits]);
@@ -71,13 +57,10 @@ export const FieldMapsPage: React.FC = () => {
   const villageGroups = useMemo<VillageRouteGroup[]>(() => {
     const grouped = new Map<string, HouseholdSummaryOut[]>();
     for (const hh of households) {
-      const key = hh.village || 'Unassigned Village';
+      const key = hh.village || 'Assigned village';
       const list = grouped.get(key);
-      if (list) {
-        list.push(hh);
-      } else {
-        grouped.set(key, [hh]);
-      }
+      if (list) list.push(hh);
+      else grouped.set(key, [hh]);
     }
 
     const groups: VillageRouteGroup[] = [];
@@ -125,147 +108,49 @@ export const FieldMapsPage: React.FC = () => {
     return villageGroups.filter((g) => g.village === selectedVillage);
   }, [villageGroups, selectedVillage]);
 
-  const totalDueHouseholds = households.filter((h) => (h.due_items_count ?? 0) > 0).length;
-  const totalP1Households = households.filter((h) => h.highest_priority === 1).length;
   const loading = hhLoading || visitsLoading;
+  const locatedCount = 0; // Current schema provides village + house_no only
 
   return (
     <div className="ss-page-stack">
-      {/* Top Section: Header & Context */}
-      <Card
-        padding={18}
-        style={{
-          borderTop: '3px solid var(--palette-deep-navy)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 12,
-        }}
-      >
-        <div className="ss-page-header">
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
-              <span className="ss-badge ss-badge-info">Field Routing</span>
-              <span className="ss-badge ss-badge-neutral">
-                {villageGroups.length} {villageGroups.length === 1 ? 'Village' : 'Villages'}
-              </span>
-            </div>
-            <h2 style={{ fontSize: 20, display: 'flex', alignItems: 'center', gap: 8 }}>
-              <MapPinned size={20} style={{ color: 'var(--palette-ocean-blue)', flexShrink: 0 }} />
-              <span>Field Maps &amp; Routes</span>
-            </h2>
-            <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 4 }}>
-              Village-by-village household round planner ordered from your assigned households and visit priorities.
-            </p>
-          </div>
-
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <Button
-              size="sm"
-              onClick={() => navigate('/asha/visits')}
-              rightIcon={<ArrowRight size={15} />}
-            >
-              Visit Queue
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => navigate('/asha/households')}
-              leftIcon={<Home size={15} />}
-            >
-              All Households
-            </Button>
-          </div>
+      {/* Location Coverage Card */}
+      <Card padding={16} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+          <strong style={{ fontSize: 15, color: 'var(--text-heading)' }}>
+            {locatedCount} of {households.length} houses have a location
+          </strong>
+          <StatusChip variant="neutral">{villageGroups.length} villages</StatusChip>
         </div>
-      </Card>
 
-      {/* Primary KPI Row */}
-      {loading ? (
-        <LoadingSkeleton rows={2} height={98} />
-      ) : (
-        <div className="ss-grid ss-grid-stats">
-          <StatCard
-            label="Assigned Villages"
-            value={villageGroups.length}
-            subtitle="Active field coverage areas"
-            icon={<Compass size={18} />}
-            highlight="ocean"
-          />
-          <StatCard
-            label="Mapped Houses"
-            value={households.length}
-            subtitle="Indexed by village & house no."
-            icon={<Home size={18} />}
-          />
-          <StatCard
-            label="Houses With Due Visits"
-            value={totalDueHouseholds}
-            subtitle="Prioritized for field rounds"
-            icon={<Navigation size={18} />}
-            highlight="cyan"
-            onClick={() => navigate('/asha/visits')}
-          />
-          <StatCard
-            label="Urgent Stops"
-            value={totalP1Households}
-            subtitle="Urgent household follow-ups"
-            icon={<MapPin size={18} />}
-            highlight="navy"
-            onClick={() => navigate('/asha/visits')}
-          />
-        </div>
-      )}
-
-      {/* Honest Offline Map & GPS Integration Status */}
-      <Card className="ss-surface-supporting" padding={16}>
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+        <div className="ss-stacked-bar" aria-label="Households with GPS location">
           <span
-            aria-hidden="true"
             style={{
-              width: 36,
-              height: 36,
-              borderRadius: 'var(--radius-md)',
-              background: 'var(--surface-card)',
-              border: '1px solid var(--border-subtle)',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: 'var(--palette-ocean-blue)',
-              flexShrink: 0,
+              width: households.length > 0 ? `${(locatedCount / households.length) * 100}%` : '0%',
+              background: 'var(--palette-ocean-blue)',
             }}
-          >
-            <Info size={18} />
-          </span>
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <strong style={{ fontSize: 14, color: 'var(--text-heading)' }}>
-                Interactive Map Tiles &amp; GPS Coordinates Pending
-              </strong>
-              <span className="ss-badge ss-badge-neutral">Village &amp; House No. Mode</span>
-            </div>
-            <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.55 }}>
-              Current household records store village names and house numbers without latitude/longitude
-              coordinates or offline map tiles. Households below are grouped by village and sorted by
-              visit urgency so you can plan field rounds accurately without fabricated GPS positions.
-            </p>
-          </div>
+          />
         </div>
+
+        <Banner variant="info">
+          Urgent houses come first. Distances require captured house GPS locations.
+        </Banner>
+
+        <TechnicalDetails>
+          <div>Map tiles &amp; household latitude/longitude coordinates require V2 offline geospatial storage.</div>
+          <div>Households below are ordered by clinical priority (`P1` → `P2` → `P3`) and house number.</div>
+        </TechnicalDetails>
       </Card>
 
       {hhError && (
         <ErrorState
-          title="Unable to load household route data"
+          title="Unable to load household routes"
           message={hhError}
           onRetry={() => void refetchHouseholds()}
         />
       )}
 
-      {/* Village Filter Pills */}
-      {!loading && !hhError && villageGroups.length > 0 && (
-        <div
-          role="tablist"
-          aria-label="Filter routes by village"
-          style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}
-        >
+      {!loading && !hhError && villageGroups.length > 1 && (
+        <div role="tablist" aria-label="Filter by village" className="ss-chips-row">
           <button
             type="button"
             role="tab"
@@ -273,7 +158,7 @@ export const FieldMapsPage: React.FC = () => {
             onClick={() => setSelectedVillage('ALL')}
             className={`ss-btn ss-btn-sm ${selectedVillage === 'ALL' ? 'ss-btn-primary' : 'ss-btn-secondary'}`}
           >
-            All Villages ({villageGroups.length})
+            All villages ({villageGroups.length})
           </button>
           {villageGroups.map((group) => (
             <button
@@ -290,97 +175,68 @@ export const FieldMapsPage: React.FC = () => {
         </div>
       )}
 
-      {/* Secondary Section: Village Route Groups with Progressive Disclosure */}
-      {!loading && !hhError && visibleGroups.length === 0 ? (
+      {loading ? (
+        <Skeleton variant="card" count={2} height={96} />
+      ) : !hhError && visibleGroups.length === 0 ? (
         <EmptyState
-          title="No assigned households for field routing"
-          description="Verify your local SQLite package or data mode in Profile & Settings to view village routes."
+          icon={<MapPinned size={20} strokeWidth={1.75} />}
+          title="No assigned households for field routes"
+          description="Check More › Sync and review › Settings › Advanced to verify your data mode."
         />
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           {visibleGroups.map((group, idx) => (
             <ExpandableSection
               key={group.village}
+              variant="card"
               defaultExpanded={idx === 0 || selectedVillage !== 'ALL'}
-              icon={<MapPinned size={18} />}
+              icon={<MapPinned size={20} strokeWidth={1.75} />}
               title={group.village}
-              subtitle={`${group.households.length} houses · ${group.dueVisitsCount} due visits`}
+              subtitle={`${group.households.length} houses`}
               badge={
                 <div className="ss-chips-row">
                   {group.p1Count > 0 && (
-                    <StatusChip variant="danger">{group.p1Count} urgent</StatusChip>
+                    <StatusChip variant="danger">{group.p1Count} {t('status.urgent')}</StatusChip>
                   )}
                   {group.overdueCount > 0 && (
-                    <StatusChip variant="warn">{group.overdueCount} overdue</StatusChip>
+                    <StatusChip variant="warn">{group.overdueCount} {t('status.overdue')}</StatusChip>
                   )}
                 </div>
               }
             >
-              <div className="ss-divider-list" style={{ paddingTop: 4 }}>
-                {group.households.map((hh) => {
+              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                {group.households.map((hh, hIdx) => {
                   const hhVisits = visitsByHousehold.get(hh.household_id) ?? [];
                   const dueCount = hh.due_items_count ?? hhVisits.length;
+                  const edge =
+                    hh.highest_priority === 1
+                      ? 'danger'
+                      : hh.highest_priority === 2
+                        ? 'warn'
+                        : 'none';
+                  const subtitle =
+                    hhVisits.length > 0
+                      ? `Next: ${hhVisits[0].member_name} (${formatVisitName(hhVisits[0].due_item)})`
+                      : `${hh.members_count} members`;
 
                   return (
-                    <div
+                    <ListRow
                       key={hh.household_id}
-                      className="ss-divider-row"
-                    >
-                      <div className="ss-card-title-row">
-                        <span
-                          style={{
-                            fontWeight: 700,
-                            fontSize: 14.5,
-                            color: 'var(--text-heading)',
-                            overflowWrap: 'break-word',
-                            wordBreak: 'normal',
-                          }}
-                        >
-                          House {hh.house_no} · {hh.head_name}
-                        </span>
-                        <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 2 }}>
-                          {hh.members_count} members
-                        </div>
-                      </div>
-
-                      <div className="ss-chips-row">
-                        {hh.highest_priority && <PriorityBadge priority={hh.highest_priority} />}
-                        {dueCount > 0 && (
-                          <StatusChip variant="info">{dueCount} due</StatusChip>
-                        )}
-                      </div>
-
-                      {hhVisits.length > 0 && (
-                        <div
-                          style={{
-                            display: 'flex',
-                            gap: 6,
-                            flexWrap: 'wrap',
-                            alignItems: 'center',
-                          }}
-                        >
-                          <ClipboardList size={14} style={{ color: 'var(--palette-ocean-blue)' }} />
-                          <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                            Next: {hhVisits[0].member_name} ({hhVisits[0].due_item})
-                          </span>
+                      to={`/asha/households/${hh.household_id}`}
+                      leading={<span className="ss-house-no-badge">{hh.house_no}</span>}
+                      title={hh.head_name}
+                      subtitle={subtitle}
+                      edge={edge}
+                      showChevron
+                      divider={hIdx < group.households.length - 1}
+                      trailing={
+                        hhVisits.length > 0 ? (
                           <StatusBadge status={hhVisits[0].status} dueDate={hhVisits[0].due_date} />
-                        </div>
-                      )}
-
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-                        <TechnicalDetails>
-                          <div>Household ID: <code>{hh.household_id}</code></div>
-                        </TechnicalDetails>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => navigate(`/asha/households/${hh.household_id}`)}
-                          rightIcon={<ArrowRight size={15} />}
-                        >
-                          {t('common.openHousehold')}
-                        </Button>
-                      </div>
-                    </div>
+                        ) : dueCount > 0 ? (
+                          <StatusChip variant="info">{dueCount} due</StatusChip>
+                        ) : undefined
+                      }
+                    />
                   );
                 })}
               </div>

@@ -1,5 +1,4 @@
 # SWASTHYA SAATHI
-**AI draft – requires human review**
 
 ---
 
@@ -574,7 +573,7 @@ Copy `FULL_CODE/.env.example` to `.env` for local runs. Never commit `.env`, rea
 | `HF_HUB_OFFLINE` / `TRANSFORMERS_OFFLINE` | `1` / `1` | Enforce zero outbound Hugging Face network access |
 
 ### AI Coding Assistants Used
-- **AI Coding Assistants:** **Google Antigravity** and **Anthropic Claude** were used to assist with boilerplate, refactoring, test generation, UI layout, and documentation. All clinical danger rules, VIS logic, and evaluation outputs were verified deterministically against the 9 protocol documents and `FULL_CODE/pack/evaluate.py`.
+- **AI Coding Assistants:** **Google Antigravity**, **Anthropic Claude**, and **OpenAI ChatGPT** (architecture diagram image) were used to assist with boilerplate, refactoring, test generation, UI layout, and documentation. All clinical danger rules, VIS logic, and evaluation outputs were verified deterministically against the 9 protocol documents and `FULL_CODE/pack/evaluate.py`.
 
 ### Pre-Built Code, Open-Source Libraries & Licences
 

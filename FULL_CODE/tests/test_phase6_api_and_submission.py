@@ -2,23 +2,41 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pandas as pd
+import pytest
 from fastapi.testclient import TestClient
 
 from api import visit_routes
 from api.data_app import create_app
 from api.visit_routes import get_service
-from config import TODAY_ISO
+from config import DATA_DIR, EVALUATE_PATH, TODAY_ISO, VIS_PROTOCOL_PATH
 from data_engine.service import VisitDataService
-from data_engine.visit_list import run_visit_pipeline, validate_visit_csv_format
+from data_engine.visit_list import run_visit_pipeline
 from scripts.generate_visit_list import generate_production_visit_list
+
+_PIPELINE_FILES = (
+    VIS_PROTOCOL_PATH,
+    DATA_DIR / "ashas.csv",
+    DATA_DIR / "households.csv",
+    DATA_DIR / "household_register.csv",
+)
+_DEV_TRUTH_VISIT_FILES = (
+    DATA_DIR / "dev_truth_visit_list.csv",
+    DATA_DIR / "dev_truth_visit_scope.csv",
+)
+
+
+def _require_files(*paths: Path) -> None:
+    missing = [str(p) for p in paths if not p.is_file()]
+    if missing:
+        pytest.skip(f"Requires missing local/pack files: {', '.join(missing)}")
 
 
 def test_production_csv_generation_and_preserves_other_files(tmp_path):
+    _require_files(*_PIPELINE_FILES, *_DEV_TRUTH_VISIT_FILES, EVALUATE_PATH)
     # Pre-seed an AI answer file in tmp_path to verify it is never overwritten
     sentinel = tmp_path / "H5_answers.jsonl"
     sentinel.write_text('{"sentinel": true}\n', encoding="utf-8")
@@ -38,6 +56,7 @@ def test_production_csv_generation_and_preserves_other_files(tmp_path):
 
 
 def test_api_health_and_ashas():
+    _require_files(*_PIPELINE_FILES)
     client = TestClient(create_app())
 
     h = client.get("/v1/data/health")
@@ -63,6 +82,7 @@ def test_api_health_and_ashas():
 
 
 def test_api_visit_list_filters_and_asha_household_member_links():
+    _require_files(*_PIPELINE_FILES)
     client = TestClient(create_app())
 
     # Retrieve visit list for ASHA-096P
@@ -93,6 +113,7 @@ def test_api_visit_list_filters_and_asha_household_member_links():
 
 
 def test_api_multiple_items_empty_visit_list_and_missing_values():
+    _require_files(*_PIPELINE_FILES)
     client = TestClient(create_app())
 
     # Member with multiple due items (5 vaccines)
@@ -133,6 +154,7 @@ def test_api_multiple_items_empty_visit_list_and_missing_values():
 
 
 def test_api_unknown_ids_and_invalid_params_do_not_leak_paths():
+    _require_files(*_PIPELINE_FILES)
     client = TestClient(create_app())
 
     for url in (
@@ -162,6 +184,7 @@ def test_api_unknown_ids_and_invalid_params_do_not_leak_paths():
 
 
 def test_api_asha_login_uses_loaded_register_data():
+    _require_files(*_PIPELINE_FILES)
     client = TestClient(create_app())
 
     ok = client.post(

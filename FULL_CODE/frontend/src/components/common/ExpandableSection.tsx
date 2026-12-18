@@ -72,7 +72,8 @@ export const ExpandableSection: React.FC<ExpandableSectionProps> = ({
                 fontSize: 14,
                 fontWeight: 700,
                 color: 'var(--text-heading)',
-                overflowWrap: 'anywhere',
+                overflowWrap: 'break-word',
+                wordBreak: 'normal',
               }}
             >
               {title}

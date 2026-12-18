@@ -40,6 +40,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.vosk.LibVosk;
 import org.vosk.LogLevel;
@@ -90,7 +91,8 @@ public class OfflineVoicePlugin extends Plugin {
     private static final String TAG = "OfflineVoicePlugin";
     private static final String ENGINE_ANDROID_ON_DEVICE = "android-on-device";
     private static final String ENGINE_VOSK_OFFLINE = "vosk-offline";
-    private static final String DEFAULT_VOSK_LOCALE = "te-IN";
+    private static final String ENGINE_DUAL_AUTO = "vosk-hi+en-auto";
+    private static final String DEFAULT_VOSK_LOCALE = "hi-IN";
 
     private static final int SAMPLE_RATE_HZ = 16000;
     private static final int CHUNK_SHORTS = 800; // 50 ms frames at 16 kHz
@@ -132,7 +134,9 @@ public class OfflineVoicePlugin extends Plugin {
     private volatile boolean ttsReady = false;
     private CompletableFuture<Boolean> ttsInitFuture;
 
-    // Bundled Vosk state
+    // Bundled Vosk state (multi-model cache so hi-IN + en-IN stay warm simultaneously for Auto)
+    private final Map<String, Model> loadedVoskModels = new LinkedHashMap<>();
+    private final Map<String, CompletableFuture<Model>> loadingVoskFutures = new LinkedHashMap<>();
     private volatile Model model;
     private volatile String modelLocale = null;
     private volatile String loadingLocale = null;
@@ -155,6 +159,7 @@ public class OfflineVoicePlugin extends Plugin {
     private SpeechRecognizer activeAndroidRecognizer = null;
     private final StringBuilder androidSegmentBuffer = new StringBuilder();
     private volatile boolean usingAndroidEngine = false;
+    private volatile boolean usingDualAutoEngine = false;
 
     // Session state
     private volatile String activeEngine = ENGINE_VOSK_OFFLINE;
@@ -207,12 +212,20 @@ public class OfflineVoicePlugin extends Plugin {
         LibVosk.setLogLevel(LogLevel.WARNINGS);
         audioManager = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
         probeOnDeviceSupportAsync();
-        if (isVoskModelBundled(DEFAULT_VOSK_LOCALE)) {
-            warmupVoskModelAsync(DEFAULT_VOSK_LOCALE);
+        if (isVoskModelBundled("hi-IN")) {
+            warmupVoskModelAsync("hi-IN").whenComplete((m, err) -> {
+                if (isVoskModelBundled("en-IN")) {
+                    warmupVoskModelAsync("en-IN");
+                }
+            });
+        } else if (isVoskModelBundled("en-IN")) {
+            warmupVoskModelAsync("en-IN");
+        } else if (isVoskModelBundled("te-IN")) {
+            warmupVoskModelAsync("te-IN");
         } else {
             synchronized (modelLock) {
                 modelState = "missing";
-                modelError = "Bundled offline Telugu speech model (vosk-model-small-te) is missing.";
+                modelError = "Bundled offline speech model (vosk-model-small-hi) is missing.";
             }
         }
     }
@@ -233,6 +246,105 @@ public class OfflineVoicePlugin extends Plugin {
         return lower.equals("en") || lower.startsWith("en-")
             || lower.equals("hi") || lower.startsWith("hi-")
             || lower.equals("te") || lower.startsWith("te-");
+    }
+
+    private static String normalizeRequestedLocale(String raw) {
+        if (raw == null) return "auto";
+        String clean = raw.trim().replace('_', '-');
+        if (clean.isEmpty() || "auto".equalsIgnoreCase(clean)) return "auto";
+        String lower = clean.toLowerCase(Locale.ROOT);
+        if ("te".equals(lower) || lower.startsWith("te-")) return "te-IN";
+        if ("hi".equals(lower) || lower.startsWith("hi-")) return "hi-IN";
+        if ("en-gb".equals(lower)) return "en-GB";
+        if ("en-us".equals(lower)) return "en-US";
+        if ("en".equals(lower) || lower.startsWith("en-")) return "en-IN";
+        return "auto";
+    }
+
+    private static String localeFamily(String tag) {
+        if (tag == null) return "";
+        String lower = tag.trim().toLowerCase(Locale.ROOT).replace('_', '-');
+        if ("te".equals(lower) || lower.startsWith("te-")) return "te";
+        if ("hi".equals(lower) || lower.startsWith("hi-")) return "hi";
+        if ("en".equals(lower) || lower.startsWith("en-")) return "en";
+        return lower;
+    }
+
+    private List<String> getBundledVoskLocales() {
+        List<String> voskLocales = new ArrayList<>();
+        for (String key : VOSK_LOCALE_MODELS.keySet()) {
+            if (isVoskModelBundled(key)) {
+                voskLocales.add(key);
+            }
+        }
+        return voskLocales;
+    }
+
+    private List<String> computeAvailableLocales() {
+        Set<String> merged = new LinkedHashSet<>();
+        if (installedMedshieldLocales != null) {
+            merged.addAll(installedMedshieldLocales);
+        }
+        merged.addAll(getBundledVoskLocales());
+        return new ArrayList<>(merged);
+    }
+
+    private List<String> findInstalledOnDeviceMatches(String normalizedLocale) {
+        if (installedMedshieldLocales == null || installedMedshieldLocales.isEmpty()) {
+            return Collections.emptyList();
+        }
+        if ("auto".equals(normalizedLocale)) {
+            return installedMedshieldLocales;
+        }
+        String fam = localeFamily(normalizedLocale);
+        List<String> matches = new ArrayList<>();
+        for (String item : installedMedshieldLocales) {
+            if (item != null && item.replace('_', '-').equalsIgnoreCase(normalizedLocale)) {
+                matches.add(item);
+            }
+        }
+        for (String item : installedMedshieldLocales) {
+            if (item != null && localeFamily(item).equals(fam) && !matches.contains(item)) {
+                matches.add(item);
+            }
+        }
+        return matches;
+    }
+
+    private static boolean hasLocaleFamily(List<String> locales, String family) {
+        if (locales == null || family == null) return false;
+        for (String item : locales) {
+            if (localeFamily(item).equals(family)) return true;
+        }
+        return false;
+    }
+
+    private static String findFirstFamilyLocale(List<String> locales, String family) {
+        if (locales == null || family == null) return null;
+        for (String item : locales) {
+            if (localeFamily(item).equals(family)) return item;
+        }
+        return null;
+    }
+
+    private String resolveVoskLocaleForRequest(String normalizedLocale) {
+        if ("auto".equals(normalizedLocale)) {
+            if (isVoskModelBundled("hi-IN")) return "hi-IN";
+            if (isVoskModelBundled("en-IN")) return "en-IN";
+            if (isVoskModelBundled(DEFAULT_VOSK_LOCALE)) return DEFAULT_VOSK_LOCALE;
+            List<String> bundled = getBundledVoskLocales();
+            return bundled.isEmpty() ? null : bundled.get(0);
+        }
+        if (isVoskModelBundled(normalizedLocale)) {
+            return normalizedLocale;
+        }
+        String fam = localeFamily(normalizedLocale);
+        for (String key : VOSK_LOCALE_MODELS.keySet()) {
+            if (localeFamily(key).equals(fam) && isVoskModelBundled(key)) {
+                return key;
+            }
+        }
+        return null;
     }
 
     private static List<String> rankTargetLocales(List<String> installed) {
@@ -429,38 +541,40 @@ public class OfflineVoicePlugin extends Plugin {
     }
 
     private void closeVoskModelLocked() {
-        if (model != null) {
-            try {
-                model.close();
-            } catch (Exception ignored) {
+        for (Model m : loadedVoskModels.values()) {
+            if (m != null) {
+                try {
+                    m.close();
+                } catch (Exception ignored) {
+                }
             }
-            model = null;
-            modelLocale = null;
         }
+        loadedVoskModels.clear();
+        model = null;
+        modelLocale = null;
     }
 
     private CompletableFuture<Model> warmupVoskModelAsync(final String locale) {
         final String[] dirs = VOSK_LOCALE_MODELS.get(locale);
         synchronized (modelLock) {
-            if (model != null && locale.equals(modelLocale)) {
+            Model cached = loadedVoskModels.get(locale);
+            if (cached != null) {
+                model = cached;
+                modelLocale = locale;
                 modelState = "ready";
-                return CompletableFuture.completedFuture(model);
+                return CompletableFuture.completedFuture(cached);
             }
-            if (modelLoadingFuture != null
-                && locale.equals(loadingLocale)
-                && !modelLoadingFuture.isCompletedExceptionally()) {
-                return modelLoadingFuture;
+            CompletableFuture<Model> inFlight = loadingVoskFutures.get(locale);
+            if (inFlight != null && !inFlight.isCompletedExceptionally()) {
+                return inFlight;
             }
             if (dirs == null || !isVoskModelBundled(locale)) {
                 modelState = "missing";
-                modelError = "Bundled offline Telugu speech model (vosk-model-small-te) is missing.";
+                String folderName = dirs != null ? dirs[0] : ("vosk-model (" + locale + ")");
+                modelError = "Bundled offline speech model (" + folderName + ") is missing.";
                 CompletableFuture<Model> failed = new CompletableFuture<>();
                 failed.completeExceptionally(new IOException(modelError));
                 return failed;
-            }
-
-            if (model != null && !locale.equals(modelLocale)) {
-                closeVoskModelLocked();
             }
 
             modelState = "loading";
@@ -469,34 +583,59 @@ public class OfflineVoicePlugin extends Plugin {
             final long t0 = SystemClock.elapsedRealtime();
             CompletableFuture<Model> future = new CompletableFuture<>();
             modelLoadingFuture = future;
+            loadingVoskFutures.put(locale, future);
             StorageService.unpack(
                 getContext(),
                 dirs[0],
                 dirs[1],
                 (Model unpackedModel) -> {
                     synchronized (modelLock) {
-                        if (model != null && model != unpackedModel) {
-                            closeVoskModelLocked();
+                        // Keep hi-IN and en-IN resident together; evict any non-core 3rd model first.
+                        if (loadedVoskModels.size() >= 2 && !loadedVoskModels.containsKey(locale)) {
+                            String evictKey = null;
+                            for (String key : loadedVoskModels.keySet()) {
+                                if (!"hi-IN".equals(key) && !"en-IN".equals(key)) {
+                                    evictKey = key;
+                                    break;
+                                }
+                            }
+                            if (evictKey == null) {
+                                for (String key : loadedVoskModels.keySet()) {
+                                    if (!key.equals(locale)) {
+                                        evictKey = key;
+                                        break;
+                                    }
+                                }
+                            }
+                            if (evictKey != null) {
+                                Model evicted = loadedVoskModels.remove(evictKey);
+                                if (evicted != null && evicted != unpackedModel) {
+                                    try { evicted.close(); } catch (Exception ignored) {}
+                                }
+                            }
                         }
+                        loadedVoskModels.put(locale, unpackedModel);
                         model = unpackedModel;
                         modelLocale = locale;
                         loadingLocale = null;
+                        loadingVoskFutures.remove(locale);
                         modelState = "ready";
                         modelError = null;
                         lastModelLoadMs = SystemClock.elapsedRealtime() - t0;
                     }
-                    Log.i(TAG, "Preloaded Vosk fallback (" + dirs[0] + ") in " + lastModelLoadMs + " ms");
+                    Log.i(TAG, "Preloaded Vosk model (" + dirs[0] + ") in " + lastModelLoadMs + " ms");
                     Log.i("SwasthyaPerf", "SWASTHYA_PERF_VOICE_INIT {\"locale\":\"" + locale + "\",\"model_load_ms\":" + lastModelLoadMs + "}");
                     future.complete(unpackedModel);
                 },
                 (IOException exception) -> {
-                    Log.e(TAG, "Failed to unpack Vosk fallback model", exception);
+                    Log.e(TAG, "Failed to unpack Vosk model (" + dirs[0] + ")", exception);
                     synchronized (modelLock) {
                         modelState = "error";
                         loadingLocale = null;
+                        loadingVoskFutures.remove(locale);
                         modelError = exception.getMessage() != null
                             ? exception.getMessage()
-                            : "Unable to load bundled Telugu speech model.";
+                            : ("Unable to load bundled offline speech model (" + dirs[0] + ").");
                         if (modelLoadingFuture == future) {
                             modelLoadingFuture = null;
                         }
@@ -536,15 +675,10 @@ public class OfflineVoicePlugin extends Plugin {
     public void getCapabilities(PluginCall call) {
         probeOnDeviceSupportAsync().whenComplete((verifiedOnDevice, err) -> {
             boolean hasMic = hasMicrophoneFeature();
-            boolean voskBundled = isVoskModelBundled(DEFAULT_VOSK_LOCALE);
+            List<String> voskLocales = getBundledVoskLocales();
+            boolean voskBundled = !voskLocales.isEmpty();
+            List<String> mergedAvailable = computeAvailableLocales();
             PermissionState micState = getPermissionState("microphone");
-
-            List<String> voskLocales = new ArrayList<>();
-            for (String key : VOSK_LOCALE_MODELS.keySet()) {
-                if (isVoskModelBundled(key)) {
-                    voskLocales.add(key);
-                }
-            }
 
             boolean onDeviceReady = Boolean.TRUE.equals(verifiedOnDevice);
             String preferred = onDeviceReady ? ENGINE_ANDROID_ON_DEVICE : ENGINE_VOSK_OFFLINE;
@@ -555,6 +689,9 @@ public class OfflineVoicePlugin extends Plugin {
             ret.put("modelBundled", voskBundled);
             ret.put("modelPreloaded", model != null);
             ret.put("modelState", voskBundled ? modelState : "missing");
+            if (modelLocale != null) {
+                ret.put("loadedVoskLocale", modelLocale);
+            }
             if (modelError != null) {
                 ret.put("modelError", modelError);
             }
@@ -571,30 +708,80 @@ public class OfflineVoicePlugin extends Plugin {
             ret.put("installedMedshieldLocales", toJsArray(installedMedshieldLocales));
             ret.put("supportedOnDeviceLocales", toJsArray(supportedOnDeviceLocales));
             ret.put("bundledVoskLocales", toJsArray(voskLocales));
-            ret.put("availableLocales", toJsArray(onDeviceReady ? installedMedshieldLocales : voskLocales));
+            ret.put("availableLocales", toJsArray(mergedAvailable));
             ret.put("probeNote", onDeviceProbeNote);
-            ret.put("modelDir", onDeviceReady ? "android-on-device" : VOSK_LOCALE_MODELS.get(DEFAULT_VOSK_LOCALE)[0]);
+            String defaultDir = VOSK_LOCALE_MODELS.containsKey(DEFAULT_VOSK_LOCALE)
+                ? VOSK_LOCALE_MODELS.get(DEFAULT_VOSK_LOCALE)[0]
+                : "vosk-model-small-te";
+            ret.put("modelDir", onDeviceReady ? "android-on-device" : defaultDir);
             call.resolve(ret);
         });
     }
 
     @PluginMethod
     public void preloadModel(PluginCall call) {
-        probeOnDeviceSupportAsync();
-        if (!isVoskModelBundled(DEFAULT_VOSK_LOCALE)) {
-            rejectTyped(call, "model_missing", "Bundled offline Telugu speech model (vosk-model-small-te) is missing.");
-            return;
-        }
-        warmupVoskModelAsync(DEFAULT_VOSK_LOCALE).whenComplete((loaded, err) -> {
-            if (err != null || loaded == null) {
-                rejectTyped(call, "model_missing", modelError != null ? modelError : "Model preload failed.");
+        String requested = normalizeRequestedLocale(call.getString("locale", DEFAULT_VOSK_LOCALE));
+        probeOnDeviceSupportAsync().whenComplete((onDeviceReady, probeErr) -> {
+            if ("auto".equals(requested) && isVoskModelBundled("hi-IN") && isVoskModelBundled("en-IN")) {
+                CompletableFuture.allOf(
+                    warmupVoskModelAsync("hi-IN"),
+                    warmupVoskModelAsync("en-IN")
+                ).whenComplete((unused, err) -> {
+                    if (err != null) {
+                        rejectTyped(call, "model_missing", modelError != null ? modelError : "Auto model preload failed.");
+                        return;
+                    }
+                    JSObject ok = new JSObject();
+                    ok.put("ready", true);
+                    ok.put("locale", "auto");
+                    ok.put("engine", ENGINE_DUAL_AUTO);
+                    ok.put("modelLoadMs", lastModelLoadMs);
+                    call.resolve(ok);
+                });
                 return;
             }
-            JSObject ok = new JSObject();
-            ok.put("ready", true);
-            ok.put("locale", "auto");
-            ok.put("modelLoadMs", lastModelLoadMs);
-            call.resolve(ok);
+            List<String> onDeviceMatches = "auto".equals(requested)
+                ? Collections.emptyList()
+                : findInstalledOnDeviceMatches(requested);
+            String targetVosk = resolveVoskLocaleForRequest(requested);
+
+            // Keep any currently loaded Vosk model (te/hi) warm if Android on-device already handles this locale.
+            if (!onDeviceMatches.isEmpty() && !"te-IN".equals(requested) && (targetVosk == null || !"hi-IN".equals(requested))) {
+                JSObject ok = new JSObject();
+                ok.put("ready", true);
+                ok.put("locale", onDeviceMatches.get(0));
+                ok.put("engine", ENGINE_ANDROID_ON_DEVICE);
+                ok.put("modelLoadMs", Math.max(0L, lastModelLoadMs));
+                call.resolve(ok);
+                return;
+            }
+
+            if (targetVosk == null) {
+                if (!onDeviceMatches.isEmpty()) {
+                    JSObject ok = new JSObject();
+                    ok.put("ready", true);
+                    ok.put("locale", onDeviceMatches.get(0));
+                    ok.put("engine", ENGINE_ANDROID_ON_DEVICE);
+                    ok.put("modelLoadMs", Math.max(0L, lastModelLoadMs));
+                    call.resolve(ok);
+                    return;
+                }
+                rejectTyped(call, "model_missing", "No bundled offline speech model found for " + requested + ".");
+                return;
+            }
+
+            warmupVoskModelAsync(targetVosk).whenComplete((loaded, err) -> {
+                if (err != null || loaded == null) {
+                    rejectTyped(call, "model_missing", modelError != null ? modelError : "Model preload failed.");
+                    return;
+                }
+                JSObject ok = new JSObject();
+                ok.put("ready", true);
+                ok.put("locale", targetVosk);
+                ok.put("engine", ENGINE_VOSK_OFFLINE);
+                ok.put("modelLoadMs", lastModelLoadMs);
+                call.resolve(ok);
+            });
         });
     }
 
@@ -648,6 +835,7 @@ public class OfflineVoicePlugin extends Plugin {
         detectedLocale = "";
         fallbackReason = "";
         usingAndroidEngine = false;
+        usingDualAutoEngine = false;
         synchronized (androidSegmentBuffer) {
             androidSegmentBuffer.setLength(0);
         }
@@ -666,6 +854,7 @@ public class OfflineVoicePlugin extends Plugin {
 
     private void beginAutoOfflineRecognition(PluginCall call) {
         final long sessionId = sessionSeq.incrementAndGet();
+        final String requestedLocale = normalizeRequestedLocale(call.getString("locale", "auto"));
         isPreparing = true;
         cancelled = false;
         stopRequested = false;
@@ -678,20 +867,77 @@ public class OfflineVoicePlugin extends Plugin {
                 call.resolve(buildResultPayload("", true, null, buildDiag()));
                 return;
             }
+
+            if (!"auto".equals(requestedLocale)) {
+                List<String> onDeviceMatches = findInstalledOnDeviceMatches(requestedLocale);
+                String voskMatch = resolveVoskLocaleForRequest(requestedLocale);
+                if (!onDeviceMatches.isEmpty()) {
+                    startAndroidOnDeviceRecognition(call, sessionId, onDeviceMatches, requestedLocale);
+                    return;
+                }
+                if (voskMatch != null) {
+                    fallbackReason = "requested_" + requestedLocale + "_using_vosk_" + voskMatch;
+                    beginVoskFallback(call, sessionId, voskMatch);
+                    return;
+                }
+                if (Boolean.TRUE.equals(onDeviceReady) && "en".equals(localeFamily(requestedLocale))) {
+                    startAndroidOnDeviceRecognition(call, sessionId, installedMedshieldLocales, requestedLocale);
+                    return;
+                }
+                isPreparing = false;
+                String msg = "Offline speech pack for " + requestedLocale + " is not installed on this device.";
+                emitError("recognition_error", msg);
+                rejectTyped(call, "recognition_error", msg);
+                return;
+            }
+
+            boolean hasOnDeviceEn = hasLocaleFamily(installedMedshieldLocales, "en");
+            boolean hasOnDeviceHi = hasLocaleFamily(installedMedshieldLocales, "hi");
+
+            if (Boolean.TRUE.equals(onDeviceReady) && hasOnDeviceEn && hasOnDeviceHi) {
+                startAndroidOnDeviceRecognition(call, sessionId, installedMedshieldLocales, "auto");
+                return;
+            }
+
+            if (isVoskModelBundled("hi-IN") && isVoskModelBundled("en-IN")) {
+                beginDualVoskEnHiAutoRecognition(call, sessionId);
+                return;
+            }
+
+            if (isVoskModelBundled("hi-IN")) {
+                fallbackReason = "auto_vosk_hi";
+                beginVoskFallback(call, sessionId, "hi-IN");
+                return;
+            }
+
             if (Boolean.TRUE.equals(onDeviceReady)) {
-                startAndroidOnDeviceRecognition(call, sessionId);
+                List<String> targets = !installedMedshieldLocales.isEmpty()
+                    ? installedMedshieldLocales
+                    : Arrays.asList("en-IN", "hi-IN", "te-IN");
+                startAndroidOnDeviceRecognition(call, sessionId, targets, "auto");
             } else {
                 fallbackReason = onDeviceProbeNote.isEmpty() ? "on_device_unavailable" : onDeviceProbeNote;
-                beginVoskFallback(call, sessionId);
+                String voskAuto = resolveVoskLocaleForRequest("auto");
+                beginVoskFallback(call, sessionId, voskAuto != null ? voskAuto : DEFAULT_VOSK_LOCALE);
             }
         });
     }
 
-    private void startAndroidOnDeviceRecognition(PluginCall startCall, long sessionId) {
+    private void startAndroidOnDeviceRecognition(
+        PluginCall startCall,
+        long sessionId,
+        List<String> candidateLocales,
+        String requestedLocale
+    ) {
         final Context ctx = getContext();
+        final String voskFallbackLocale = resolveVoskLocaleForRequest(requestedLocale);
         if (ctx == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
             fallbackReason = "sdk_below_31";
-            beginVoskFallback(startCall, sessionId);
+            beginVoskFallback(
+                startCall,
+                sessionId,
+                voskFallbackLocale != null ? voskFallbackLocale : DEFAULT_VOSK_LOCALE
+            );
             return;
         }
 
@@ -708,9 +954,11 @@ public class OfflineVoicePlugin extends Plugin {
                 activeAndroidRecognizer = rec;
                 usingAndroidEngine = true;
                 activeEngine = ENGINE_ANDROID_ON_DEVICE;
-                List<String> targetLocales = !installedMedshieldLocales.isEmpty()
-                    ? installedMedshieldLocales
-                    : Arrays.asList("en-IN", "hi-IN", "te-IN");
+                List<String> targetLocales = (candidateLocales != null && !candidateLocales.isEmpty())
+                    ? candidateLocales
+                    : (!installedMedshieldLocales.isEmpty()
+                        ? installedMedshieldLocales
+                        : Arrays.asList("en-IN", "hi-IN", "te-IN"));
                 String primaryLocale = targetLocales.get(0);
                 activeLocale = primaryLocale;
                 activeModelDir = "android-on-device:" + String.join(",", targetLocales);
@@ -853,7 +1101,8 @@ public class OfflineVoicePlugin extends Plugin {
                         if (sessionSeq.get() != sessionId || cancelled) return;
                         String partialFallback = collectAndroidTranscript();
                         boolean canFallbackToVosk = partialFallback.isEmpty()
-                            && isVoskModelBundled(DEFAULT_VOSK_LOCALE)
+                            && voskFallbackLocale != null
+                            && isVoskModelBundled(voskFallbackLocale)
                             && (error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED
                                 || error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE
                                 || error == SpeechRecognizer.ERROR_CANNOT_CHECK_SUPPORT
@@ -867,9 +1116,9 @@ public class OfflineVoicePlugin extends Plugin {
 
                         if (canFallbackToVosk) {
                             fallbackReason = "on_device_error_" + error;
-                            Log.w(TAG, "Android on-device SpeechRecognizer failed (" + error + "), switching cleanly to offline Vosk fallback.");
+                            Log.w(TAG, "Android on-device SpeechRecognizer failed (" + error + "), switching cleanly to offline Vosk fallback (" + voskFallbackLocale + ").");
                             if (!startResolved[0]) {
-                                beginVoskFallback(startCall, sessionId);
+                                beginVoskFallback(startCall, sessionId, voskFallbackLocale);
                             } else {
                                 // Start Vosk silently only on initial start failure; after startCall resolved, report cleanly
                                 rejectAfterStartOrFallback(sessionId, error, startResolved[0], startCall);
@@ -911,7 +1160,14 @@ public class OfflineVoicePlugin extends Plugin {
                 usingAndroidEngine = false;
                 fallbackReason = "on_device_start_exception:" + t.getMessage();
                 Log.w(TAG, "Failed starting Android on-device SpeechRecognizer, falling back to Vosk", t);
-                beginVoskFallback(startCall, sessionId);
+                if (voskFallbackLocale != null && isVoskModelBundled(voskFallbackLocale)) {
+                    beginVoskFallback(startCall, sessionId, voskFallbackLocale);
+                } else {
+                    isPreparing = false;
+                    String msg = "Unable to start on-device speech recognition for " + requestedLocale + ".";
+                    emitError("recognition_error", msg);
+                    rejectTyped(startCall, "recognition_error", msg);
+                }
             }
         });
     }
@@ -988,35 +1244,491 @@ public class OfflineVoicePlugin extends Plugin {
         }
     }
 
-    private void beginVoskFallback(PluginCall call, final long sessionId) {
-        if (!isVoskModelBundled(DEFAULT_VOSK_LOCALE)) {
+    private static int countWords(String text) {
+        if (text == null) return 0;
+        String trimmed = text.trim();
+        if (trimmed.isEmpty()) return 0;
+        return trimmed.split("\\s+").length;
+    }
+
+    private static String pickStrongerPreview(String hiText, String enText) {
+        String hi = hiText == null ? "" : hiText.trim();
+        String en = enText == null ? "" : enText.trim();
+        if (hi.isEmpty()) return en;
+        if (en.isEmpty()) return hi;
+        return countWords(hi) > countWords(en) ? hi : en;
+    }
+
+    static final class VoskWordStats {
+        final String text;
+        final int wordCount;
+        final double confSum;
+
+        VoskWordStats(String text, int wordCount, double confSum) {
+            this.text = text;
+            this.wordCount = wordCount;
+            this.confSum = confSum;
+        }
+    }
+
+    static VoskWordStats parseVoskWordResult(String jsonStr) {
+        if (jsonStr == null || jsonStr.trim().isEmpty()) {
+            return new VoskWordStats("", 0, 0.0);
+        }
+        try {
+            JSONObject obj = new JSONObject(jsonStr);
+            String text = obj.optString("text", "").trim();
+            JSONArray words = obj.optJSONArray("result");
+            int cnt = 0;
+            double sum = 0.0;
+            if (words != null) {
+                for (int i = 0; i < words.length(); i++) {
+                    JSONObject w = words.optJSONObject(i);
+                    if (w == null) continue;
+                    String token = w.optString("word", "").trim();
+                    if ("[unk]".equals(token) || token.isEmpty()) continue;
+                    double conf = w.optDouble("conf", -1.0);
+                    if (conf >= 0.0) {
+                        cnt++;
+                        sum += Math.min(1.0, Math.max(0.0, conf));
+                    }
+                }
+            }
+            if (cnt == 0 && !text.isEmpty()) {
+                cnt = countWords(text);
+                sum = 0.65 * cnt;
+            }
+            return new VoskWordStats(text, cnt, sum);
+        } catch (Exception e) {
+            return new VoskWordStats("", 0, 0.0);
+        }
+    }
+
+    static final class DualAutoChoice {
+        final String transcript;
+        final String locale;
+        final String engine;
+
+        DualAutoChoice(String transcript, String locale, String engine) {
+            this.transcript = transcript;
+            this.locale = locale;
+            this.engine = engine;
+        }
+    }
+
+    static DualAutoChoice selectDualAutoWinner(
+        String hiText,
+        int hiWords,
+        double hiMeanConf,
+        String enText,
+        int enWords,
+        double enMeanConf,
+        String enLocale
+    ) {
+        String hi = hiText == null ? "" : hiText.trim();
+        String en = enText == null ? "" : enText.trim();
+        if (hi.isEmpty() && en.isEmpty()) {
+            return new DualAutoChoice("", "auto", ENGINE_DUAL_AUTO);
+        }
+        if (hi.isEmpty()) {
+            return new DualAutoChoice(en, enLocale != null ? enLocale : "en-GB", ENGINE_ANDROID_ON_DEVICE);
+        }
+        if (en.isEmpty()) {
+            return new DualAutoChoice(hi, "hi-IN", ENGINE_VOSK_OFFLINE);
+        }
+
+        double hiEffConf = hiMeanConf > 0.0 ? hiMeanConf : 0.60;
+        double enEffConf = enMeanConf >= 0.0 ? enMeanConf : 0.72;
+        int hiToks = Math.max(hiWords, countWords(hi));
+        int enToks = Math.max(enWords, countWords(en));
+
+        // Strong acoustic advantage checks before general score comparison.
+        if (hiEffConf >= 0.75 && hiToks >= 2 && enMeanConf >= 0.0 && enMeanConf < 0.70) {
+            return new DualAutoChoice(hi, "hi-IN", ENGINE_VOSK_OFFLINE);
+        }
+        if (enEffConf >= 0.80 && hiEffConf < 0.65) {
+            return new DualAutoChoice(en, enLocale != null ? enLocale : "en-GB", ENGINE_ANDROID_ON_DEVICE);
+        }
+
+        double hiScore = hiEffConf * Math.sqrt(Math.max(1, hiToks));
+        double enScore = enEffConf * Math.sqrt(Math.max(1, enToks));
+        if (hiScore >= enScore) {
+            return new DualAutoChoice(hi, "hi-IN", ENGINE_VOSK_OFFLINE);
+        }
+        return new DualAutoChoice(en, enLocale != null ? enLocale : "en-GB", ENGINE_ANDROID_ON_DEVICE);
+    }
+
+    private void beginDualVoskEnHiAutoRecognition(
+        final PluginCall call,
+        final long sessionId
+    ) {
+        activeEngine = ENGINE_DUAL_AUTO;
+        activeLocale = "auto";
+        activeModelDir = "vosk-model-small-hi+vosk-model-small-en-in";
+        detectedLocale = "";
+        usingAndroidEngine = false;
+        usingDualAutoEngine = true;
+
+        Model readyHiModel;
+        Model readyEnModel;
+        synchronized (modelLock) {
+            readyHiModel = loadedVoskModels.get("hi-IN");
+            readyEnModel = loadedVoskModels.get("en-IN");
+        }
+        if (readyHiModel != null && readyEnModel != null) {
+            startDualVoskCaptureWorker(readyHiModel, readyEnModel, call, sessionId);
+            return;
+        }
+
+        emitState("loading_model");
+        CompletableFuture<Model> hiFut = warmupVoskModelAsync("hi-IN");
+        CompletableFuture<Model> enFut = warmupVoskModelAsync("en-IN");
+        CompletableFuture.allOf(hiFut, enFut).whenComplete((unused, throwable) -> {
+            Model hiLoaded;
+            Model enLoaded;
+            synchronized (modelLock) {
+                hiLoaded = loadedVoskModels.get("hi-IN");
+                enLoaded = loadedVoskModels.get("en-IN");
+            }
+            if (cancelled || stopRequested || sessionSeq.get() != sessionId) {
+                usingDualAutoEngine = false;
+                isPreparing = false;
+                emitState("stopped");
+                call.resolve(buildResultPayload("", true, null, buildDiag()));
+                return;
+            }
+            if (hiLoaded != null && enLoaded != null && throwable == null) {
+                startDualVoskCaptureWorker(hiLoaded, enLoaded, call, sessionId);
+                return;
+            }
+            usingDualAutoEngine = false;
+            if (hiLoaded != null) {
+                fallbackReason = "dual_auto_en_model_failed_using_hi";
+                startVoskCaptureWorker(hiLoaded, call, sessionId, "hi-IN");
+            } else if (enLoaded != null) {
+                fallbackReason = "dual_auto_hi_model_failed_using_en";
+                startVoskCaptureWorker(enLoaded, call, sessionId, "en-IN");
+            } else {
+                isPreparing = false;
+                String msg = modelError != null ? modelError : "Unable to load bundled offline speech models (Hindi/English).";
+                emitError("model_missing", msg);
+                rejectTyped(call, "model_missing", msg);
+            }
+        });
+    }
+
+    @SuppressLint("MissingPermission")
+    private void startDualVoskCaptureWorker(
+        final Model hiModel,
+        final Model enModel,
+        final PluginCall startCall,
+        final long sessionId
+    ) {
+        final CountDownLatch doneLatch = new CountDownLatch(1);
+        captureDoneLatch = doneLatch;
+        final long startReqMs = SystemClock.elapsedRealtime();
+
+        captureExecutor.execute(() -> {
+            if (cancelled || stopRequested || sessionSeq.get() != sessionId) {
+                usingDualAutoEngine = false;
+                isPreparing = false;
+                doneLatch.countDown();
+                emitState("stopped");
+                startCall.resolve(buildResultPayload("", true, null, buildDiag()));
+                return;
+            }
+
+            AudioRecord recorder = null;
+            Recognizer hiRecognizer = null;
+            Recognizer enRecognizer = null;
+            boolean resolvedStart = false;
+            long firstPartialMs = -1L;
+            int framesRead = 0;
+            double smoothGain = 1.0;
+
+            try {
+                int minBuf = AudioRecord.getMinBufferSize(
+                    SAMPLE_RATE_HZ,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT
+                );
+                if (minBuf <= 0) minBuf = CHUNK_SHORTS * 4;
+                recorder = createBestAudioRecord(minBuf);
+                if (recorder == null) {
+                    throw new IOException("Microphone could not initialize (already in use or unsupported).");
+                }
+                activeRecorder = recorder;
+
+                hiRecognizer = new Recognizer(hiModel, (float) SAMPLE_RATE_HZ);
+                enRecognizer = new Recognizer(enModel, (float) SAMPLE_RATE_HZ);
+                try {
+                    hiRecognizer.setWords(true);
+                    hiRecognizer.setEndpointerDelays(5.0f, 1.2f, 25.0f);
+                } catch (Throwable ignored) {
+                }
+                try {
+                    enRecognizer.setWords(true);
+                    enRecognizer.setEndpointerDelays(5.0f, 1.2f, 25.0f);
+                } catch (Throwable ignored) {
+                }
+
+                requestTransientAudioFocus();
+                recorder.startRecording();
+                if (recorder.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
+                    throw new IOException("Microphone audio stream failed to start recording.");
+                }
+
+                if (cancelled || stopRequested || sessionSeq.get() != sessionId) {
+                    isPreparing = false;
+                    emitState("stopped");
+                    startCall.resolve(buildResultPayload("", true, null, buildDiag()));
+                    resolvedStart = true;
+                    return;
+                }
+
+                long micInitMs = SystemClock.elapsedRealtime() - startReqMs;
+                Log.i(
+                    "SwasthyaPerf",
+                    "SWASTHYA_PERF_VOICE_START {\"engine\":\"" + ENGINE_DUAL_AUTO + "\",\"mic_init_ms\":" + micInitMs + ",\"model_load_ms\":" + lastModelLoadMs + "}"
+                );
+                isPreparing = false;
+                isListening = true;
+                emitState("listening");
+
+                JSObject ok = new JSObject();
+                ok.put("started", true);
+                ok.put("locale", "auto");
+                ok.put("engine", ENGINE_DUAL_AUTO);
+                ok.put("micInitMs", micInitMs);
+                ok.put("modelLoadMs", lastModelLoadMs);
+                startCall.resolve(ok);
+                resolvedStart = true;
+
+                short[] pcmBuf = new short[CHUNK_SHORTS];
+                double hiConfSum = 0.0;
+                int hiConfWords = 0;
+                double enConfSum = 0.0;
+                int enConfWords = 0;
+                String enLivePartial = "";
+
+                while (!stopRequested && !cancelled && sessionSeq.get() == sessionId) {
+                    int readShorts = recorder.read(pcmBuf, 0, pcmBuf.length);
+                    if (readShorts < 0) {
+                        if (stopRequested || cancelled) break;
+                        throw new IOException("AudioRecord.read error code " + readShorts);
+                    }
+                    if (readShorts == 0) continue;
+                    framesRead++;
+                    smoothGain = applySoftRmsGain(pcmBuf, readShorts, smoothGain);
+
+                    long elapsedMs = SystemClock.elapsedRealtime() - sessionStartMs;
+                    boolean previewDirty = false;
+
+                    if (hiRecognizer.acceptWaveForm(pcmBuf, readShorts)) {
+                        VoskWordStats stats = parseVoskWordResult(hiRecognizer.getResult());
+                        if (!stats.text.isEmpty()) {
+                            resultCount++;
+                            appendFinalSegment(stats.text);
+                            hiConfWords += stats.wordCount;
+                            hiConfSum += stats.confSum;
+                            lastPartial = "";
+                            if (firstPartialMs < 0) firstPartialMs = elapsedMs;
+                            previewDirty = true;
+                        }
+                    } else {
+                        String p = extractJsonField(hiRecognizer.getPartialResult(), "partial");
+                        if (!p.isEmpty()) {
+                            partialCount++;
+                            if (p.length() > partialMaxChars) partialMaxChars = p.length();
+                            lastPartial = p;
+                            if (firstPartialMs < 0) firstPartialMs = elapsedMs;
+                            previewDirty = true;
+                        }
+                    }
+
+                    if (enRecognizer.acceptWaveForm(pcmBuf, readShorts)) {
+                        VoskWordStats stats = parseVoskWordResult(enRecognizer.getResult());
+                        if (!stats.text.isEmpty()) {
+                            resultCount++;
+                            synchronized (androidSegmentBuffer) {
+                                if (androidSegmentBuffer.length() > 0) androidSegmentBuffer.append(' ');
+                                androidSegmentBuffer.append(stats.text);
+                            }
+                            enConfWords += stats.wordCount;
+                            enConfSum += stats.confSum;
+                            enLivePartial = "";
+                            if (firstPartialMs < 0) firstPartialMs = elapsedMs;
+                            previewDirty = true;
+                        }
+                    } else {
+                        String p = extractJsonField(enRecognizer.getPartialResult(), "partial");
+                        if (!p.isEmpty()) {
+                            partialCount++;
+                            if (p.length() > partialMaxChars) partialMaxChars = p.length();
+                            enLivePartial = p;
+                            if (firstPartialMs < 0) firstPartialMs = elapsedMs;
+                            previewDirty = true;
+                        }
+                    }
+
+                    if (previewDirty) {
+                        String hiLive = collectVoskTranscript();
+                        String enLive = combineText(collectAndroidSegmentsOnly(), enLivePartial);
+                        emitPartialIfChanged(pickStrongerPreview(hiLive, enLive));
+                    }
+                }
+
+                try {
+                    recorder.stop();
+                } catch (Exception ignored) {
+                }
+
+                if (!cancelled && sessionSeq.get() == sessionId) {
+                    short[] silenceFlush = new short[CHUNK_SHORTS];
+                    for (int k = 0; k < 8; k++) {
+                        hiRecognizer.acceptWaveForm(silenceFlush, silenceFlush.length);
+                        enRecognizer.acceptWaveForm(silenceFlush, silenceFlush.length);
+                    }
+
+                    VoskWordStats hiTail = parseVoskWordResult(hiRecognizer.getFinalResult());
+                    if (!hiTail.text.isEmpty()) {
+                        appendFinalSegment(hiTail.text);
+                        hiConfWords += hiTail.wordCount;
+                        hiConfSum += hiTail.confSum;
+                    }
+                    lastPartial = "";
+
+                    VoskWordStats enTail = parseVoskWordResult(enRecognizer.getFinalResult());
+                    if (!enTail.text.isEmpty()) {
+                        synchronized (androidSegmentBuffer) {
+                            if (androidSegmentBuffer.length() > 0) androidSegmentBuffer.append(' ');
+                            androidSegmentBuffer.append(enTail.text);
+                        }
+                        enConfWords += enTail.wordCount;
+                        enConfSum += enTail.confSum;
+                    }
+
+                    String hiFinal = collectVoskTranscript();
+                    String enFinal = collectAndroidSegmentsOnly();
+                    double hiMeanConf = hiConfWords > 0 ? (hiConfSum / hiConfWords) : 0.0;
+                    double enMeanConf = enConfWords > 0 ? (enConfSum / enConfWords) : 0.0;
+
+                    DualAutoChoice winner = selectDualAutoWinner(
+                        hiFinal,
+                        hiConfWords,
+                        hiMeanConf,
+                        enFinal,
+                        enConfWords,
+                        enMeanConf,
+                        "en-IN"
+                    );
+                    Log.i(
+                        TAG,
+                        "Dual Vosk Auto arbitration: chosen=" + winner.locale
+                            + " hiWords=" + countWords(hiFinal) + " hiConf=" + String.format(Locale.US, "%.3f", hiMeanConf)
+                            + " enWords=" + countWords(enFinal) + " enConf=" + String.format(Locale.US, "%.3f", enMeanConf)
+                    );
+
+                    activeEngine = winner.engine;
+                    detectedLocale = winner.locale;
+                    activeLocale = winner.locale;
+                    long finalAtMs = SystemClock.elapsedRealtime();
+                    finalChars = winner.transcript.length();
+                    msStopToFinal = stopRequestedAtMs >= 0L ? Math.max(0L, finalAtMs - stopRequestedAtMs) : 0L;
+
+                    JSObject metrics = new JSObject();
+                    metrics.put("micInitMs", micInitMs);
+                    metrics.put("modelLoadMs", lastModelLoadMs);
+                    metrics.put("firstPartialMs", firstPartialMs);
+                    metrics.put("framesRead", framesRead);
+                    if (stopRequestedAtMs >= 0L) {
+                        metrics.put("stopFlushMs", msStopToFinal);
+                    }
+                    usingDualAutoEngine = false;
+                    resolvePendingStop(sessionId, winner.transcript, metrics);
+                }
+            } catch (Exception e) {
+                cancelFinalResultFallback();
+                usingDualAutoEngine = false;
+                isPreparing = false;
+                isListening = false;
+                Log.e(TAG, "Dual Vosk Auto capture error on session #" + sessionId, e);
+                String msg = e.getMessage() != null ? e.getMessage() : "Offline speech recognition error.";
+                emitError("recognition_error", resolvedStart ? msg : ("Unable to start offline speech recognition: " + msg));
+                if (!resolvedStart) {
+                    rejectTyped(startCall, "recognition_error", "Unable to start offline speech recognition: " + msg);
+                } else if (!cancelled) {
+                    emitState("stopped");
+                    PluginCall pending = takePendingStopForSession(sessionId);
+                    if (pending != null) {
+                        rejectTyped(pending, "recognition_error", msg);
+                    }
+                }
+            } finally {
+                usingDualAutoEngine = false;
+                activeRecorder = null;
+                abandonTransientAudioFocus();
+                if (recorder != null) {
+                    try {
+                        if (recorder.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) recorder.stop();
+                    } catch (Exception ignored) {
+                    }
+                    try {
+                        recorder.release();
+                    } catch (Exception ignored) {
+                    }
+                }
+                if (hiRecognizer != null) {
+                    try {
+                        hiRecognizer.close();
+                    } catch (Exception ignored) {
+                    }
+                }
+                if (enRecognizer != null) {
+                    try {
+                        enRecognizer.close();
+                    } catch (Exception ignored) {
+                    }
+                }
+                doneLatch.countDown();
+            }
+        });
+    }
+
+    private void beginVoskFallback(PluginCall call, final long sessionId, final String targetLocale) {
+        final String resolvedLocale = (targetLocale != null && VOSK_LOCALE_MODELS.containsKey(targetLocale))
+            ? targetLocale
+            : DEFAULT_VOSK_LOCALE;
+        final String[] modelPair = VOSK_LOCALE_MODELS.get(resolvedLocale);
+        if (modelPair == null || !isVoskModelBundled(resolvedLocale)) {
             isPreparing = false;
-            String msg = "No on-device offline speech pack is installed and bundled Vosk model is missing.";
+            String msg = "No on-device offline speech pack is installed and bundled Vosk model ("
+                + (modelPair != null ? modelPair[0] : resolvedLocale) + ") is missing.";
             emitError("model_missing", msg);
             rejectTyped(call, "model_missing", msg);
             return;
         }
 
         activeEngine = ENGINE_VOSK_OFFLINE;
-        activeLocale = DEFAULT_VOSK_LOCALE;
-        activeModelDir = VOSK_LOCALE_MODELS.get(DEFAULT_VOSK_LOCALE)[0];
-        detectedLocale = DEFAULT_VOSK_LOCALE;
+        activeLocale = resolvedLocale;
+        activeModelDir = modelPair[0];
+        detectedLocale = resolvedLocale;
         usingAndroidEngine = false;
 
         Model readyModel;
         synchronized (modelLock) {
-            readyModel = (model != null && DEFAULT_VOSK_LOCALE.equals(modelLocale)) ? model : null;
+            readyModel = loadedVoskModels.get(resolvedLocale);
         }
         if (readyModel != null) {
-            startVoskCaptureWorker(readyModel, call, sessionId);
+            startVoskCaptureWorker(readyModel, call, sessionId, resolvedLocale);
             return;
         }
 
         emitState("loading_model");
-        warmupVoskModelAsync(DEFAULT_VOSK_LOCALE).whenComplete((loadedModel, throwable) -> {
+        warmupVoskModelAsync(resolvedLocale).whenComplete((loadedModel, throwable) -> {
             if (throwable != null || loadedModel == null) {
                 isPreparing = false;
-                String msg = modelError != null ? modelError : "Unable to load bundled offline Telugu speech model.";
+                String msg = modelError != null ? modelError : ("Unable to load bundled offline speech model (" + modelPair[0] + ").");
                 emitError("model_missing", msg);
                 rejectTyped(call, "model_missing", msg);
                 return;
@@ -1027,7 +1739,7 @@ public class OfflineVoicePlugin extends Plugin {
                 call.resolve(buildResultPayload("", true, null, buildDiag()));
                 return;
             }
-            startVoskCaptureWorker(loadedModel, call, sessionId);
+            startVoskCaptureWorker(loadedModel, call, sessionId, resolvedLocale);
         });
     }
 
@@ -1127,7 +1839,8 @@ public class OfflineVoicePlugin extends Plugin {
     private void startVoskCaptureWorker(
         final Model loadedModel,
         final PluginCall startCall,
-        final long sessionId
+        final long sessionId,
+        final String voskLocale
     ) {
         final CountDownLatch doneLatch = new CountDownLatch(1);
         captureDoneLatch = doneLatch;
@@ -1193,7 +1906,7 @@ public class OfflineVoicePlugin extends Plugin {
 
                 JSObject ok = new JSObject();
                 ok.put("started", true);
-                ok.put("locale", DEFAULT_VOSK_LOCALE);
+                ok.put("locale", voskLocale);
                 ok.put("engine", ENGINE_VOSK_OFFLINE);
                 ok.put("micInitMs", micInitMs);
                 ok.put("modelLoadMs", lastModelLoadMs);
@@ -1309,7 +2022,17 @@ public class OfflineVoicePlugin extends Plugin {
         cancelled = false;
         stopRequested = true;
         isPreparing = false;
-        if (usingAndroidEngine) {
+        if (usingDualAutoEngine) {
+            AudioRecord rec = activeRecorder;
+            if (rec != null) {
+                try {
+                    if (rec.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) {
+                        rec.stop();
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+        } else if (usingAndroidEngine) {
             mainHandler.post(() -> {
                 if (activeAndroidRecognizer != null) {
                     try {
@@ -1334,7 +2057,9 @@ public class OfflineVoicePlugin extends Plugin {
     @PluginMethod
     public void stopListening(PluginCall call) {
         if (!isListening && !isPreparing) {
-            String buffered = usingAndroidEngine ? collectAndroidTranscript() : collectVoskTranscript();
+            String buffered = usingDualAutoEngine
+                ? pickStrongerPreview(collectVoskTranscript(), collectAndroidTranscript())
+                : (usingAndroidEngine ? collectAndroidTranscript() : collectVoskTranscript());
             call.resolve(buildResultPayload(buffered, true, null, buildDiag()));
             return;
         }
@@ -1380,7 +2105,23 @@ public class OfflineVoicePlugin extends Plugin {
         lastPartial = "";
         lastEmittedPartial = "";
 
-        if (usingAndroidEngine) {
+        if (usingDualAutoEngine) {
+            AudioRecord rec = activeRecorder;
+            if (rec != null) {
+                try {
+                    if (rec.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) rec.stop();
+                } catch (Exception ignored) {
+                }
+            }
+            usingDualAutoEngine = false;
+            CountDownLatch latch = captureDoneLatch;
+            if (latch != null) {
+                try {
+                    latch.await(600, TimeUnit.MILLISECONDS);
+                } catch (InterruptedException ignored) {
+                }
+            }
+        } else if (usingAndroidEngine) {
             mainHandler.post(this::destroyAndroidRecognizerOnMainLocked);
             usingAndroidEngine = false;
         } else {
@@ -1420,10 +2161,20 @@ public class OfflineVoicePlugin extends Plugin {
             }
             fallbackUsed = true;
             msStopToFinal = -1L;
-            String partialTranscript = usingAndroidEngine ? collectAndroidTranscript() : collectVoskTranscript();
-            if (usingAndroidEngine) {
+            String partialTranscript;
+            if (usingDualAutoEngine) {
+                String voskDraft = collectVoskTranscript();
+                String androidDraft = collectAndroidTranscript();
+                partialTranscript = pickStrongerPreview(voskDraft, androidDraft);
+                mainHandler.post(this::destroyAndroidRecognizerOnMainLocked);
+                usingDualAutoEngine = false;
+                usingAndroidEngine = false;
+            } else if (usingAndroidEngine) {
+                partialTranscript = collectAndroidTranscript();
                 mainHandler.post(this::destroyAndroidRecognizerOnMainLocked);
                 usingAndroidEngine = false;
+            } else {
+                partialTranscript = collectVoskTranscript();
             }
             JSObject metrics = new JSObject();
             metrics.put("stopFlushMs", FINAL_RESULT_FALLBACK_MS);

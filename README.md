@@ -75,8 +75,9 @@ Zenith-Venlix/
 │   ├── API_CONTRACT.md               # Locked CSV contract + /v1/data/* contract
 │   └── INTEGRATION_HANDOFF.md        # Ownership boundaries & integration notes
 ├── FRONTEND_INTEGRATION_HANDOFF.md   # Frontend architecture & API adapter guide
-├── notebooks/
-│   └── 01_eda_and_vis_profiling.ipynb # Optional EDA & mismatch inspection notebook
+│   └── FULL_CODE/
+│       └── notebooks/
+│           └── 01_eda_and_vis_profiling.ipynb # Optional EDA & mismatch inspection notebook
 ├── submission/
 │   ├── H5_answers.jsonl              # 200 validated test answers (AI module)
 │   ├── H5_visit_list.csv             # 346 prioritized due rows (Data module)
@@ -443,26 +444,26 @@ Measured over all `200` test questions in `data/questions_test.csv` via `python 
 
 | Metric | Final Submission Value (`submission/H5_footprint.json` / `footprint_details.json`) |
 | --- | --- |
-| Models | `Qwen2.5-0.5B-Instruct q4_k_m (GGUF)`, `multilingual-e5-small ONNX (model.onnx)` |
-| Total Model Size on Disk | **`933.4 MB`** (`llm_gguf`: `468.64`, `e5_onnx`: `448.48`, `e5_tokenizer`: `16.29`; index: `0.29` MiB) |
-| Peak Process RAM | **`1464.0 MB`** (`psutil` `peak_wset`) |
-| Median CPU Latency | **`4570.62 ms`** (`H5_LLM_THREADS = 4`, `H5_EMB_THREADS = 2`) |
-| P95 CPU Latency | **`8292.5 ms`** |
-| Mean CPU Latency | **`3759.48 ms`** (`model load time`: `2473.8 ms`) |
+| Models | `Qwen2.5-0.5B-Instruct q4_k_m (GGUF)`, `multilingual-e5-small ONNX (model_int8.onnx)` |
+| Total Model Size on Disk | **`597.6 MB`** (`llm_gguf`: `468.64`, `e5_onnx` int8: `112.63`, `e5_tokenizer`: `16.29`; index: `0.29` MiB) |
+| Peak Process RAM | **`1110.0 MB`** (`psutil` `peak_wset`) |
+| Median CPU Latency | **`3713.88 ms`** (`H5_LLM_THREADS = 4`, `H5_EMB_THREADS = 2`) |
+| P95 CPU Latency | **`7083.22 ms`** |
+| Mean CPU Latency | **`2999.25 ms`** (`model load time`: `2762.0 ms`) |
 | Offline Mode | **`true`** (`torch_imported: false`, `transformers_imported: false`) |
 
-*Timing note:* `submission/H5_footprint.json` reports **`4570.62 ms`** median CPU latency (measured during `python -m scripts.footprint`), while per-item `latency_ms` embedded in `submission/H5_answers.jsonl` has a **`4422.78 ms`** median (from `python -m scripts.run_questions --split test`); both are genuine standalone Windows CPU passes.
+*Timing note:* `submission/H5_footprint.json` reports **`3713.88 ms`** median CPU latency across the 200 test questions using `model_int8.onnx` (`peak_wset = 1110.0 MB`, `model_size_mb = 597.6`), and live dev evaluation (`40` questions) scored **`0.995588`** (`1.0` escalation recall, `0.0` false escalation rate).
 
-### Measured Android Physical-Device Footprint (Motorola Moto G64 5G, `11.35 GiB` RAM, Android 15)
+### Measured Android Physical-Device Footprint (Previously Recorded on Motorola Moto G64 5G, `11.35 GiB` RAM, Android 15)
 
-| Metric | Measured Hardware Value (`org.chandrapuri.swasthyasaathi` Debug APK) |
+| Metric | Previously Recorded Hardware Value (`org.chandrapuri.swasthyasaathi` Debug APK) |
 | --- | --- |
-| Debug APK Size | **`1,199,659,548` bytes (`1.12 GiB`)** (includes Qwen GGUF + E5 float32 ONNX + Vosk Telugu + `tel.traineddata` + `arm64-v8a` JNI) |
-| Cold App Launch | **`2504 ms`** (`am start -W` cold launch) |
+| Debug APK Size | **`1,206,870,844` bytes (`1,150.96 MiB` / `1.12 GiB`)** — latest static build SHA-256 `D3E2D9503DD137B3AA8F13EAF5353EC6E4E7B7AF2C296B28D475627C402FE19F` (includes Qwen GGUF + E5 `int8` ONNX + Vosk Telugu + `tel.traineddata` + `arm64-v8a` JNI) |
+| Cold App Launch | **`2504 ms`** (`am start -W` cold launch, earlier Moto G64 benchmark) |
 | On-Device AI Init (`SwasthyaAi`) | **`5972–6351 ms`** (warm cached unpack `4 ms`, E5 ONNX load `4487 ms`, retriever `115 ms`, Qwen GGUF `mmap` `1132 ms`) |
 | Offline Q&A / Gate Latency | **`6–16 ms`** pre-LLM danger escalation / OOS refusal; **`~16.4 s`** full Qwen2.5-0.5B answer generation (`100%` offline Airplane Mode) |
-| Memory Footprint (`dumpsys meminfo`) | **`1,549,065 kB` (`1.48 GiB`) `TOTAL PSS`**, **`1,698,892 kB` (`1.62 GiB`) `TOTAL RSS`**, **`1609.7 MB` `peak_hwm_mb`** (`Native Heap: 924.9 MB`) |
-| Device Compatibility Boundary | Tested cleanly on **`12 GB` RAM** Moto G64; **NOT tested on `2–4 GB` RAM low-end phones** (`1.55 GiB` PSS + `1.61 GiB` peak RSS recommends **`4–6+ GB` RAM** for full bundled on-device Qwen + float32 E5 + Vosk + OCR). |
+| Memory Footprint (`dumpsys meminfo`) | **`1,549,065 kB` (`1.48 GiB`) `TOTAL PSS`**, **`1,698,892 kB` (`1.62 GiB`) `TOTAL RSS`**, **`1609.7 MB` `peak_hwm_mb`** |
+| Device Compatibility Boundary | Previously measured on **`12 GB` RAM** Moto G64; **NOT tested on `2–4 GB` RAM low-end phones**. `SwasthyaAiEngine` now falls back gracefully to grounded extractive protocol answers when Qwen GGUF cannot load under low memory. |
 
 ---
 
@@ -472,7 +473,7 @@ Measured over all `200` test questions in `data/questions_test.csv` via `python 
 - **Synthetic & simplified data:** All households, ASHAs, test questions, and protocol documents are simplified synthetic hackathon artifacts (`2026-10-26` fixed clock).
 - **Draft clinical approval status:** `FULL_CODE/rules_bundle.json` is **`UNAPPROVED_DRAFT`**, and `APPROVED_BY` / `APPROVED_ON` remain blank (`""`) in `FULL_CODE/ai/danger_rules.py` and `FULL_CODE/ai/scope.py` pending review and signature by an authorized clinician.
 - **UI & offline sync architecture:** Web/Android now includes local PBKDF2 offline ASHA authentication, persistent SQLite storage for visit completions, alert acknowledgements, and Telugu follow-up notes, plus an idempotent sync queue (`/v1/data/sync/*`). On Android, runtime RAM/latency/CPU telemetry must still be measured on physical hardware (not substituted from Windows desktop metrics).
-- **Model disk footprint:** E5 embeddings currently run in float32 (`448.43 MiB`), making total model disk size `933.4 MB`.
+- **Model disk footprint:** E5 embeddings now default to int8 ONNX (`model_int8.onnx`, `112.63 MiB`), reducing core model disk size to `597.6 MB` (`1110.0 MB` Windows peak RSS), while the full Android APK (`1,206,870,844` bytes) also bundles Vosk Telugu STT (`~122 MiB`), OCR models (`tel.traineddata` + ML Kit), and SQLCipher/ONNX/llama.cpp native libraries.
 
 ---
 
@@ -502,6 +503,10 @@ powershell -ExecutionPolicy Bypass -File scripts\build_android_llama.ps1
 
 # 4. Place the Vosk Telugu model (vosk-model-small-te-0.42, Apache-2.0) into:
 #    FULL_CODE/frontend/android/app/src/main/assets/vosk-model-small-te/
+#    and the Vosk Hindi model (vosk-model-small-hi-0.22, Apache-2.0, 42.4 MB,
+#    SHA-256: 7c50a10866889f0ac21d912c20537a055a597ed09fc1d3e5bcd798f9f0017e48) from
+#    https://alphacephei.com/vosk/models/vosk-model-small-hi-0.22.zip into:
+#    FULL_CODE/frontend/android/app/src/main/assets/vosk-model-small-hi/
 #
 #    And place Tesseract Telugu fast traineddata (Apache-2.0, 2,769,654 bytes,
 #    SHA-256: d10691fddd5b67802e1c12800ebb321d3b8bcd8d24a2ac3ff206f93188c04ab5) from
@@ -535,4 +540,26 @@ The Android application (`org.chandrapuri.swasthyasaathi`, display name **MedShi
 ### Security, Governance & Release Caveats
 1. **Unencrypted Local SQLite (`no-encryption`):** Device SQLite storage relies on Android OS app-private sandboxing (`/data/data/org.chandrapuri.swasthyasaathi`) without SQLCipher database encryption. `AndroidManifest.xml` sets `android:allowBackup="false"` and `proguard-rules.pro` defines `@CapacitorPlugin`/`@PluginMethod`/JNI keep rules; external release keystore signing (`signingConfig`) must still be configured outside Git prior to public Play/production distribution.
 2. **Clinical Governance:** `FULL_CODE/rules_bundle.json` and `VIS` priority metadata remain **`UNAPPROVED_DRAFT`** (`APPROVED_BY = ""`, `APPROVED_ON = ""`). No automated rule output substitutes for ANM / Medical Officer judgement.
-3. **Frontend & Python Verification Suites:** Run `npx tsc --noEmit`, `npx vitest run` (`12` files / `44` tests), `npm run build` in `FULL_CODE/frontend/`, and `python -m pytest tests -q` in `FULL_CODE/`. See [RAJEEV_FRONTEND_COMMIT_INTEGRATION.md](FULL_CODE/docs/RAJEEV_FRONTEND_COMMIT_INTEGRATION.md) and [MEDSHIELD_V2_PHASE7_RELEASE_READINESS.md](FULL_CODE/docs/MEDSHIELD_V2_PHASE7_RELEASE_READINESS.md).
+3. **Frontend & Python Verification Suites:** Run `npx tsc --noEmit`, `npx vitest run` (`20` files / `78` tests), `npm run build` in `FULL_CODE/frontend/`, `.\gradlew.bat :app:testDebugUnitTest`, and `python -m pytest tests/ -q` (`500` tests) in `FULL_CODE/`. To reproduce the official HC-05 dev score (`0.9956`, `ESCALATION GATE: PASS`), run `python evaluate.py --submission submission_dev --truth data/dev_truth.jsonl` at the repository root.
+
+---
+
+## 23. AI Usage, Pre-Built Code, Licences & Originality Declaration (Rule 12)
+
+### Environment Configuration (`.env.example`)
+Copy `.env.example` to `.env` for local backend/frontend runs (`HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`, `AI_API_PORT=8000`, `DATA_API_PORT=8001`, `ALLOWED_ORIGINS`). Never commit `.env` or real secrets.
+
+### AI Models, Engines & Coding Assistants Used
+- **On-device & Offline CPU Models:**
+  - `Qwen2.5-0.5B-Instruct` (`qwen2.5-0.5b-instruct-q4_k_m.gguf`, Apache-2.0) via `llama-cpp-python` / native `llama.cpp` JNI (`libswasthya_llama.so`).
+  - `intfloat/multilingual-e5-small` (`model_int8.onnx`, MIT) via ONNX Runtime.
+  - `Vosk` offline speech recognition (`vosk-model-small-en-in`, `vosk-model-small-hi-0.22`, `vosk-model-small-te-0.42`, Apache-2.0).
+  - Offline Document OCR via Google ML Kit (Latin/Devanagari) and Tesseract 4 (`tel.traineddata`, Apache-2.0).
+- **AI Coding Assistants:** Antigravity / AI coding assistants were used to assist with boilerplate, refactoring, test generation, UI layout, and documentation; all clinical safety gates, VIS rules, and evaluation outputs were verified deterministically against `PACK_README.md` and `evaluate.py`.
+
+### Pre-Built Code, Open-Source Libraries & Licences
+- **Hackathon Starter Pack:** `PACK_README.md`, `evaluate.py`, `baseline/baseline.py`, `download_models.py`, and synthetic `data/` pack.
+- **Open-Source Stack:** Python (`fastapi`, `uvicorn`, `pydantic`, `numpy`, `pandas`, `faiss-cpu`, `rank-bm25`, `onnxruntime`, `llama-cpp-python`, `pytest`) and Frontend/Android (`React 19`, `TypeScript`, `Vite 8`, `Capacitor`, `Vitest`, `sql.js`, `AndroidX`).
+
+### Originality Declaration
+All MedShield / Swasthya Saathi application code, deterministic danger-sign rules, VIS prioritization engine, offline Android native AI/voice/OCR bridges, and UI were built specifically for **ZENITH '26 (HC-05)**. No application code was reused from past projects, other hackathons, or other teams.

@@ -8,7 +8,7 @@ export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> 
   rightElement?: React.ReactNode;
 }
 
-export const Input: React.FC<InputProps> = ({
+export const Input = React.forwardRef<HTMLInputElement, InputProps>(({
   label,
   error,
   helperText,
@@ -18,7 +18,7 @@ export const Input: React.FC<InputProps> = ({
   className = '',
   style,
   ...rest
-}) => {
+}, ref) => {
   const generatedId = React.useId();
   const inputId = id || generatedId;
 
@@ -44,6 +44,7 @@ export const Input: React.FC<InputProps> = ({
           </span>
         )}
         <input
+          ref={ref}
           id={inputId}
           className={['ss-input', error ? 'ss-input-error' : '', className].filter(Boolean).join(' ')}
           style={{
@@ -80,4 +81,5 @@ export const Input: React.FC<InputProps> = ({
       )}
     </div>
   );
-};
+});
+Input.displayName = 'Input';

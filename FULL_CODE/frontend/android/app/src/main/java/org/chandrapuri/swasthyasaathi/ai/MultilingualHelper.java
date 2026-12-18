@@ -24,7 +24,10 @@ public final class MultilingualHelper {
     private static final Pattern DEVANAGARI_RE = Pattern.compile("[\\u0900-\\u097F]");
     private static final Pattern INDIC_SCRIPT_RE = Pattern.compile("[\\u0900-\\u0D7F]");
     private static final Pattern MARATHI_CUES_RE = Pattern.compile(
-        "(?:गरोदर|तपासणी|रक्तक्षय|हिमोग्लोबिन|असेल|करावे|आहेत|आहे|बाळ|मुलाला|डोकेदुखी|पाय|अंगावर)"
+        "(?:गरोदर|तपासणी|रक्तक्षय|असेल|करावे|आहेत|आहे|बाळ|मुलाला|डोकेदुखी|पाय|अंगावर)"
+    );
+    private static final Pattern HINDI_DEVANAGARI_VERB_RE = Pattern.compile(
+        "(?:^|\\s)(?:है|हैं|था|थी|थे|होता|होती|होते|करें|करना|चाहिए|नहीं|कब|क्या|कैसे|कितना|कितनी|कितने|दें|लें|बताएं|हो|रहा|रही|रहे)(?=$|[\\s।,.?!])"
     );
     private static final Pattern CLAUSE_BREAK_TOKEN_RE = Pattern.compile(
         "[,;!?\\n]|(?<!\\d)\\.(?!\\d)|(?<![a-z0-9])kaa?ni(?![a-z0-9])|కానీ|కాని",
@@ -126,7 +129,10 @@ public final class MultilingualHelper {
         if (TELUGU_SCRIPT_RE.matcher(question).find()) return "telugu_script";
         if (BENGALI_SCRIPT_RE.matcher(question).find()) return "bengali_script";
         if (DEVANAGARI_RE.matcher(question).find()) {
-            return MARATHI_CUES_RE.matcher(question).find() ? "marathi_script" : "hindi_script";
+            return (MARATHI_CUES_RE.matcher(question).find()
+                && !HINDI_DEVANAGARI_VERB_RE.matcher(question).find())
+                ? "marathi_script"
+                : "hindi_script";
         }
         if (tenglishWordsRe.matcher(question).find()) return "tenglish";
         if (TENGLISH_KI_DATIVE_RE.matcher(question).find()
@@ -374,11 +380,18 @@ public final class MultilingualHelper {
 
         if (secSummary != null && !secSummary.isEmpty()) {
             StringBuilder out = new StringBuilder(secSummary);
+            String topDoc = topId.contains("-") ? topId.substring(0, topId.indexOf('-')) : topId;
             for (int i = 1; i < cited.size(); i++) {
-                Map<String, String> extraMap = sectionSummaries.get(cited.get(i));
+                String extraId = cited.get(i);
+                String extraDoc = extraId.contains("-") ? extraId.substring(0, extraId.indexOf('-')) : extraId;
+                boolean relatedSection = extraDoc.equals(topDoc) || "ESC".equals(extraDoc) || "VIS".equals(extraDoc);
+                if (!relatedSection || secSummary.contains(extraId)) continue;
+                Map<String, String> extraMap = sectionSummaries.get(extraId);
                 String extraSummary = extraMap != null ? extraMap.get(lang) : null;
                 if (extraSummary != null && !extraSummary.isEmpty() && !extraSummary.equals(secSummary)) {
-                    out.append("\n\n").append(extraSummary);
+                    if (out.length() + extraSummary.length() + 2 <= 460) {
+                        out.append("\n\n").append(extraSummary);
+                    }
                 }
             }
             return out.toString();

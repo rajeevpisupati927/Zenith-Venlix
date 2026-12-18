@@ -7,8 +7,10 @@ import { HouseholdsPage } from './HouseholdsPage';
 import { HouseholdDetailsPage } from './HouseholdDetailsPage';
 import { FieldMapPage } from './FieldMapPage';
 import { AIAssistantPage } from './AIAssistantPage';
+import { MedicinePage } from './MedicinePage';
 import { AlertsPage } from './AlertsPage';
 import { ProfilePage } from './ProfilePage';
+import { MorePage } from './MorePage';
 
 export const AshaRoutes: React.FC = () => {
   return (
@@ -18,10 +20,13 @@ export const AshaRoutes: React.FC = () => {
         <Route path="visits" element={<VisitListPage />} />
         <Route path="households" element={<HouseholdsPage />} />
         <Route path="households/:householdId" element={<HouseholdDetailsPage />} />
-        <Route path="map" element={<FieldMapPage />} />
-        <Route path="field-maps" element={<Navigate to="../map" replace />} />
+        <Route path="field-maps" element={<FieldMapPage />} />
+        <Route path="map" element={<Navigate to="/asha/field-maps" replace />} />
         <Route path="assistant" element={<AIAssistantPage />} />
+        <Route path="medicine" element={<MedicinePage />} />
+        <Route path="medicine/:topicId" element={<MedicinePage />} />
         <Route path="alerts" element={<AlertsPage />} />
+        <Route path="more" element={<MorePage />} />
         <Route path="profile" element={<ProfilePage />} />
         <Route path="*" element={<Navigate to="overview" replace />} />
       </Routes>

@@ -18,7 +18,13 @@ export const DEFAULT_VOICE_LOCALE: VoiceLocale = 'te-IN';
 
 export function voiceLocaleLabel(code: string): string {
   if (!code || code === 'auto') return 'Auto (Offline)';
-  return VOICE_LOCALES.find((l) => l.code === code)?.label ?? code;
+  const exact = VOICE_LOCALES.find((l) => l.code === code)?.label;
+  if (exact) return exact;
+  const lower = code.trim().toLowerCase();
+  if (lower.startsWith('en-') || lower === 'en') return 'English';
+  if (lower.startsWith('hi-') || lower === 'hi') return 'Hindi';
+  if (lower.startsWith('te-') || lower === 'te') return 'Telugu';
+  return code;
 }
 
 export type VoiceErrorCode =

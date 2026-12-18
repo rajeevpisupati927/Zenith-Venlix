@@ -4,14 +4,11 @@ from __future__ import annotations
 
 import json
 import sys
-from pathlib import Path
 
 import pytest
 
-from ai import danger, danger_rules, scope
-from ai.answer import extractive
+from ai import danger_rules, scope
 from ai.embedder import E5Onnx
-from ai.glossary import expand_for_safety
 from ai.pipeline import Assistant, escalation_answer
 from ai.retrieve import Retriever
 from api.multilingual import detect_language

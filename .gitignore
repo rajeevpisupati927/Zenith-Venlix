@@ -1,5 +1,6 @@
 # Synthetic hackathon data, offline generated data packages, and downloaded models must never be committed
-/data/
+data/
+!FULL_CODE/frontend/src/services/data/
 FULL_CODE/frontend/public/offline/
 models/
 .env
@@ -13,12 +14,20 @@ __pycache__/
 .ipynb_checkpoints/
 *.gguf
 *.onnx
+vosk-model-small-*/
 
 # Intermediate evaluation/debug outputs (kept separate from submission/)
 submission_dev/
 submission_dev_rag/
 score.json
 debug_outputs/
+
+# Local SQLite database files and WAL/SHM journals (Rule 2: never commit DB files)
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
 
 # Note: Do NOT add *.csv or *.jsonl here so submission/H5_visit_list.csv
 # and submission/H5_answers.jsonl remain tracked by Git.

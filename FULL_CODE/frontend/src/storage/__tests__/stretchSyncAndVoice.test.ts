@@ -1,13 +1,21 @@
+import React from 'react';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { validateTrustedBackendUrl } from '../../services/api/apiConfig';
 import {
   computeWordErrorRate,
   normalizePluginError,
   offlineVoiceService,
+  voiceLocaleLabel,
 } from '../../services/voice/offlineVoiceService';
-import { formatElapsedTime } from '../../components/common/VoiceNoteControl';
+import {
+  formatElapsedTime,
+  readStoredVoiceLocale,
+  VoiceLanguageSelector,
+  VoiceReviewPanel,
+} from '../../components/common/VoiceNoteControl';
 import { buildCompactReferralSms, buildSmsLaunchUri, MAX_REFERRAL_SMS_CHARS } from '../../utils/referralSms';
 import { OfflineDataPackage } from '../dataPackageImporter';
 import { initializeOfflineDatabaseWithPackage } from '../offlineBootstrap';
@@ -454,5 +462,55 @@ describe('Stretch Goals: Offline Telugu Follow-up Notes, Sync Queue & Voice Safe
 
     await expect(offlineVoiceService.speak('   ')).rejects.toThrow(/nothing to read aloud/i);
     await db.close();
+  });
+
+  it('renders VoiceLanguageSelector pills cleanly and labels English/Hindi/Telugu/Auto voice states accurately', () => {
+    expect(voiceLocaleLabel('en-GB')).toBe('English');
+    expect(voiceLocaleLabel('hi-IN')).toBe('Hindi');
+    expect(voiceLocaleLabel('te-IN')).toBe('Telugu');
+    expect(voiceLocaleLabel('auto')).toBe('Auto (Offline)');
+    expect(readStoredVoiceLocale('auto')).toBe('auto');
+
+    const hiMarkup = renderToStaticMarkup(
+      React.createElement(VoiceLanguageSelector, {
+        selectedLocale: 'hi-IN',
+        onChange: () => undefined,
+      }),
+    );
+    expect(hiMarkup).toContain('EN');
+    expect(hiMarkup).toContain('हिन्दी');
+    expect(hiMarkup).toContain('తెలుగు');
+    expect(hiMarkup).toContain('Auto');
+    expect(hiMarkup).toContain('aria-pressed="true" aria-label="Voice language: Hindi"');
+
+    const teListening = renderToStaticMarkup(
+      React.createElement(VoiceReviewPanel, {
+        status: 'listening',
+        locale: 'te-IN',
+        livePartial: 'జ్వరం ఉంది',
+        elapsedSeconds: 12,
+        draftTranscript: '',
+        errorMsg: null,
+        onChangeDraft: () => undefined,
+        onConfirmInsert: () => undefined,
+        onRetry: () => undefined,
+        onDiscard: () => undefined,
+      }),
+    );
+    expect(teListening).toContain('Listening (Telugu)');
+    expect(teListening).toContain('0:12');
+    expect(teListening).toContain('జ్వరం ఉంది');
+
+    const aiAssistantMarkup = renderToStaticMarkup(
+      React.createElement(VoiceLanguageSelector, {
+        selectedLocale: 'auto',
+        onChange: () => undefined,
+        excludeLocales: ['te-IN'],
+      }),
+    );
+    expect(aiAssistantMarkup).toContain('EN');
+    expect(aiAssistantMarkup).toContain('हिन्दी');
+    expect(aiAssistantMarkup).toContain('Auto');
+    expect(aiAssistantMarkup).not.toContain('తెలుగు');
   });
 });

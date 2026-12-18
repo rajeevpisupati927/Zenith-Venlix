@@ -492,8 +492,12 @@ public final class SwasthyaAiEngine {
                 );
             }
 
-            // GATE 5 — Grounded answer generation (local Qwen2.5-0.5B + extractive base)
-            ensureLlmReady();
+            // GATE 5 — Grounded answer generation (local Qwen2.5-0.5B + extractive base fallback)
+            try {
+                ensureLlmReady();
+            } catch (Throwable llmErr) {
+                Log.w(TAG, "Proceeding with grounded extractive protocol fallback (LLM unavailable): " + llmErr.getMessage());
+            }
             long tAns0 = SystemClock.elapsedRealtime();
             AnswerOutput ansOut = answerEngine.answer(pipelineQuestion, hits);
             long answerMs = SystemClock.elapsedRealtime() - tAns0;

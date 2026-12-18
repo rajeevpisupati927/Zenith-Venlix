@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 from config import ROOT
 from data_engine.cleaner import clean_register

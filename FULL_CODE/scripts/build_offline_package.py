@@ -17,8 +17,6 @@ from typing import Any, Dict, List
 from config import DATA_DIR, FULL_CODE_DIR, TODAY, TODAY_ISO, VIS_PROTOCOL_PATH
 from data_engine.cleaner import clean_register
 from data_engine.loader import load_ashas, load_household_register, load_households
-from data_engine.mapping import validate_mappings
-from data_engine.vis_parser import parse_vis_protocol
 from data_engine.visit_list import run_visit_pipeline
 
 DEFAULT_OUTPUT = FULL_CODE_DIR / "frontend" / "public" / "offline" / "data_package.v1.json"

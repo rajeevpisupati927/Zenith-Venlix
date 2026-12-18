@@ -40,7 +40,7 @@ NEGATIONS = {"nahi", "nahin", "nai", "na", "no", "not", "never", "without", "bin
 CLAUSE_BREAKS = r"[,;!?\n]|(?<!\d)\.(?!\d)|\b(?:lekin|par|magar|but|aur|and|phir|then)\b"
 
 CONTEXT = {
-    "pregnant": ["pregnant", "pregnancy", "garbhvati", "pet se", "bachcha pet me", "pet me hil", "trimester", "anc", "गर्भवती", "गरोदर",
+    "pregnant": ["pregnant", "pregnancy", "garbhvati", "garbhwati", "garbhini", "pet se", "bachcha pet me", "pet me hil", "trimester", "anc", "गर्भवती", "गरोदर",
                  "in labour", "labour pain", "labour pains", "prasav peeda",
                  "9th month", "8th month", "7th month",
                  "सातवा महीना", "सातवां महीना", "आठवें महीने", "आठवां महीना", "नौवें महीने"],
@@ -64,6 +64,7 @@ RULES = [
      "sign": "life-threatening injury/poisoning", "who": [], "urgency": "IMMEDIATE_108",
      "groups": [["snakebite", "snake bite", "bitten by a snake", "bitten by snake", "saanp ne kaata",
                  "poisoning", "pesticide", "kerosene", "zeheer", "zeher",
+                 "serious injury", "severe injury", "major injury", "deep injury", "big injury",
                  "severe burns", "jal gaya", "drowning", "doob gaya", "suicide", "aatmahatya", "आत्महत्या"]],
      "negation_ok": False, "numeric": None},
     {"id": "ESC-1.4", "source_doc": DOC,
@@ -82,7 +83,9 @@ RULES = [
     {"id": "ESC-2.1", "source_doc": DOC,
      "quote": "Any bleeding from the vagina during pregnancy (first, second or third trimester), and excessive bleeding during delivery.",
      "sign": "vaginal bleeding in pregnancy/delivery", "who": ["pregnant"], "urgency": "IMMEDIATE_108",
-     "groups": [["bleeding", "khoon aa", "khoon aana", "khoon beh", "raktasrav", "spotting", "खून", "ब्लीडिंग"]],
+     "groups": [["bleeding", "khoon aa", "khoon aana", "khoon aaraha", "khoon beh",
+                 "khun aa", "khun aana", "khun aaraha", "khun beh",
+                 "bahut khoon", "bahut khun", "zyada khun", "raktasrav", "spotting", "खून", "ब्लीडिंग"]],
      "unless": ["khoon ki kami", "khoon ki jaanch", "khoon chadhana"],
      "negation_ok": False, "numeric": None},
     {"id": "ESC-2.2", "source_doc": DOC,

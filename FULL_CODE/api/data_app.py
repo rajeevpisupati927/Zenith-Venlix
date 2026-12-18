@@ -13,6 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from api.visit_routes import router as visit_router
+from api.voice_call_routes import router as voice_call_router
 from data_engine.vis_parser import VISParseError
 
 
@@ -51,6 +52,7 @@ def create_app() -> FastAPI:
         )
 
     app.include_router(visit_router)
+    app.include_router(voice_call_router)
     return app
 
 

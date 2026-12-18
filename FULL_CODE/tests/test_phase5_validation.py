@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import shutil
 import subprocess
 import sys
 
-import pandas as pd
+from pathlib import Path
 
-from config import DATA_DIR, EVALUATE_PATH, ROOT
+import pandas as pd
+import pytest
+
+from config import DATA_DIR, EVALUATE_PATH, ROOT, VIS_PROTOCOL_PATH
 from data_engine.visit_list import (
     compare_against_dev_truth,
     run_visit_pipeline,
@@ -18,8 +20,27 @@ from data_engine.visit_list import (
     write_visit_csv,
 )
 
+_SAMPLE_ANSWERS_PATH = ROOT / "sample_submission" / "H5_answers.jsonl"
+_PIPELINE_FILES = (
+    VIS_PROTOCOL_PATH,
+    DATA_DIR / "ashas.csv",
+    DATA_DIR / "households.csv",
+    DATA_DIR / "household_register.csv",
+)
+_DEV_TRUTH_VISIT_FILES = (
+    DATA_DIR / "dev_truth_visit_list.csv",
+    DATA_DIR / "dev_truth_visit_scope.csv",
+)
+
+
+def _require_files(*paths: Path) -> None:
+    missing = [str(p) for p in paths if not p.is_file()]
+    if missing:
+        pytest.skip(f"Requires missing local/pack files: {', '.join(missing)}")
+
 
 def test_pipeline_determinism_and_dev_truth_perfect_match():
+    _require_files(*_PIPELINE_FILES, *_DEV_TRUTH_VISIT_FILES)
     r1 = run_visit_pipeline()
     r2 = run_visit_pipeline()
 
@@ -39,6 +60,7 @@ def test_pipeline_determinism_and_dev_truth_perfect_match():
 
 
 def test_real_dataset_edge_cases_coverage():
+    _require_files(*_PIPELINE_FILES)
     res = run_visit_pipeline()
     dbg = res.debug_df
     reg = res.enriched_register
@@ -63,6 +85,7 @@ def test_real_dataset_edge_cases_coverage():
 
 
 def test_submission_csv_format_validator_and_negative_cases(tmp_path):
+    _require_files(*_PIPELINE_FILES)
     res = run_visit_pipeline()
     good_csv = tmp_path / "H5_visit_list.csv"
     write_visit_csv(res.submission_df, good_csv)
@@ -98,12 +121,19 @@ def test_submission_csv_format_validator_and_negative_cases(tmp_path):
 
 
 def test_official_evaluator_load_visit_list_and_score(tmp_path):
+    _require_files(
+        *_PIPELINE_FILES,
+        *_DEV_TRUTH_VISIT_FILES,
+        DATA_DIR / "dev_truth.jsonl",
+        EVALUATE_PATH,
+        _SAMPLE_ANSWERS_PATH,
+    )
     res = run_visit_pipeline()
     bundle = tmp_path / "sub"
     bundle.mkdir()
     visit_p = bundle / "H5_visit_list.csv"
     write_visit_csv(res.submission_df, visit_p)
-    shutil.copyfile(ROOT / "sample_submission" / "H5_answers.jsonl", bundle / "H5_answers.jsonl")
+    shutil.copyfile(_SAMPLE_ANSWERS_PATH, bundle / "H5_answers.jsonl")
     score_p = tmp_path / "score.json"
 
     proc = subprocess.run(

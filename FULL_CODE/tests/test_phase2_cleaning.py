@@ -6,10 +6,10 @@ import hashlib
 from datetime import date
 
 import pandas as pd
+import pytest
 
 from config import DATA_DIR
 from data_engine.cleaner import (
-    CANONICAL_TD_MAP,
     CANONICAL_VACCINES,
     CleaningAuditReport,
     clean_dated_code_entries,
@@ -20,6 +20,7 @@ from data_engine.cleaner import (
     parse_iso_date,
 )
 from data_engine.loader import (
+    REQUIRED_REGISTER_COLUMNS,
     DatedCodeEntry,
     load_ashas,
     load_household_register,
@@ -95,6 +96,9 @@ def test_missing_and_invalid_values_never_invented():
 def test_clean_register_full_dataset_and_source_preservation():
     # Snapshot hashes of original CSVs to prove source datasets are untouched
     source_files = ["ashas.csv", "households.csv", "household_register.csv"]
+    missing = [str(DATA_DIR / fn) for fn in source_files if not (DATA_DIR / fn).is_file()]
+    if missing:
+        pytest.skip(f"Requires local data/ files not tracked in git: {', '.join(missing)}")
     before_hashes = {
         fn: hashlib.sha256((DATA_DIR / fn).read_bytes()).hexdigest() for fn in source_files
     }
@@ -142,8 +146,55 @@ def test_clean_register_full_dataset_and_source_preservation():
     assert before_hashes == after_hashes
 
 
+def _make_synthetic_register(rows: list[dict[str, str]]) -> pd.DataFrame:
+    full_rows = []
+    for raw in rows:
+        base = {col: "" for col in REQUIRED_REGISTER_COLUMNS}
+        base.update(raw)
+        full_rows.append(base)
+    df = pd.DataFrame(full_rows, dtype=str)
+    df["anc_visit_date_list"] = df["anc_visit_dates"].map(parse_semicolon_list)
+    df["hbnc_visit_list"] = df["hbnc_visits_done"].map(parse_semicolon_list)
+    df["td_dose_entries"] = df["td_doses"].map(parse_dated_code_list)
+    df["child_vaccine_entries"] = df["child_vaccines"].map(parse_dated_code_list)
+    return df
+
+
 def test_rejection_and_broken_mapping_detection_on_synthetic_rows():
-    register = load_household_register().head(3).copy()
+    register = _make_synthetic_register(
+        [
+            {
+                "member_id": "M-SYN-1",
+                "household_id": "HH-SYN-1",
+                "village": "Amrapur",
+                "asha_id": "ASHA-SYN1",
+                "name": "Asha Member 1",
+                "relation": "head",
+                "sex": "F",
+                "dob": "1995-03-10",
+            },
+            {
+                "member_id": "M-SYN-2",
+                "household_id": "HH-SYN-2",
+                "village": "Belwadi Tola",
+                "asha_id": "ASHA-SYN1",
+                "name": "Asha Member 2",
+                "relation": "head",
+                "sex": "M",
+                "dob": "1990-07-15",
+            },
+            {
+                "member_id": "M-SYN-3",
+                "household_id": "HH-SYN-3",
+                "village": "Amrapur",
+                "asha_id": "ASHA-SYN1",
+                "name": "Asha Member 3",
+                "relation": "head",
+                "sex": "F",
+                "dob": "2024-01-20",
+            },
+        ]
+    )
     # Inject a broken row (invalid dob) + duplicate member_id
     bad_row = register.iloc[0].copy()
     bad_row["member_id"] = "M-BAD-DOB"
@@ -158,10 +209,40 @@ def test_rejection_and_broken_mapping_detection_on_synthetic_rows():
     assert "Missing or invalid dob (cannot determine age)" in reasons
     assert "Duplicate member_id in register" in reasons
 
-    # Test mapping mismatch detection
-    ashas = load_ashas()
-    households = load_households().head(3).copy()
-    bad_reg = load_household_register().head(2).copy()
+    # Test mapping mismatch detection with inline tables
+    ashas = pd.DataFrame(
+        [
+            {
+                "asha_id": "ASHA-SYN1",
+                "asha_name": "Sunaina Devi",
+                "villages": "Amrapur;Belwadi Tola",
+                "village_list": ["Amrapur", "Belwadi Tola"],
+            }
+        ]
+    )
+    households = pd.DataFrame(
+        [
+            {
+                "household_id": "HH-SYN-1",
+                "village": "Amrapur",
+                "asha_id": "ASHA-SYN1",
+                "house_no": "101",
+                "head_member_id": "M-SYN-1",
+                "head_name": "Asha Member 1",
+                "members_count": "1",
+            },
+            {
+                "household_id": "HH-SYN-2",
+                "village": "Belwadi Tola",
+                "asha_id": "ASHA-SYN1",
+                "house_no": "102",
+                "head_member_id": "M-SYN-2",
+                "head_name": "Asha Member 2",
+                "members_count": "1",
+            },
+        ]
+    )
+    bad_reg = register.iloc[:2].copy().reset_index(drop=True)
     bad_reg.loc[0, "village"] = "WrongVillage"
     bad_reg.loc[1, "asha_id"] = "ASHA-MISSING"
     res = validate_mappings(bad_reg, households, ashas)

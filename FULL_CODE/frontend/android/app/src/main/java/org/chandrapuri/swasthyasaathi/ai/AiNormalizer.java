@@ -5,6 +5,7 @@ import org.json.JSONObject;
 
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -27,6 +28,12 @@ public final class AiNormalizer {
     private final Set<String> stopwords;
     private final Map<String, List<String>> glossary;
     private final Map<String, Pattern> glossaryPatterns;
+
+    AiNormalizer() {
+        this.stopwords = Collections.emptySet();
+        this.glossary = Collections.emptyMap();
+        this.glossaryPatterns = Collections.emptyMap();
+    }
 
     public AiNormalizer(JSONObject bundle) {
         Set<String> sw = new HashSet<>();

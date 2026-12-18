@@ -12,7 +12,6 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = ({
   roleConfig,
   hidden = false,
 }) => {
-  // Show the primary 5 field-worker items on mobile bottom bar; Profile is also in the Header
   const mobileItems = roleConfig.navItems.slice(0, 5);
   if (hidden) return null;
 
@@ -31,20 +30,21 @@ export const BottomNavigation: React.FC<BottomNavigationProps> = ({
           {({ isActive }) => (
             <>
               <span
+                className="ss-bottom-nav-pill"
                 style={{
-                  display: 'inline-flex',
-                  color: !isActive && item.iconKey === 'ai' ? 'var(--ai-accent)' : 'currentColor',
+                  color: item.iconKey === 'ai' ? 'var(--ai-accent)' : 'currentColor',
                 }}
               >
-                <NavIcon iconKey={item.iconKey} size={19} />
+                <NavIcon iconKey={item.iconKey} size={20} />
               </span>
               <span
                 style={{
-                  lineHeight: 1.1,
+                  lineHeight: 1.15,
                   whiteSpace: 'nowrap',
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
                   maxWidth: '100%',
+                  color: isActive ? 'var(--bottom-nav-active-fg)' : 'currentColor',
                 }}
               >
                 {item.mobileLabel}

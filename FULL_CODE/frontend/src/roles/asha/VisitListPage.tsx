@@ -1,28 +1,28 @@
 import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CheckCircle2, Filter, Plus, RotateCcw, Search } from 'lucide-react';
+import { CheckCircle2, Filter, RotateCcw, Search } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
-import { useFollowupTasks } from '../../hooks/useFollowups';
-import { useOperationalDate } from '../../hooks/useOperationalDate';
 import { useVisits } from '../../hooks/useVisits';
 import { useDataMode } from '../../hooks/useDataMode';
+import { useOperationalDate } from '../../hooks/useOperationalDate';
 import { dataService } from '../../services/data/dataService';
 import { VisitItemOut, VisitPriority, VisitStatus } from '../../types/domain';
+import { t } from '../../i18n/strings';
+import { formatCalendarDate, formatDay, formatTime } from '../../utils/formatDate';
 import {
   Button,
   Card,
   EmptyState,
   ErrorState,
   Input,
-  LoadingSkeleton,
   Modal,
-  PriorityBadge,
+  Skeleton,
   StatusBadge,
+  StatusChip,
+  TechnicalDetails,
   VoiceNoteControl,
 } from '../../components/common';
 import { VisitCard } from '../../components/dashboard/VisitCard';
-import { VisitExplanationPanel } from '../../components/dashboard/VisitExplanationPanel';
-import { FollowupTasksCard } from '../../components/household/FollowupTasksCard';
 
 export const VisitListPage: React.FC = () => {
   const navigate = useNavigate();
@@ -30,21 +30,6 @@ export const VisitListPage: React.FC = () => {
   const { isOfflineSqlite } = useDataMode();
   const { operationalDate } = useOperationalDate();
   const ashaId = user?.ashaId;
-
-  const {
-    tasks: followupTasks,
-    reminders: taskReminders,
-    missedReminders,
-    loading: tasksLoading,
-    error: tasksError,
-    createTask,
-    rescheduleTask,
-    completeTask,
-  } = useFollowupTasks({ ashaId });
-  const [showFollowupsPanel, setShowFollowupsPanel] = useState(false);
-  const [quickTaskDueDate, setQuickTaskDueDate] = useState(operationalDate);
-  const [quickTaskReason, setQuickTaskReason] = useState('');
-  const [creatingQuickTask, setCreatingQuickTask] = useState(false);
 
   const [viewMode, setViewMode] = useState<'pending' | 'completed'>('pending');
   const [priorityFilter, setPriorityFilter] = useState<VisitPriority | undefined>(undefined);
@@ -100,7 +85,7 @@ export const VisitListPage: React.FC = () => {
       setCompletionNotes('');
       setCompletionFeedback({
         kind: 'success',
-        message: `Visit saved locally (queued for sync) at ${new Date(result.completed_at).toLocaleString()}.`,
+        message: t('visits.savedLocally', { time: formatTime(result.completed_at) }),
       });
       await refetch();
     } catch (err) {
@@ -128,10 +113,13 @@ export const VisitListPage: React.FC = () => {
       <Card padding={16} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div className="ss-page-header">
           <div>
-            <h2 style={{ fontSize: 19 }}>Daily Visit List</h2>
+            <h2 style={{ fontSize: 19 }}>{t('visits.title')}</h2>
             <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 2 }}>
-              Prioritized home visits for {data?.asha.asha_name || ashaId} ·{' '}
-              {data ? `${filteredItems.length} of ${data.total_items} items` : 'Loading...'}
+              {data?.asha.asha_name || ashaId} ·{' '}
+              <span className="ss-date-nowrap">
+                {formatCalendarDate(data?.reference_date || operationalDate)}
+              </span>{' '}
+              · {data ? `${filteredItems.length} of ${data.total_items} visits` : 'Loading...'}
             </p>
           </div>
           {hasFilters && (
@@ -164,9 +152,9 @@ export const VisitListPage: React.FC = () => {
             }
           >
             <option value="">All Priorities</option>
-            <option value="1">Priority 1 (High Risk)</option>
-            <option value="2">Priority 2 (Routine Due)</option>
-            <option value="3">Priority 3 (This Week)</option>
+            <option value="1">{t('status.urgent')}</option>
+            <option value="2">{t('status.due')}</option>
+            <option value="3">{t('status.thisWeek')}</option>
           </select>
 
           <select
@@ -178,9 +166,9 @@ export const VisitListPage: React.FC = () => {
             }
           >
             <option value="">All Statuses</option>
-            <option value="overdue">Overdue</option>
-            <option value="due_today">Due Today</option>
-            <option value="due_this_week">Due This Week</option>
+            <option value="overdue">{t('status.overdue')}</option>
+            <option value="due_today">{t('status.dueNow')}</option>
+            <option value="due_this_week">{t('status.thisWeek')}</option>
           </select>
 
           <select
@@ -198,18 +186,15 @@ export const VisitListPage: React.FC = () => {
           </select>
         </div>
 
-        {/* Summary pills + Pending/Completed toggle */}
+        {/* Summary pills + Pending/Done toggle */}
         {data && (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <span className="ss-badge ss-badge-p1">
-                <Filter size={11} /> P1: {data.summary_by_priority['1'] ?? 0}
-              </span>
-              <span className="ss-badge ss-badge-p2">P2: {data.summary_by_priority['2'] ?? 0}</span>
-              <span className="ss-badge ss-badge-p3">P3: {data.summary_by_priority['3'] ?? 0}</span>
-              <span className="ss-badge ss-badge-neutral">
-                Unique Members: {data.unique_members_due}
-              </span>
+              <StatusChip variant="danger">
+                <Filter size={12} /> {t('status.urgent')}: {data.summary_by_priority['1'] ?? 0}
+              </StatusChip>
+              <StatusChip variant="warn">{t('status.due')}: {data.summary_by_priority['2'] ?? 0}</StatusChip>
+              <StatusChip variant="neutral">{t('status.thisWeek')}: {data.summary_by_priority['3'] ?? 0}</StatusChip>
             </div>
 
             {data.completed_items_count !== undefined && (
@@ -219,46 +204,23 @@ export const VisitListPage: React.FC = () => {
                   variant={viewMode === 'pending' ? 'primary' : 'secondary'}
                   onClick={() => setViewMode('pending')}
                 >
-                  Pending ({data.total_items})
+                  {t('visits.pendingCount', { count: data.total_items })}
                 </Button>
                 <Button
                   size="sm"
                   variant={viewMode === 'completed' ? 'primary' : 'secondary'}
                   onClick={() => setViewMode('completed')}
                 >
-                  Completed ({data.completed_items_count})
+                  {t('visits.doneCount', { count: data.completed_items_count })}
                 </Button>
-                {isOfflineSqlite && (
-                  <Button
-                    size="sm"
-                    variant={showFollowupsPanel ? 'primary' : 'secondary'}
-                    onClick={() => setShowFollowupsPanel((v) => !v)}
-                  >
-                    Follow-up Tasks ({followupTasks.filter((t) => t.status !== 'COMPLETED').length})
-                  </Button>
-                )}
               </div>
             )}
           </div>
         )}
       </Card>
 
-      {isOfflineSqlite && (showFollowupsPanel || missedReminders.length > 0) && (
-        <FollowupTasksCard
-          defaultDueDate={operationalDate}
-          tasks={followupTasks}
-          reminders={taskReminders}
-          missedReminders={missedReminders}
-          loading={tasksLoading}
-          error={tasksError}
-          canCreate={false}
-          onRescheduleTask={rescheduleTask}
-          onCompleteTask={completeTask}
-        />
-      )}
-
       {/* Content States */}
-      {loading && <LoadingSkeleton rows={4} height={116} />}
+      {loading && <Skeleton variant="row" count={4} height={96} />}
 
       {!loading && error && (
         <ErrorState
@@ -311,7 +273,6 @@ export const VisitListPage: React.FC = () => {
           setCompletionFeedback(null);
         }}
         title={selectedVisit ? `${selectedVisit.member_name} — ${selectedVisit.due_item}` : ''}
-        subtitle={selectedVisit ? `Rule ${selectedVisit.rule_id}` : undefined}
         footer={
           selectedVisit && (
             <>
@@ -323,7 +284,7 @@ export const VisitListPage: React.FC = () => {
                   navigate(`/asha/households/${hhId}`);
                 }}
               >
-                Open Household Details
+                {t('common.openHousehold')}
               </Button>
               {isOfflineSqlite && !selectedVisit.completed_at && (
                 <Button
@@ -331,14 +292,14 @@ export const VisitListPage: React.FC = () => {
                   onClick={() => void handleCompleteSelectedVisit()}
                   leftIcon={<CheckCircle2 size={15} />}
                 >
-                  Mark Visit Completed
+                  {t('visits.markVisitDone')}
                 </Button>
               )}
               <Button
                 variant={isOfflineSqlite && !selectedVisit.completed_at ? 'ghost' : 'primary'}
                 onClick={() => setSelectedVisit(null)}
               >
-                Done
+                {t('common.close')}
               </Button>
             </>
           )
@@ -346,70 +307,67 @@ export const VisitListPage: React.FC = () => {
       >
         {selectedVisit && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <PriorityBadge priority={selectedVisit.priority} highRisk={selectedVisit.is_high_risk} />
-              <StatusBadge status={selectedVisit.status} />
-              {selectedVisit.completed_at && (
-                <span className="ss-badge ss-badge-success">
-                  <CheckCircle2 size={12} /> Completed
-                </span>
+            <div className="ss-chips-row">
+              {selectedVisit.completed_at ? (
+                <StatusChip variant="success">{t('status.done')}</StatusChip>
+              ) : (
+                <StatusBadge status={selectedVisit.status} dueDate={selectedVisit.due_date} />
               )}
             </div>
 
-            <div
-              className="ss-neu-inset"
-              style={{
-                padding: 14,
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
-                gap: 10,
-                fontSize: 13.5,
-              }}
-            >
-              <div>
-                <div style={{ color: 'var(--text-muted)', fontSize: 12 }}>Member ID</div>
-                <strong style={{ fontFamily: 'var(--font-mono)' }}>{selectedVisit.member_id}</strong>
-              </div>
-              <div>
-                <div style={{ color: 'var(--text-muted)', fontSize: 12 }}>Household</div>
-                <strong>
-                  {selectedVisit.house_no} ({selectedVisit.household_id})
-                </strong>
-              </div>
-              <div>
-                <div style={{ color: 'var(--text-muted)', fontSize: 12 }}>Village</div>
-                <strong>{selectedVisit.village}</strong>
-              </div>
-              <div>
-                <div style={{ color: 'var(--text-muted)', fontSize: 12 }}>Due Date</div>
-                <strong>{selectedVisit.due_date || 'Not recorded'}</strong>
-              </div>
-              <div>
-                <div style={{ color: 'var(--text-muted)', fontSize: 12 }}>Protocol Section</div>
-                <strong>{selectedVisit.source_section}</strong>
-              </div>
-              <div>
-                <div style={{ color: 'var(--text-muted)', fontSize: 12 }}>High Risk Flag</div>
-                <strong>{selectedVisit.is_high_risk ? 'Yes' : 'No'}</strong>
+            <div className="ss-inner-section">
+              <div className="ss-kv-grid">
+                <div>
+                  <div className="ss-kv-label">Household</div>
+                  <div className="ss-kv-value">House {selectedVisit.house_no}</div>
+                </div>
+                <div>
+                  <div className="ss-kv-label">Village</div>
+                  <div className="ss-kv-value">{selectedVisit.village}</div>
+                </div>
+                <div>
+                  <div className="ss-kv-label">{t('visits.dueDate')}</div>
+                  <div className="ss-kv-value">
+                    <span className="ss-date-nowrap">
+                      {selectedVisit.due_date ? formatDay(selectedVisit.due_date) : t('status.noDate')}
+                    </span>
+                  </div>
+                </div>
+                <div>
+                  <div className="ss-kv-label">Care plan</div>
+                  <div className="ss-kv-value">
+                    {selectedVisit.is_high_risk ? 'High-risk follow-up' : 'Routine follow-up'}
+                  </div>
+                </div>
               </div>
             </div>
 
-            {selectedVisit.explanation && (
-              <VisitExplanationPanel explanation={selectedVisit.explanation} />
-            )}
+            <TechnicalDetails>
+              <div>Member ID: <code>{selectedVisit.member_id}</code></div>
+              <div>Household ID: <code>{selectedVisit.household_id}</code></div>
+              <div>Protocol section: <code>{selectedVisit.source_section}</code></div>
+              <div>Rule ID: <code>{selectedVisit.rule_id}</code></div>
+              {selectedVisit.due_date && <div>Raw due date: <code>{selectedVisit.due_date}</code></div>}
+              {selectedVisit.completed_at && <div>Completed timestamp: <code>{selectedVisit.completed_at}</code></div>}
+            </TechnicalDetails>
 
             {selectedVisit.completed_at ? (
-              <div className="ss-neu-inset" style={{ padding: 12, fontSize: 13 }}>
-                <strong>Completed At:</strong> {new Date(selectedVisit.completed_at).toLocaleString()}
+              <div className="ss-inner-section" style={{ fontSize: 13 }}>
+                <div>
+                  <strong>{t('status.done')}:</strong>{' '}
+                  <span className="ss-date-nowrap">
+                    {formatDay(selectedVisit.completed_at)} · {formatTime(selectedVisit.completed_at)}
+                  </span>
+                </div>
                 {selectedVisit.completion_notes && (
-                  <div style={{ marginTop: 4, color: 'var(--text-secondary)' }}>
+                  <div style={{ color: 'var(--text-secondary)' }}>
                     <strong>Notes:</strong> {selectedVisit.completion_notes}
                   </div>
                 )}
               </div>
             ) : (
               isOfflineSqlite && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <Input
                     label="Visit Completion Notes (Optional)"
                     placeholder="e.g. Verified ANC card and counselled on nutrition"
@@ -421,66 +379,6 @@ export const VisitListPage: React.FC = () => {
                     onInsertTranscript={setCompletionNotes}
                     disabled={completing}
                   />
-                  <div
-                    className="ss-neu-inset"
-                    style={{ padding: 10, display: 'flex', flexDirection: 'column', gap: 8 }}
-                  >
-                    <strong style={{ fontSize: 12.5, color: 'var(--text-heading)' }}>
-                      Or Schedule a Follow-up Task & Local Reminder
-                    </strong>
-                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-                      <Input
-                        label="Follow-up Date"
-                        type="date"
-                        value={quickTaskDueDate}
-                        onChange={(e) => setQuickTaskDueDate(e.target.value)}
-                      />
-                      <Input
-                        label="Follow-up Reason"
-                        placeholder="e.g. Revisit if beneficiary unavailable"
-                        value={quickTaskReason}
-                        onChange={(e) => setQuickTaskReason(e.target.value)}
-                      />
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        loading={creatingQuickTask}
-                        disabled={!quickTaskReason.trim() || !quickTaskDueDate.trim() || creatingQuickTask}
-                        leftIcon={<Plus size={14} />}
-                        onClick={async () => {
-                          if (!selectedVisit || !quickTaskReason.trim()) return;
-                          setCreatingQuickTask(true);
-                          setCompletionFeedback(null);
-                          try {
-                            await createTask({
-                              householdId: selectedVisit.household_id,
-                              memberId: selectedVisit.member_id,
-                              sourceRecordId: `${selectedVisit.member_id}::${selectedVisit.due_item}`,
-                              title: `Follow-up: ${selectedVisit.due_item} (${selectedVisit.member_name})`,
-                              dueDate: quickTaskDueDate,
-                              reason: quickTaskReason.trim(),
-                              enableReminder: true,
-                            });
-                            setQuickTaskReason('');
-                            setCompletionFeedback({
-                              kind: 'success',
-                              message: `Follow-up task scheduled for ${quickTaskDueDate} (saved offline & local reminder reconciled).`,
-                            });
-                          } catch (err) {
-                            setCompletionFeedback({
-                              kind: 'error',
-                              message:
-                                err instanceof Error ? err.message : 'Unable to create follow-up task.',
-                            });
-                          } finally {
-                            setCreatingQuickTask(false);
-                          }
-                        }}
-                      >
-                        Schedule Follow-up
-                      </Button>
-                    </div>
-                  </div>
                 </div>
               )
             )}

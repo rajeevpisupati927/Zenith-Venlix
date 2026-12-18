@@ -6,6 +6,7 @@ Usage (from FULL_CODE/):
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
 import json
 import sys
 
@@ -76,7 +77,7 @@ def build_bundle() -> dict:
     }
 
 
-def main(argv=None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = argv if argv is not None else sys.argv[1:]
     draft = "--draft" in args
     if not draft and not (

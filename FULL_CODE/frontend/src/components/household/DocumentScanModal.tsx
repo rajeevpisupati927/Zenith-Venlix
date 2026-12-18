@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   Camera,
@@ -322,7 +323,7 @@ export const DocumentScanModal: React.FC<DocumentScanModalProps> = ({
     }
   };
 
-  return (
+  const modalNode = (
     <div
       className="ss-modal-backdrop"
       role="dialog"
@@ -347,280 +348,293 @@ export const DocumentScanModal: React.FC<DocumentScanModalProps> = ({
           </button>
         </div>
 
-        <div className="ss-doc-safety-banner">
-          <ShieldAlert size={16} />
-          <span>
-            Human Verification Required: All OCR fields start as <strong>UNVERIFIED</strong>.
-            Confidence scores do not guarantee medical accuracy. Base member registers are never overwritten automatically.
-          </span>
-        </div>
-
-        {errorMsg && (
-          <div className="ss-inline-error" style={{ marginBottom: 10 }}>
-            <AlertTriangle size={15} />
-            <span>{errorMsg}</span>
+        <div className="ss-modal-body">
+          <div className="ss-doc-safety-banner">
+            <ShieldAlert size={16} />
+            <span>
+              Human Verification Required: All OCR fields start as <strong>UNVERIFIED</strong>.
+              Confidence scores do not guarantee medical accuracy. Base member registers are never overwritten automatically.
+            </span>
           </div>
-        )}
-        {successMsg && (
-          <div className="ss-inline-success" style={{ marginBottom: 10 }}>
-            <CheckCircle2 size={15} />
-            <span>{successMsg}</span>
+
+          {errorMsg && (
+            <div className="ss-inline-error">
+              <AlertTriangle size={15} />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+          {successMsg && (
+            <div className="ss-inline-success">
+              <CheckCircle2 size={15} />
+              <span>{successMsg}</span>
+            </div>
+          )}
+
+          <div className="ss-doc-controls-row">
+            <label className="ss-doc-field">
+              <span className="ss-text-xs ss-text-muted">Member (Optional)</span>
+              <select
+                className="ss-select"
+                value={selectedMemberId}
+                disabled={Boolean(activeDoc)}
+                onChange={(e) => setSelectedMemberId(e.target.value)}
+              >
+                <option value="">Household-level document</option>
+                {members.map((m) => (
+                  <option key={m.member_id} value={m.member_id}>
+                    {m.name} ({m.relation})
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="ss-doc-field">
+              <span className="ss-text-xs ss-text-muted">OCR Script Mode</span>
+              <select
+                className="ss-select"
+                value={languageMode}
+                onChange={(e) => setLanguageMode(e.target.value as OcrLanguageMode)}
+              >
+                {LANGUAGE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
-        )}
 
-        <div className="ss-doc-controls-row">
-          <label className="ss-doc-field">
-            <span className="ss-text-xs ss-text-muted">Member (Optional)</span>
-            <select
-              className="ss-select"
-              value={selectedMemberId}
-              disabled={Boolean(activeDoc)}
-              onChange={(e) => setSelectedMemberId(e.target.value)}
+          <div className="ss-doc-actions-row">
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              onClick={() => void handleCaptureOrPick('camera')}
+              disabled={Boolean(busyStep)}
             >
-              <option value="">Household-level document</option>
-              {members.map((m) => (
-                <option key={m.member_id} value={m.member_id}>
-                  {m.name} ({m.relation})
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="ss-doc-field">
-            <span className="ss-text-xs ss-text-muted">OCR Script Mode</span>
-            <select
-              className="ss-select"
-              value={languageMode}
-              onChange={(e) => setLanguageMode(e.target.value as OcrLanguageMode)}
+              <Camera size={15} /> Capture Photo
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => void handleCaptureOrPick('gallery')}
+              disabled={Boolean(busyStep)}
             >
-              {LANGUAGE_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
+              <ImageIcon size={15} /> Select Image
+            </Button>
+            {activeDoc && (
+              <>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setRotationDegrees((r) => (r + 90) % 360)}
+                  disabled={Boolean(busyStep)}
+                >
+                  <RotateCw size={15} /> Rotate ({rotationDegrees}°)
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  onClick={() => void handleRunOcr()}
+                  disabled={Boolean(busyStep)}
+                >
+                  <FileText size={15} /> Run Offline OCR
+                </Button>
+              </>
+            )}
+          </div>
 
-        <div className="ss-doc-actions-row">
-          <Button
-            type="button"
-            variant="primary"
-            size="sm"
-            onClick={() => void handleCaptureOrPick('camera')}
-            disabled={Boolean(busyStep)}
-          >
-            <Camera size={15} /> Capture Photo
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => void handleCaptureOrPick('gallery')}
-            disabled={Boolean(busyStep)}
-          >
-            <ImageIcon size={15} /> Select Image
-          </Button>
+          {busyStep && (
+            <p className="ss-text-xs ss-text-muted" style={{ margin: 0 }}>
+              {busyStep}
+            </p>
+          )}
+
           {activeDoc && (
             <>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => setRotationDegrees((r) => (r + 90) % 360)}
-                disabled={Boolean(busyStep)}
-              >
-                <RotateCw size={15} /> Rotate ({rotationDegrees}°)
-              </Button>
-              <Button
-                type="button"
-                variant="primary"
-                size="sm"
-                onClick={() => void handleRunOcr()}
-                disabled={Boolean(busyStep)}
-              >
-                <FileText size={15} /> Run Offline OCR
-              </Button>
+              {qualityWarnings.length > 0 && (
+                <div className="ss-doc-quality-warn">
+                  <AlertTriangle size={15} />
+                  <div>
+                    <strong>Image Quality Notice:</strong> {qualityWarnings.join(' • ')}
+                  </div>
+                </div>
+              )}
+
+              {previewDataUrl && (
+                <div className="ss-doc-preview-box">
+                  <img
+                    src={previewDataUrl}
+                    alt={`Scanned document ${activeDoc.document_id}`}
+                    style={{
+                      transform: `rotate(${rotationDegrees}deg)`,
+                      maxHeight: 200,
+                      maxWidth: '100%',
+                      objectFit: 'contain',
+                    }}
+                  />
+                  <span className="ss-text-xs ss-text-muted">
+                    Original SHA-256: {activeDoc.image_sha256.slice(0, 14)}… • Status:{' '}
+                    {activeDoc.processing_status}
+                  </span>
+                </div>
+              )}
+
+              <div>
+                <div className="ss-doc-section-hdr">
+                  <span className="ss-text-xs ss-text-muted">
+                    Raw Extracted Text (Editable — never auto-translated)
+                  </span>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void handleExtractFromEditedText()}
+                  >
+                    Re-extract Candidates
+                  </Button>
+                </div>
+                <textarea
+                  className="ss-textarea"
+                  rows={3}
+                  value={rawText}
+                  placeholder="Raw OCR output (English / हिन्दी / తెలుగు) appears here..."
+                  onChange={(e) => setRawText(e.target.value)}
+                />
+              </div>
+
+              <div>
+                <div className="ss-doc-section-hdr">
+                  <strong>Candidate Fields ({candidates.length})</strong>
+                  {activeDoc.ocr_confidence_mean !== null && (
+                    <span className="ss-text-xs ss-text-muted">
+                      Mean OCR confidence: {Math.round(activeDoc.ocr_confidence_mean * 100)}%
+                    </span>
+                  )}
+                </div>
+
+                {candidates.length === 0 ? (
+                  <p className="ss-text-xs ss-text-muted">
+                    No structured values detected yet. Run Offline OCR or click Re-extract Candidates.
+                  </p>
+                ) : (
+                  <div className="ss-doc-candidates-list">
+                    {candidates.map((cand) => {
+                      const currentDecision = decisions[cand.field_id] ?? cand.verification_status;
+                      const statusBadgeClass =
+                        currentDecision === 'CONFIRMED'
+                          ? 'ss-badge-success'
+                          : currentDecision === 'CORRECTED'
+                            ? 'ss-badge-info'
+                            : currentDecision === 'REJECTED'
+                              ? 'ss-badge-error'
+                              : 'ss-badge-neutral';
+                      return (
+                        <div key={cand.field_id} className="ss-doc-cand-row">
+                          <div className="ss-doc-cand-top">
+                            <strong>{cand.field_label}</strong>
+                            <span className={`ss-badge ${statusBadgeClass}`}>{currentDecision}</span>
+                          </div>
+
+                          <div className="ss-doc-cand-meta">
+                            {cand.ocr_confidence !== null && (
+                              <span className="ss-text-xs ss-text-muted">
+                                Conf: {Math.round(cand.ocr_confidence * 100)}%
+                              </span>
+                            )}
+                            {cand.low_confidence_warning && (
+                              <span className="ss-badge ss-badge-p1">Low OCR Confidence</span>
+                            )}
+                            {cand.line_ref && (
+                              <span className="ss-text-xs ss-text-muted">Ref: {cand.line_ref}</span>
+                            )}
+                          </div>
+
+                          <div className="ss-doc-cand-edit">
+                            <input
+                              type="text"
+                              className="ss-input"
+                              aria-label={`Edit ${cand.field_label}`}
+                              value={cand.edited_value}
+                              onChange={(e) => handleValueEdit(cand.field_id, e.target.value)}
+                            />
+                            {cand.unit && (
+                              <span className="ss-doc-unit-pill">{cand.unit}</span>
+                            )}
+                          </div>
+
+                          <div className="ss-doc-cand-btns">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant={currentDecision === 'CONFIRMED' ? 'primary' : 'secondary'}
+                              className={currentDecision === 'CONFIRMED' ? 'ss-doc-btn--confirm' : ''}
+                              onClick={() =>
+                                setDecisions((prev) => ({ ...prev, [cand.field_id]: 'CONFIRMED' }))
+                              }
+                            >
+                              <Check size={14} /> Confirm
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant={currentDecision === 'CORRECTED' ? 'primary' : 'secondary'}
+                              className={currentDecision === 'CORRECTED' ? 'ss-doc-btn--correct' : ''}
+                              onClick={() =>
+                                setDecisions((prev) => ({ ...prev, [cand.field_id]: 'CORRECTED' }))
+                              }
+                            >
+                              Correct
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant={currentDecision === 'REJECTED' ? 'primary' : 'secondary'}
+                              className={currentDecision === 'REJECTED' ? 'ss-doc-btn--reject' : ''}
+                              onClick={() =>
+                                setDecisions((prev) => ({ ...prev, [cand.field_id]: 'REJECTED' }))
+                              }
+                            >
+                              Reject
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {auditLogs.length > 0 && (
+                <div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => setShowAudit((v) => !v)}
+                  >
+                    <History size={14} /> {showAudit ? 'Hide' : 'Show'} Audit History ({auditLogs.length})
+                  </Button>
+                  {showAudit && (
+                    <ul className="ss-doc-audit-list">
+                      {auditLogs.map((log) => (
+                        <li key={log.audit_id} className="ss-text-xs">
+                          <strong>{log.action}</strong>{' '}
+                          {log.field_key ? `[${log.field_key}] ` : ''}
+                          {log.new_value ? `-> ${log.new_value} ` : ''}
+                          <span className="ss-text-muted">({log.created_at.slice(0, 19).replace('T', ' ')})</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
             </>
           )}
         </div>
-
-        {busyStep && (
-          <p className="ss-text-xs ss-text-muted" style={{ margin: '8px 0' }}>
-            {busyStep}
-          </p>
-        )}
-
-        {activeDoc && (
-          <>
-            {qualityWarnings.length > 0 && (
-              <div className="ss-doc-quality-warn">
-                <AlertTriangle size={15} />
-                <div>
-                  <strong>Image Quality Notice:</strong> {qualityWarnings.join(' • ')}
-                </div>
-              </div>
-            )}
-
-            {previewDataUrl && (
-              <div className="ss-doc-preview-box">
-                <img
-                  src={previewDataUrl}
-                  alt={`Scanned document ${activeDoc.document_id}`}
-                  style={{
-                    transform: `rotate(${rotationDegrees}deg)`,
-                    maxHeight: 220,
-                    maxWidth: '100%',
-                    objectFit: 'contain',
-                  }}
-                />
-                <span className="ss-text-xs ss-text-muted">
-                  Original SHA-256: {activeDoc.image_sha256.slice(0, 14)}… • Status:{' '}
-                  {activeDoc.processing_status}
-                </span>
-              </div>
-            )}
-
-            <div style={{ marginTop: 12 }}>
-              <div className="ss-doc-section-hdr">
-                <span className="ss-text-xs ss-text-muted">
-                  Raw Extracted Text (Editable for review — never auto-translated)
-                </span>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => void handleExtractFromEditedText()}
-                >
-                  Re-extract Candidates
-                </Button>
-              </div>
-              <textarea
-                className="ss-textarea"
-                rows={4}
-                value={rawText}
-                placeholder="Raw OCR output (English / हिन्दी / తెలుగు) appears here..."
-                onChange={(e) => setRawText(e.target.value)}
-              />
-            </div>
-
-            <div style={{ marginTop: 12 }}>
-              <div className="ss-doc-section-hdr">
-                <strong>Candidate Fields ({candidates.length})</strong>
-                {activeDoc.ocr_confidence_mean !== null && (
-                  <span className="ss-text-xs ss-text-muted">
-                    Mean OCR confidence: {Math.round(activeDoc.ocr_confidence_mean * 100)}%
-                  </span>
-                )}
-              </div>
-
-              {candidates.length === 0 ? (
-                <p className="ss-text-xs ss-text-muted">
-                  No structured values detected yet. Run Offline OCR or click Re-extract Candidates.
-                </p>
-              ) : (
-                <div className="ss-doc-candidates-list">
-                  {candidates.map((cand) => {
-                    const currentDecision = decisions[cand.field_id] ?? cand.verification_status;
-                    return (
-                      <div key={cand.field_id} className="ss-doc-cand-row">
-                        <div className="ss-doc-cand-meta">
-                          <strong>{cand.field_label}</strong>
-                          <span className="ss-badge ss-badge-neutral">{currentDecision}</span>
-                          {cand.ocr_confidence !== null && (
-                            <span className="ss-text-xs ss-text-muted">
-                              Conf: {Math.round(cand.ocr_confidence * 100)}%
-                            </span>
-                          )}
-                          {cand.low_confidence_warning && (
-                            <span className="ss-badge ss-badge-p1">Low OCR Confidence</span>
-                          )}
-                          {cand.line_ref && (
-                            <span className="ss-text-xs ss-text-muted">Ref: {cand.line_ref}</span>
-                          )}
-                        </div>
-
-                        <div className="ss-doc-cand-edit">
-                          <input
-                            type="text"
-                            className="ss-input"
-                            aria-label={`Edit ${cand.field_label}`}
-                            value={cand.edited_value}
-                            onChange={(e) => handleValueEdit(cand.field_id, e.target.value)}
-                          />
-                          {cand.unit && <span className="ss-text-xs ss-text-muted">{cand.unit}</span>}
-                        </div>
-
-                        <div className="ss-doc-cand-btns">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant={currentDecision === 'CONFIRMED' ? 'primary' : 'secondary'}
-                            onClick={() =>
-                              setDecisions((prev) => ({ ...prev, [cand.field_id]: 'CONFIRMED' }))
-                            }
-                          >
-                            <Check size={14} /> Confirm
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant={currentDecision === 'CORRECTED' ? 'primary' : 'secondary'}
-                            onClick={() =>
-                              setDecisions((prev) => ({ ...prev, [cand.field_id]: 'CORRECTED' }))
-                            }
-                          >
-                            Correct
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant={currentDecision === 'REJECTED' ? 'primary' : 'secondary'}
-                            style={
-                              currentDecision === 'REJECTED'
-                                ? { background: 'var(--priority-1-text)', borderColor: 'var(--priority-1-text)' }
-                                : undefined
-                            }
-                            onClick={() =>
-                              setDecisions((prev) => ({ ...prev, [cand.field_id]: 'REJECTED' }))
-                            }
-                          >
-                            Reject
-                          </Button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            {auditLogs.length > 0 && (
-              <div style={{ marginTop: 12 }}>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => setShowAudit((v) => !v)}
-                >
-                  <History size={14} /> {showAudit ? 'Hide' : 'Show'} Audit History ({auditLogs.length})
-                </Button>
-                {showAudit && (
-                  <ul className="ss-doc-audit-list">
-                    {auditLogs.map((log) => (
-                      <li key={log.audit_id} className="ss-text-xs">
-                        <strong>{log.action}</strong>{' '}
-                        {log.field_key ? `[${log.field_key}] ` : ''}
-                        {log.new_value ? `-> ${log.new_value} ` : ''}
-                        <span className="ss-text-muted">({log.created_at.slice(0, 19).replace('T', ' ')})</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            )}
-          </>
-        )}
 
         <div className="ss-modal-footer">
           <Button type="button" variant="secondary" onClick={onClose}>
@@ -640,6 +654,8 @@ export const DocumentScanModal: React.FC<DocumentScanModalProps> = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : modalNode;
 };
 
 interface ScannedDocumentsCardProps {

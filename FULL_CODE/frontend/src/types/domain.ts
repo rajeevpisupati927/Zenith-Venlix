@@ -460,6 +460,7 @@ export interface SyncBatchResponse {
   conflict_count: number;
   rejected_count: number;
   receipts: SyncReceiptItem[];
+  local_relay?: boolean;
 }
 
 export type ReferralSmsStatus = 'queued' | 'dispatched_sms';

@@ -12,10 +12,12 @@ import {
   Route as RouteIcon,
   ShieldAlert,
   SkipForward,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { useDataMode } from '../../hooks/useDataMode';
 import { dataService } from '../../services/data/dataService';
+import { captureOfflineDeviceGps } from '../../services/location/offlineLocationService';
 import {
   GeoGroupOut,
   HouseholdLocationOut,
@@ -28,7 +30,30 @@ import {
   LoadingSkeleton,
   PriorityBadge,
 } from '../../components/common';
-import { OfflineHouseholdMapCanvas } from '../../components/household/OfflineHouseholdMapCanvas';
+import {
+  CurrentGpsPoint,
+  OfflineHouseholdMapCanvas,
+} from '../../components/household/OfflineHouseholdMapCanvas';
+
+interface SavedMapUiState {
+  zoom: number;
+  pan: { x: number; y: number };
+  selectedHouseholdId: string | null;
+  searchQ: string;
+  villageFilter: string;
+  priorityFilter: string;
+  filterGroupId: string;
+}
+
+function loadSavedMapState(ashaId: string): Partial<SavedMapUiState> {
+  if (!ashaId || typeof sessionStorage === 'undefined') return {};
+  try {
+    const raw = sessionStorage.getItem(`medshield_map_state_${ashaId}`);
+    return raw ? (JSON.parse(raw) as Partial<SavedMapUiState>) : {};
+  } catch {
+    return {};
+  }
+}
 
 export const FieldMapPage: React.FC = () => {
   const navigate = useNavigate();
@@ -36,17 +61,46 @@ export const FieldMapPage: React.FC = () => {
   const { isOfflineSqlite } = useDataMode();
   const ashaId = user?.ashaId ?? '';
 
+  const savedInit = useMemo(() => loadSavedMapState(ashaId), [ashaId]);
+
   const [locations, setLocations] = useState<HouseholdLocationOut[]>([]);
   const [groups, setGroups] = useState<GeoGroupOut[]>([]);
   const [routes, setRoutes] = useState<RoutePlanOut[]>([]);
   const [selectedRouteId, setSelectedRouteId] = useState<string>('');
-  const [selectedHouseholdId, setSelectedHouseholdId] = useState<string | null>(null);
+  const [selectedHouseholdId, setSelectedHouseholdId] = useState<string | null>(
+    savedInit.selectedHouseholdId ?? null,
+  );
+  const [mapZoom, setMapZoom] = useState<number>(savedInit.zoom ?? 1);
+  const [mapPan, setMapPan] = useState<{ x: number; y: number }>(savedInit.pan ?? { x: 0, y: 0 });
+  const [searchQ, setSearchQ] = useState<string>(savedInit.searchQ ?? '');
+  const [villageFilter, setVillageFilter] = useState<string>(savedInit.villageFilter ?? '');
+  const [priorityFilter, setPriorityFilter] = useState<string>(savedInit.priorityFilter ?? '');
   const [radiusKm, setRadiusKm] = useState<number>(1.0);
-  const [filterGroupId, setFilterGroupId] = useState<string>('');
+  const [filterGroupId, setFilterGroupId] = useState<string>(savedInit.filterGroupId ?? '');
+  const [currentGps, setCurrentGps] = useState<CurrentGpsPoint | null>(null);
+  const [locatingGps, setLocatingGps] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!ashaId || typeof sessionStorage === 'undefined') return;
+    try {
+      const state: SavedMapUiState = {
+        zoom: mapZoom,
+        pan: mapPan,
+        selectedHouseholdId,
+        searchQ,
+        villageFilter,
+        priorityFilter,
+        filterGroupId,
+      };
+      sessionStorage.setItem(`medshield_map_state_${ashaId}`, JSON.stringify(state));
+    } catch {
+      // Ignore storage quota errors cleanly
+    }
+  }, [ashaId, mapZoom, mapPan, selectedHouseholdId, searchQ, villageFilter, priorityFilter, filterGroupId]);
 
   const loadAll = useCallback(async () => {
     if (!isOfflineSqlite || !ashaId) {
@@ -84,6 +138,52 @@ export const FieldMapPage: React.FC = () => {
     () => locations.filter((l) => l.verification_status === 'VERIFIED'),
     [locations],
   );
+  const villageOptions = useMemo(
+    () => Array.from(new Set(locations.map((l) => l.village).filter(Boolean))).sort(),
+    [locations],
+  );
+  const filteredVerifiedLocations = useMemo(() => {
+    const activeGroup = groups.find((g) => g.group_id === filterGroupId);
+    const groupSet = activeGroup ? new Set(activeGroup.member_household_ids) : null;
+    const ql = searchQ.trim().toLowerCase();
+    return verifiedLocations.filter((l) => {
+      if (villageFilter && l.village !== villageFilter) return false;
+      if (groupSet && !groupSet.has(l.household_id)) return false;
+      if (priorityFilter === 'P1' && l.highest_priority !== 1) return false;
+      if (priorityFilter === 'P2' && l.highest_priority !== 2) return false;
+      if (priorityFilter === 'P3' && l.highest_priority !== 3) return false;
+      if (priorityFilter === 'DUE' && (l.due_items_count ?? 0) === 0) return false;
+      if (priorityFilter === 'NO_DUE' && (l.due_items_count ?? 0) > 0) return false;
+      if (ql) {
+        const hay = `${l.household_id} ${l.house_no ?? ''} ${l.head_name ?? ''} ${l.village ?? ''}`.toLowerCase();
+        if (!hay.includes(ql)) return false;
+      }
+      return true;
+    });
+  }, [verifiedLocations, groups, filterGroupId, villageFilter, priorityFilter, searchQ]);
+
+  const hasActiveFilters = Boolean(searchQ.trim() || villageFilter || priorityFilter || filterGroupId);
+  const clearAllFilters = () => {
+    setSearchQ('');
+    setVillageFilter('');
+    setPriorityFilter('');
+    setFilterGroupId('');
+  };
+
+  const handleRequestCurrentLocation = async () => {
+    setLocatingGps(true);
+    setErrorMsg(null);
+    try {
+      const fix = await captureOfflineDeviceGps();
+      setCurrentGps({ latitude: fix.latitude, longitude: fix.longitude, accuracy_m: fix.accuracy_m });
+      setInfoMsg(`Centered on current offline GPS (±${fix.accuracy_m} m).`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to capture current GPS location.');
+    } finally {
+      setLocatingGps(false);
+    }
+  };
+
   const unverifiedLocations = useMemo(
     () => locations.filter((l) => l.verification_status === 'UNVERIFIED'),
     [locations],
@@ -220,15 +320,15 @@ export const FieldMapPage: React.FC = () => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* Header & Summary */}
-      <Card padding={18} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      {/* Compact Mobile-First Header */}
+      <Card padding={14} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div className="ss-doc-section-hdr">
           <div>
-            <h2 style={{ fontSize: 19, display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Compass size={20} /> Offline Field Map &amp; Route Planning
+            <h2 style={{ fontSize: 18, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Compass size={18} /> Field Map &amp; Routes
             </h2>
             <p className="ss-text-xs ss-text-muted" style={{ marginTop: 2 }}>
-              Straight-line WGS84 distance only • No street basemap tiles or online routing required
+              Verified: {verifiedLocations.length} • Unverified: {unverifiedLocations.length} • Missing: {missingLocations.length}
             </p>
           </div>
           <Button type="button" size="sm" variant="secondary" onClick={() => void loadAll()}>
@@ -236,24 +336,10 @@ export const FieldMapPage: React.FC = () => {
           </Button>
         </div>
 
-        <div className="ss-doc-actions-row">
-          <span className="ss-badge ss-badge-soft">
-            Verified GPS: {verifiedLocations.length}
-          </span>
-          <span className="ss-badge ss-badge-p2">
-            Unverified: {unverifiedLocations.length}
-          </span>
-          <span className="ss-badge ss-badge-p1">
-            LOCATION_MISSING: {missingLocations.length}
-          </span>
-        </div>
-
-        <div className="ss-doc-safety-banner">
-          <ShieldAlert size={16} />
+        <div className="ss-doc-safety-banner" style={{ padding: '6px 10px', fontSize: 12 }}>
+          <ShieldAlert size={14} />
           <span>
-            <strong>Clinical Priority Preserved (UNAPPROVED_DRAFT):</strong> Route planning orders{' '}
-            <strong>P1</strong> urgent households strictly before <strong>P2</strong> and{' '}
-            <strong>P3</strong>. Distances are Haversine straight-line geodesics — not road distance.
+            Straight-line WGS84 distance only (not road distance). P1 urgent households stay prioritized before P2/P3.
           </span>
         </div>
 
@@ -265,46 +351,102 @@ export const FieldMapPage: React.FC = () => {
         <LoadingSkeleton rows={3} height={90} />
       ) : (
         <>
-          {/* Section 1: Interactive Offline Map */}
-          <Card padding={18} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {/* Section 1: Interactive Offline Map + Filters */}
+          <Card padding={14} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div className="ss-geo-filter-bar" role="search" aria-label="Map filters">
+              <input
+                type="search"
+                className="ss-input"
+                placeholder="Search house no, head, ID..."
+                aria-label="Search mapped households"
+                value={searchQ}
+                onChange={(e) => setSearchQ(e.target.value)}
+              />
+              <select
+                aria-label="Filter by village"
+                className="ss-select"
+                value={villageFilter}
+                onChange={(e) => setVillageFilter(e.target.value)}
+              >
+                <option value="">All Villages</option>
+                {villageOptions.map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Filter by visit status"
+                className="ss-select"
+                value={priorityFilter}
+                onChange={(e) => setPriorityFilter(e.target.value)}
+              >
+                <option value="">All Visit Statuses</option>
+                <option value="P1">P1 Urgent</option>
+                <option value="P2">P2 Routine</option>
+                <option value="P3">P3 Follow-up</option>
+                <option value="DUE">Any Due Visits</option>
+                <option value="NO_DUE">No Due Items</option>
+              </select>
+              {hasActiveFilters && (
+                <Button type="button" size="sm" variant="secondary" onClick={clearAllFilters}>
+                  Clear Filters
+                </Button>
+              )}
+            </div>
+
             <OfflineHouseholdMapCanvas
-              verifiedLocations={verifiedLocations}
+              verifiedLocations={filteredVerifiedLocations}
+              totalVerifiedCount={verifiedLocations.length}
               groups={groups}
               routeStops={activeRoute?.stops ?? []}
               selectedHouseholdId={selectedHouseholdId}
               onSelectHousehold={(id) => setSelectedHouseholdId(id)}
+              currentPosition={currentGps}
+              onRequestCurrentLocation={() => void handleRequestCurrentLocation()}
+              locatingGps={locatingGps}
+              zoom={mapZoom}
+              onZoomChange={setMapZoom}
+              pan={mapPan}
+              onPanChange={setMapPan}
             />
 
             {selectedLocation && (
-              <div className="ss-neu-inset" style={{ padding: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                <div>
-                  <strong>
-                    House {selectedLocation.house_no} · {selectedLocation.head_name}
-                  </strong>
-                  <div className="ss-text-xs ss-text-muted">
-                    {selectedLocation.household_id} • {selectedLocation.village} • Accuracy ±
-                    {selectedLocation.accuracy_m ?? '—'} m
+              <div className="ss-geo-selected-sheet" role="region" aria-label="Selected household summary">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                  <div>
+                    <strong>
+                      House {selectedLocation.house_no} · {selectedLocation.head_name}
+                    </strong>
+                    <div className="ss-text-xs ss-text-muted">
+                      {selectedLocation.household_id} • {selectedLocation.village} • GPS ±
+                      {selectedLocation.accuracy_m ?? '—'} m
+                    </div>
                   </div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+                  <button
+                    type="button"
+                    className="ss-geo-ctrl-btn"
+                    style={{ width: 32, height: 32, minWidth: 32, minHeight: 32 }}
+                    aria-label="Close household summary"
+                    onClick={() => setSelectedHouseholdId(null)}
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {selectedLocation.highest_priority ? (
+                      <PriorityBadge priority={selectedLocation.highest_priority} />
+                    ) : (
+                      <span className="ss-badge ss-badge-neutral">No Due Items</span>
+                    )}
                     <span className="ss-badge ss-badge-soft">
                       Due Visits: {selectedLocation.due_items_count ?? 0}
                     </span>
                     <span className="ss-badge ss-badge-neutral">
-                      Open Follow-ups: {selectedLocation.open_followup_tasks_count ?? 0}
+                      Open Tasks: {selectedLocation.open_followup_tasks_count ?? 0}
                     </span>
-                    {(selectedLocation.verified_observations_count ?? 0) > 0 && (
-                      <span className="ss-badge ss-badge-neutral">
-                        Verified OCR: {selectedLocation.verified_observations_count}
-                      </span>
-                    )}
                   </div>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  {selectedLocation.highest_priority ? (
-                    <PriorityBadge priority={selectedLocation.highest_priority} />
-                  ) : (
-                    <span className="ss-badge ss-badge-neutral">No Due Items</span>
-                  )}
                   <Button
                     type="button"
                     size="sm"

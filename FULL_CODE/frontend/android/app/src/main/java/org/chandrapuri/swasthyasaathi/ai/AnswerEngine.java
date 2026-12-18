@@ -20,7 +20,7 @@ public final class AnswerEngine {
     public static final String SYSTEM_PROMPT =
         "You assist ASHA and ANM health workers. Answer ONLY from the supplied protocol text. "
             + "Copy all numbers, thresholds, durations, and section IDs exactly as written. "
-            + "Use simple practical language (English or Hinglish matching the question). "
+            + "Use simple practical English matching the supplied protocol text. "
             + "At most 2 short sentences. Never invent doses, thresholds, or referral rules. "
             + "If the supplied protocol text does not answer the question, reply exactly: NOT_IN_PROTOCOL";
 
@@ -240,16 +240,16 @@ public final class AnswerEngine {
 
         String core = extractive(question, secs, 360);
         String baseText = core + " (" + cite.get(0) + ")";
-        String baseClipped = baseText.length() > maxAnswerChars ? baseText.substring(0, maxAnswerChars) : baseText;
+        String baseClipped = trimWordBoundary(baseText, maxAnswerChars);
 
         if (llamaBridge == null || !llamaBridge.isOpen()) {
             return new AnswerOutput(
-                insufficientFallback,
-                List.of("SCP-1.3", "SCP-1.2"),
+                baseClipped,
+                cite,
+                false,
+                false,
                 true,
-                false,
-                false,
-                "Local Qwen model is not loaded"
+                "Local Qwen model unavailable; using grounded extractive fallback"
             );
         }
 

@@ -10,7 +10,8 @@ import { resolveRoleConfig } from '../../roles/roleRegistry';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { BottomNavigation } from './BottomNavigation';
-import { FloatingAIButton } from './FloatingAIButton';
+import { FloatingAskAiButton } from './FloatingAskAiButton';
+import { t } from '../../i18n/strings';
 
 export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, logout } = useAuth();
@@ -33,10 +34,22 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const roleConfig = resolveRoleConfig(user.role);
   if (!roleConfig) return null;
 
+  const isHouseholdDetailRoute = /^\/asha\/households\/[^/]+/.test(location.pathname);
+
   const activeNav = roleConfig.navItems.find((item) =>
     location.pathname.startsWith(item.path),
   );
-  const pageTitle = isChatRoute ? 'AI Health Assistant' : activeNav?.label || 'MedShield';
+  const pageTitle = isChatRoute
+    ? t('nav.askAi')
+    : isHouseholdDetailRoute
+      ? 'Household'
+      : location.pathname.startsWith('/asha/visits')
+        ? t('nav.allVisits')
+        : location.pathname.startsWith('/asha/field-maps')
+          ? t('nav.mapAndRoutes')
+          : location.pathname.startsWith('/asha/profile')
+            ? t('nav.profile')
+            : activeNav?.label || 'MedShield';
 
   return (
     <div className={`ss-shell${isChatRoute ? ' ss-shell--chat' : ''}`}>
@@ -58,9 +71,11 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           syncSummary={syncSummary}
           syncing={syncing}
           profilePath="/asha/profile"
+          backTo={isHouseholdDetailRoute ? '/asha/households' : undefined}
+          backLabel="Back to households"
         />
 
-        <main className={`ss-content${isChatRoute ? ' ss-content--chat' : ''}`}>
+        <main className={`ss-content ss-page-enter${isChatRoute ? ' ss-content--chat' : ''}`}>
           {(isDevelopmentFixture || user.isDevelopmentPreview) && (
             <div
               role="note"
@@ -92,8 +107,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         </main>
       </div>
 
+      <FloatingAskAiButton hidden={isChatRoute || isKeyboardOpen} />
       <BottomNavigation roleConfig={roleConfig} hidden={isKeyboardOpen} />
-      <FloatingAIButton hidden={isChatRoute || isKeyboardOpen} />
     </div>
   );
 };

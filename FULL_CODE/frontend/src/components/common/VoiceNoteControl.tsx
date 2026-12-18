@@ -11,9 +11,48 @@ export interface UseOfflineVoiceOptions {
   currentValue: string;
   onInsertTranscript: (nextValue: string) => void;
   disabled?: boolean;
+  initialLocale?: VoiceLanguageChoice;
+  allowedLocales?: ReadonlyArray<VoiceLanguageChoice>;
 }
 
 export type VoiceUiStatus = 'idle' | 'preparing' | 'listening' | 'review';
+export type VoiceLanguageChoice = 'en-IN' | 'hi-IN' | 'te-IN' | 'auto';
+
+export const VOICE_LANGUAGE_STORAGE_KEY = 'medshield_voice_locale_v1';
+
+export const VOICE_LANGUAGE_OPTIONS: ReadonlyArray<{
+  code: VoiceLanguageChoice;
+  shortLabel: string;
+  label: string;
+}> = [
+  { code: 'en-IN', shortLabel: 'EN', label: 'English' },
+  { code: 'hi-IN', shortLabel: 'हिन्दी', label: 'Hindi' },
+  { code: 'te-IN', shortLabel: 'తెలుగు', label: 'Telugu' },
+  { code: 'auto', shortLabel: 'Auto', label: 'Auto' },
+];
+
+export function readStoredVoiceLocale(fallback: VoiceLanguageChoice = 'auto'): VoiceLanguageChoice {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return fallback;
+    const raw = window.localStorage.getItem(VOICE_LANGUAGE_STORAGE_KEY);
+    if (raw === 'en-IN' || raw === 'hi-IN' || raw === 'te-IN' || raw === 'auto') {
+      return raw;
+    }
+  } catch {
+    // Ignore storage read failures in restricted environments.
+  }
+  return fallback;
+}
+
+export function writeStoredVoiceLocale(locale: VoiceLanguageChoice): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(VOICE_LANGUAGE_STORAGE_KEY, locale);
+    }
+  } catch {
+    // Ignore storage write failures.
+  }
+}
 
 export function formatElapsedTime(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
@@ -26,7 +65,18 @@ export function useOfflineVoice({
   currentValue,
   onInsertTranscript,
   disabled = false,
+  initialLocale,
+  allowedLocales,
 }: UseOfflineVoiceOptions) {
+  const [locale, setLocaleState] = useState<VoiceLanguageChoice>(() => {
+    const candidate = initialLocale ?? readStoredVoiceLocale('auto');
+    if (allowedLocales && allowedLocales.length > 0 && !allowedLocales.includes(candidate)) {
+      const next = allowedLocales.includes('auto') ? 'auto' : allowedLocales[0];
+      writeStoredVoiceLocale(next);
+      return next;
+    }
+    return candidate;
+  });
   const [status, setStatus] = useState<VoiceUiStatus>('idle');
   const [draftTranscript, setDraftTranscript] = useState('');
   const [livePartial, setLivePartial] = useState('');
@@ -38,6 +88,17 @@ export function useOfflineVoice({
   const livePartialRef = useRef('');
   const statusRef = useRef<VoiceUiStatus>('idle');
   const stopSettledRef = useRef(false);
+  const localeRef = useRef<VoiceLanguageChoice>(locale);
+
+  const setLocale = (next: VoiceLanguageChoice) => {
+    localeRef.current = next;
+    setLocaleState(next);
+    setErrorMsg(null);
+    writeStoredVoiceLocale(next);
+    if (next === 'hi-IN' || next === 'te-IN') {
+      void offlineVoiceService.preloadModel(next).catch(() => undefined);
+    }
+  };
 
   const setStatusSynced = (next: VoiceUiStatus) => {
     statusRef.current = next;
@@ -136,7 +197,7 @@ export function useOfflineVoice({
     await attachListeners();
     setStatusSynced('preparing');
     try {
-      await offlineVoiceService.startListening('auto');
+      await offlineVoiceService.startListening(localeRef.current);
       if ((statusRef.current as VoiceUiStatus) === 'preparing') {
         setStatusSynced('listening');
       }
@@ -215,6 +276,10 @@ export function useOfflineVoice({
   };
 
   return {
+    locale,
+    setLocale,
+    languageName: voiceLocaleLabel(locale),
+    isBundled: () => true,
     status,
     draftTranscript,
     setDraftTranscript,
@@ -270,6 +335,7 @@ interface VoiceTriggerButtonProps {
   disabled?: boolean;
   label?: string;
   compact?: boolean;
+  languageName?: string;
   onStart: () => void;
   onStop: () => void;
 }
@@ -279,9 +345,11 @@ export const VoiceTriggerButton: React.FC<VoiceTriggerButtonProps> = ({
   disabled = false,
   label = 'Voice Note',
   compact = false,
+  languageName,
   onStart,
   onStop,
 }) => {
+  const effectiveLabel = languageName ? `${label} (${languageName})` : label;
   if (status === 'listening' || status === 'preparing') {
     return (
       <Button
@@ -303,14 +371,15 @@ export const VoiceTriggerButton: React.FC<VoiceTriggerButtonProps> = ({
         type="button"
         className="ss-btn ss-btn-secondary"
         disabled={disabled}
-        aria-label={label}
-        title={label}
+        aria-label={effectiveLabel}
+        title={effectiveLabel}
         onClick={onStart}
         style={{
           flexShrink: 0,
           minWidth: 44,
           minHeight: 44,
           padding: 0,
+          borderRadius: 'var(--radius-pill)',
         }}
       >
         <Mic size={18} />
@@ -332,8 +401,80 @@ export const VoiceTriggerButton: React.FC<VoiceTriggerButtonProps> = ({
   );
 };
 
+export interface VoiceLanguageSelectorProps {
+  selectedLocale: VoiceLanguageChoice;
+  onChange: (next: VoiceLanguageChoice) => void;
+  disabled?: boolean;
+  excludeLocales?: ReadonlyArray<VoiceLanguageChoice>;
+}
+
+export const VoiceLanguageSelector: React.FC<VoiceLanguageSelectorProps> = ({
+  selectedLocale,
+  onChange,
+  disabled = false,
+  excludeLocales,
+}) => {
+  const visibleOptions =
+    excludeLocales && excludeLocales.length > 0
+      ? VOICE_LANGUAGE_OPTIONS.filter((opt) => !excludeLocales.includes(opt.code))
+      : VOICE_LANGUAGE_OPTIONS;
+  return (
+    <div
+      role="group"
+      aria-label="Voice input language"
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 5,
+        flexWrap: 'wrap',
+        maxWidth: '100%',
+      }}
+    >
+      {visibleOptions.map((opt) => {
+        const active = selectedLocale === opt.code;
+        return (
+          <button
+            key={opt.code}
+            type="button"
+            aria-pressed={active}
+            aria-label={`Voice language: ${opt.label}`}
+            disabled={disabled}
+            onClick={() => onChange(opt.code)}
+            style={{
+              minHeight: 26,
+              padding: '3px 9px',
+              borderRadius: 999,
+              fontSize: 11.5,
+              fontWeight: active ? 700 : 600,
+              lineHeight: 1.2,
+              cursor: disabled ? 'not-allowed' : 'pointer',
+              opacity: disabled && !active ? 0.65 : 1,
+              border: active
+                ? '1px solid var(--accent-primary, #4338ca)'
+                : '1px solid var(--border-subtle, rgba(15, 23, 42, 0.14))',
+              background: active
+                ? 'var(--accent-primary, #312e81)'
+                : 'var(--bg-surface, rgba(255, 255, 255, 0.72))',
+              color: active ? '#ffffff' : 'var(--text-primary, #1e293b)',
+              whiteSpace: 'nowrap',
+              transition: 'background 120ms ease, color 120ms ease, border-color 120ms ease',
+            }}
+          >
+            {opt.shortLabel}
+          </button>
+        );
+      })}
+    </div>
+  );
+};
+
 interface VoiceReviewPanelProps {
   status: VoiceUiStatus;
+  locale?: VoiceLanguageChoice;
+  languageName?: string;
+  isBundled?: (code: string) => boolean;
+  onChangeLocale?: (next: VoiceLanguageChoice) => void;
+  disabled?: boolean;
   livePartial: string;
   elapsedSeconds?: number;
   draftTranscript: string;
@@ -348,6 +489,8 @@ interface VoiceReviewPanelProps {
 
 export const VoiceReviewPanel: React.FC<VoiceReviewPanelProps> = ({
   status,
+  locale = 'auto',
+  languageName,
   livePartial,
   elapsedSeconds = 0,
   draftTranscript,
@@ -359,6 +502,7 @@ export const VoiceReviewPanel: React.FC<VoiceReviewPanelProps> = ({
   onDiscard,
   showStatusBadge = true,
 }) => {
+  const activeLangText = languageName || voiceLocaleLabel(locale);
   return (
     <>
       {showStatusBadge && (status === 'preparing' || status === 'listening') && (
@@ -368,8 +512,8 @@ export const VoiceReviewPanel: React.FC<VoiceReviewPanelProps> = ({
           style={{ fontSize: 11.5, alignSelf: 'flex-start' }}
         >
           {status === 'preparing'
-            ? 'Starting offline speech engine...'
-            : `Listening (Offline auto-detect) · ${formatElapsedTime(elapsedSeconds)}`}
+            ? `Starting ${activeLangText} offline speech...`
+            : `Listening (${activeLangText}) · ${formatElapsedTime(elapsedSeconds)}`}
         </span>
       )}
 
@@ -492,17 +636,24 @@ export const VoiceNoteControl: React.FC<VoiceNoteControlProps> = ({
           onStop={() => void voice.handleStop()}
         />
 
+        <VoiceLanguageSelector
+          selectedLocale={voice.locale}
+          disabled={voice.disabled || voice.status === 'listening' || voice.status === 'preparing'}
+          onChange={voice.setLocale}
+        />
+
         {(voice.status === 'preparing' || voice.status === 'listening') && (
           <span role="status" className="ss-badge ss-badge-p1" style={{ fontSize: 11.5 }}>
             {voice.status === 'preparing'
-              ? 'Starting offline speech engine...'
-              : `Listening (Offline auto-detect) · ${formatElapsedTime(voice.elapsedSeconds)}`}
+              ? `Starting ${voiceLocaleLabel(voice.locale)} offline speech...`
+              : `Listening (${voiceLocaleLabel(voice.locale)}) · ${formatElapsedTime(voice.elapsedSeconds)}`}
           </span>
         )}
       </div>
 
       <VoiceReviewPanel
         status={voice.status}
+        locale={voice.locale}
         livePartial={voice.livePartial}
         elapsedSeconds={voice.elapsedSeconds}
         draftTranscript={voice.draftTranscript}

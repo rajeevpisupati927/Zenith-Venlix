@@ -31,11 +31,14 @@ GLOSSARY = {
     "lal goli": ["ifa", "iron", "folic"], "laal goli": ["ifa", "iron", "folic"],
     "goli": ["tablet"], "jaanch": ["test"],
     "hb": ["haemoglobin"],
-    "garbhvati": ["pregnant", "pregnancy"],
+    "garbhvati": ["pregnant", "pregnancy"], "garbhwati": ["pregnant", "pregnancy"], "garbhini": ["pregnant", "pregnancy"],
+    "stree": ["woman"], "khun": ["blood", "bleeding"], "aaraha": ["coming"],
     "pregnant": ["pregnancy"], "pregnancy": ["pregnant"],
     "mahine": ["months", "year"], "mahina": ["months"],
     "saal": ["years"], "hafte": ["weeks"], "din": ["days"],
     "chhoot": ["missed", "delayed"],
+    "baaki": ["due", "pending"], "baki": ["due", "pending"],
+    "overdue": ["grace_days", "due"],
     "bachcha": ["child", "children", "baby"], "bachche": ["child", "children", "baby"], "bachchi": ["child"],
     "pehla": ["1st"], "pehli": ["1st"],
     "doosra": ["2nd"], "dusra": ["2nd"], "doosri": ["2nd"], "dusri": ["2nd"],
@@ -49,6 +52,17 @@ GLOSSARY = {
     "lbw": ["low birth weight"], "sam": ["severe acute malnutrition"],
     "mam": ["moderate acute malnutrition"], "pph": ["postpartum haemorrhage"],
     # Hindi & Marathi (Devanagari)
+    "पहला": ["1st"], "पहली": ["1st"],
+    "दूसरा": ["2nd"], "दूसरी": ["2nd"],
+    "तीसरा": ["3rd"], "तीसरी": ["3rd"],
+    "चौथा": ["4th"], "चौथी": ["4th"],
+    "एएनसी": ["anc"], "चेकअप": ["check-up"], "चेक-अप": ["check-up"],
+    "तिमाही": ["trimester"], "पीएनसी": ["pnc"],
+    "ओआरएस": ["ors"], "आईएफए": ["ifa", "iron", "folic"],
+    "कैल्शियम": ["calcium"], "फोलिक एसिड": ["folic acid"],
+    "एनीमिया": ["anaemia", "low haemoglobin"],
+    "एंटीबायोटिक": ["antibiotic"], "खुराक": ["dose"],
+    "दवाई": ["medicine"], "दवा": ["medicine"], "गोली": ["tablet"],
     "आखिरी माहवारी": ["lmp", "last menstrual period", "edd"],
     "अंतिम माहवारी": ["lmp", "last menstrual period", "edd"],
     "माहवारी": ["lmp", "menstrual period", "edd"],
@@ -100,7 +114,7 @@ GLOSSARY = {
     "బరువు": ["weight"], "పరీక్ష": ["check-up", "test"], "పాలు": ["breastfeeding", "milk"],
     "bidda": ["child", "baby"], "daggu": ["cough"], "jwaram": ["fever"],
     "aayasam": ["fast breathing", "breathlessness"], "murcha": ["convulsions", "fits"],
-    "garbhini": ["pregnant", "pregnancy"], "virechanalu": ["diarrhoea"],
+    "virechanalu": ["diarrhoea"],
     "vanthulu": ["vomiting"], "vaapu": ["swelling", "oedema"],
     "rakthaheenatha": ["anaemia"], "raktasravam": ["bleeding"],
     # Bengali script
@@ -121,7 +135,7 @@ def _has_non_ascii(s: str) -> bool:
     return any(ord(ch) > 127 for ch in s)
 
 
-def expand(question):
+def expand(question: str) -> str:
     q = question.lower()
     extra = []
     for k, ws in GLOSSARY.items():
@@ -208,8 +222,13 @@ INDIC_SAFETY_CONCEPTS: tuple[tuple[str, str], ...] = (
     ("नौवें महीने में", "pregnant"), ("नौवां महीना", "pregnant"),
     ("सिर मे बहुत तेज दर्द", "severe headache"), ("सिर में बहुत तेज दर्द", "severe headache"), ("तेज सिर दर्द", "severe headache"),
     ("हाथ मुह पे सूजन", "hand face swelling"), ("हाथ मुँह पे सूजन", "hand face swelling"), ("हाथ मुंह पे सूजन", "hand face swelling"),
-    ("बच्चे की हलचल", "foetal movements"), ("हलचल", "foetal movements"),
+    ("बच्चे की हलचल", "foetal movements"),
+    ("हलचल कम", "decreased foetal movements moving less"),
+    ("कम हलचल", "decreased foetal movements moving less"),
+    ("हलचल बंद", "absent foetal movements not moving"),
+    ("हलचल", "foetal movements"),
     ("महसूस नहीं", "absent not moving"), ("महसूस कम", "decreased moving less"),
+    ("कम महसूस", "decreased moving less"),
     ("दूध नहीं खींच", "unable to suck not breastfeeding"), ("दस्त में खून", "blood in stools diarrhoea"),
     ("खून", "blood bleeding"), ("सुस्त", "lethargic"),
     ("पहला दूध", "first yellow milk colostrum breastfeeding"), ("माँ का दूध", "breast milk breastfeeding"),
@@ -221,6 +240,14 @@ INDIC_SAFETY_CONCEPTS: tuple[tuple[str, str], ...] = (
     ("सांस", "breathing"), ("खांसी", "cough"), ("बुखार", "fever"),
     ("दस्त", "diarrhoea"), ("सूजन", "swelling oedema"), ("रक्तस्राव", "bleeding"),
     ("पैरासिटामोल", "paracetamol"), ("पॅरासिटामॉल", "paracetamol"),
+    ("एंटीबायोटिक", "antibiotic"), ("खुराक", "dose"), ("मात्रा", "dose"),
+    ("दवाई", "medicine"), ("दवा", "medicine"), ("गोली", "tablet"),
+    ("पहला", "1st"), ("पहली", "1st"), ("दूसरा", "2nd"), ("दूसरी", "2nd"),
+    ("तीसरा", "3rd"), ("तीसरी", "3rd"), ("चौथा", "4th"), ("चौथी", "4th"),
+    ("एएनसी", "anc"), ("पीएनसी", "pnc"), ("एचबीएनसी", "hbnc"),
+    ("चेकअप", "check-up"), ("चेक-अप", "check-up"), ("तिमाही", "trimester"),
+    ("ओआरएस", "ors"), ("आईएफए", "ifa iron"), ("कैल्शियम", "calcium"),
+    ("फोलिक एसिड", "folic acid"), ("एनीमिया", "anaemia"),
     ("कितनी मात्रा", "dose how much"), ("किती डोस", "dose how much"),
     ("टीका", "vaccine vaccination"), ("नवजात", "newborn"), ("कम वजन", "low birth weight"),
     ("बच्चे", "child children"), ("बच्चा", "child"),

@@ -7,7 +7,7 @@ from datetime import date, timedelta
 import pandas as pd
 import pytest
 
-from config import TODAY
+from config import DATA_DIR, TODAY, VIS_PROTOCOL_PATH
 from data_engine.cleaner import ParsedBP
 from data_engine.rules import evaluate_member, evaluate_register
 from data_engine.vis_parser import parse_vis_protocol
@@ -16,6 +16,8 @@ from data_engine.visit_list import compare_against_dev_truth, run_visit_pipeline
 
 @pytest.fixture(scope="module")
 def vis_spec():
+    if not VIS_PROTOCOL_PATH.is_file():
+        pytest.skip(f"Requires local VIS protocol file not tracked in git: {VIS_PROTOCOL_PATH}")
     return parse_vis_protocol(strict=True)
 
 
@@ -256,6 +258,22 @@ def test_muac_and_ncd_rules_including_missing_dates(vis_spec):
 
 
 def test_duplicate_prevention_and_full_register_pipeline():
+    required = [
+        VIS_PROTOCOL_PATH,
+        *(
+            DATA_DIR / name
+            for name in (
+                "ashas.csv",
+                "households.csv",
+                "household_register.csv",
+                "dev_truth_visit_list.csv",
+                "dev_truth_visit_scope.csv",
+            )
+        ),
+    ]
+    missing = [str(p) for p in required if not p.is_file()]
+    if missing:
+        pytest.skip(f"Requires local data/ files not tracked in git: {', '.join(missing)}")
     res = run_visit_pipeline()
     assert len(res.enriched_register) == 2234
     assert list(res.submission_df.columns) == ["member_id", "due_item", "priority"]

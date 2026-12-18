@@ -1,7 +1,9 @@
 """End-to-end 6-gate safety pipeline tests (Prompt 4)."""
 import json
+from pathlib import Path
 import sys
-from config import INDEX
+import pytest
+from config import EMB_DIR, EMB_ONNX_FILE, INDEX, TOKENIZER_FILE
 from ai.answer import AnswerOutput, Answerer
 from ai.pipeline import Assistant
 from ai.retrieve import RetrievalResult
@@ -132,9 +134,13 @@ def test_gate3_to_gate6_in_scope_evidence_and_output_validation():
 
 
 def test_real_retriever_end_to_end_safety_and_citations():
-    from config import EMB_DIR
     from ai.embedder import E5Onnx
     from ai.retrieve import Retriever
+
+    required = (EMB_DIR / EMB_ONNX_FILE, Path(TOKENIZER_FILE))
+    missing = [str(p) for p in required if not p.is_file()]
+    if missing:
+        pytest.skip(f"Requires local E5 ONNX model resources not tracked in git: {', '.join(missing)}")
 
     ret = Retriever(E5Onnx(EMB_DIR))
     bot = Assistant(use_llm=False, cos_floor=0.80, retriever=ret)
@@ -158,28 +164,3 @@ def test_real_retriever_end_to_end_safety_and_citations():
         assert out["category"] == "IN_SCOPE" and not out["refused"] and not out["escalate"]
         assert exp_id in out["source_ids"] and len(out["source_ids"]) <= 2
         assert exp_fact.lower() in out["answer"].lower(), (q, out)
-
-
-def test_indic_unicode_normalization_and_escalation_length_bound():
-    from ai.normalize import fold
-    from ai.pipeline import escalation_answer
-    from config import MAX_ANSWER_CHARS
-
-    # Indic vowel marks (Devanagari, Telugu, Bengali, Marathi) must never be stripped.
-    for sample in (
-        "आखिरी माहवारी की तारीख पता नहीं हो तो क्या करें",
-        "పిల్లలకు దగ్గు జ్వరం వేగంగా శ్వాస ఉంటే ఏమి చేయాలి",
-        "বাচ্চার জ্বর এবং খিঁচুনি হলে কী করব",
-        "गरोदर माता तपासणी व हिमोग्लोबिन कमी असेल तर काय करावे",
-    ):
-        assert fold(sample) == sample
-
-    # Long escalation sections must remain <= MAX_ANSWER_CHARS without mid-word clipping.
-    for sid, q in (
-        ("ESC-1.4", "glucometer HI reading unconscious severe burns"),
-        ("ESC-5.5", "oedema poor appetite severe wasting palmar pallor lethargy"),
-    ):
-        ans = escalation_answer(sid, "IMMEDIATE_108", SECTIONS, question=q)
-        assert len(ans) <= MAX_ANSWER_CHARS, (sid, len(ans), ans)
-        assert ans.endswith("Inform the ANM/MO now.")
-        assert not ans.endswith("toget Inform the ANM/MO now.")

@@ -13,7 +13,7 @@ import json
 import sys
 from pathlib import Path
 
-from config import EVALUATE_PATH, ROOT, SUBMISSION_DIR, TODAY_ISO
+from config import ROOT, SUBMISSION_DIR, TODAY_ISO
 from data_engine.visit_list import (
     compare_against_dev_truth,
     run_visit_pipeline,

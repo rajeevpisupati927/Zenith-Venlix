@@ -2,13 +2,17 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Swasthya Saathi AI",
-    "version": "1.0"
+    "description": "Offline-capable 6-gate clinical AI/RAG assistant for ASHA workers (deterministic danger sign escalation, out-of-scope refusal, hybrid E5+BM25 retrieval, Qwen2.5-0.5B, multilingual Telugu/Tenglish/Hindi/Hinglish/English).",
+    "version": "1.0.0"
   },
   "paths": {
     "/v1/health": {
       "get": {
-        "summary": "Health",
-        "operationId": "health_v1_health_get",
+        "tags": [
+          "Swasthya Saathi AI Assistant"
+        ],
+        "summary": "Ai Health",
+        "operationId": "ai_health_v1_health_get",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -25,8 +29,11 @@
     },
     "/v1/ask": {
       "post": {
-        "summary": "Ask",
-        "operationId": "ask_v1_ask_post",
+        "tags": [
+          "Swasthya Saathi AI Assistant"
+        ],
+        "summary": "Ask Assistant",
+        "operationId": "ask_assistant_v1_ask_post",
         "requestBody": {
           "content": {
             "application/json": {
@@ -63,8 +70,11 @@
     },
     "/v1/sections/{sid}": {
       "get": {
-        "summary": "Section",
-        "operationId": "section_v1_sections__sid__get",
+        "tags": [
+          "Swasthya Saathi AI Assistant"
+        ],
+        "summary": "Get Protocol Section",
+        "operationId": "get_protocol_section_v1_sections__sid__get",
         "parameters": [
           {
             "name": "sid",
@@ -72,6 +82,8 @@
             "required": true,
             "schema": {
               "type": "string",
+              "minLength": 2,
+              "maxLength": 64,
               "title": "Sid"
             }
           }
@@ -115,7 +127,7 @@
               }
             ],
             "title": "Question",
-            "description": "Prompt 7 standard question field"
+            "description": "Standard question field"
           },
           "question_text": {
             "anyOf": [
@@ -147,6 +159,10 @@
       },
       "AskOut": {
         "properties": {
+          "question_id": {
+            "type": "string",
+            "title": "Question Id"
+          },
           "answer_text": {
             "type": "string",
             "title": "Answer Text"
@@ -219,6 +235,7 @@
         },
         "type": "object",
         "required": [
+          "question_id",
           "answer_text",
           "cited_section_ids",
           "citations",
@@ -271,12 +288,57 @@
           "offline": {
             "type": "boolean",
             "title": "Offline"
+          },
+          "service": {
+            "type": "string",
+            "title": "Service"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "llm_loaded": {
+            "type": "boolean",
+            "title": "Llm Loaded"
+          },
+          "sections_count": {
+            "type": "integer",
+            "title": "Sections Count"
+          },
+          "approval_status": {
+            "type": "string",
+            "title": "Approval Status",
+            "default": "UNAPPROVED_DRAFT"
+          },
+          "clinical_approved": {
+            "type": "boolean",
+            "title": "Clinical Approved",
+            "default": false
+          },
+          "rules_version": {
+            "type": "string",
+            "title": "Rules Version",
+            "default": "1.1.0"
+          },
+          "rules_sha256": {
+            "type": "string",
+            "title": "Rules Sha256",
+            "default": ""
+          },
+          "translation_review_status": {
+            "type": "string",
+            "title": "Translation Review Status",
+            "default": "UNREVIEWED"
           }
         },
         "type": "object",
         "required": [
           "status",
-          "offline"
+          "offline",
+          "service",
+          "model",
+          "llm_loaded",
+          "sections_count"
         ],
         "title": "HealthOut"
       },

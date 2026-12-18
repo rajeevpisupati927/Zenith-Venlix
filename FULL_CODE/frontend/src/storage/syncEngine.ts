@@ -7,7 +7,7 @@
  * - Server-verified Bearer token + per-operation idempotency & conflict handling
  */
 
-import { Capacitor, CapacitorHttp } from '@capacitor/core';
+import { Capacitor, CapacitorHttp, registerPlugin } from '@capacitor/core';
 import { Network } from '@capacitor/network';
 import { getDataApiBaseUrl, validateTrustedBackendUrl } from '../services/api/apiConfig';
 import {
@@ -23,6 +23,27 @@ import { SqliteDatabase } from './sqliteDriver';
 const BASE_BACKOFF_MS = 2_000;
 const MAX_BACKOFF_MS = 5 * 60 * 1_000; // 5 minutes
 const SYNC_HTTP_TIMEOUT_MS = 8_000;
+const LOCALHOST_HEALTH_TIMEOUT_MS = 1_500;
+
+interface LocalSyncRelayPlugin {
+  syncBatch(options: {
+    asha_id: string;
+    operations: Array<{
+      operation_id: string;
+      operation_type: string;
+      entity_key: string;
+      asha_id: string;
+      created_at: string;
+      payload: Record<string, unknown>;
+    }>;
+  }): Promise<SyncBatchResponse>;
+}
+
+const LocalSyncRelay = registerPlugin<LocalSyncRelayPlugin>('LocalSyncRelay');
+
+function isLoopbackBaseUrl(url: string): boolean {
+  return /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(url.trim());
+}
 
 interface SyncQueueRow {
   operation_id: string;
@@ -205,6 +226,7 @@ export class OfflineSyncEngine {
     fetchImpl: typeof fetch | undefined,
     url: string,
     init: RequestInit,
+    timeoutMs: number = SYNC_HTTP_TIMEOUT_MS,
   ): Promise<Response> {
     if (!fetchImpl && Capacitor.isNativePlatform()) {
       const headers: Record<string, string> = {};
@@ -226,8 +248,8 @@ export class OfflineSyncEngine {
         method: init.method ?? 'GET',
         headers,
         data,
-        connectTimeout: SYNC_HTTP_TIMEOUT_MS,
-        readTimeout: SYNC_HTTP_TIMEOUT_MS,
+        connectTimeout: timeoutMs,
+        readTimeout: timeoutMs,
       });
       const bodyStr = typeof res.data === 'string' ? res.data : JSON.stringify(res.data ?? {});
       return new Response(bodyStr, {
@@ -238,7 +260,7 @@ export class OfflineSyncEngine {
 
     const activeFetch = fetchImpl ?? globalThis.fetch.bind(globalThis);
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), SYNC_HTTP_TIMEOUT_MS);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       return await activeFetch(url, { ...init, signal: controller.signal });
     } finally {
@@ -268,14 +290,17 @@ export class OfflineSyncEngine {
     }
 
     const rawBaseUrl = (options.baseUrl ?? getDataApiBaseUrl()).trim().replace(/\/+$/, '');
-    if (!rawBaseUrl) {
+    const canUseNativeRelay =
+      !fetchImpl && Capacitor.isNativePlatform() && (!rawBaseUrl || isLoopbackBaseUrl(rawBaseUrl));
+
+    if (!rawBaseUrl && !canUseNativeRelay) {
       this.lastReachable = false;
       this.lastError = 'No trusted sync backend URL configured. Saved records stay queued on device.';
       const summary = await this.getStatusSummary(ashaId, db, networkChecker);
       offlineDataService.notifyMutations();
       return { attempted: false, summary };
     }
-    const urlCheck = validateTrustedBackendUrl(rawBaseUrl);
+    const urlCheck = rawBaseUrl ? validateTrustedBackendUrl(rawBaseUrl) : { valid: true, normalized: '' };
     if (!urlCheck.valid) {
       this.lastReachable = false;
       this.lastError = urlCheck.error || 'Untrusted sync backend URL rejected. Records remain queued locally.';
@@ -301,19 +326,38 @@ export class OfflineSyncEngine {
       force ? [ashaId] : [ashaId, nowIso],
     );
 
+    const probeHealth = async (): Promise<{ ok: boolean; errMsg: string | null }> => {
+      if (!baseUrl) return { ok: false, errMsg: 'No remote sync server URL configured.' };
+      const healthTimeout = isLoopbackBaseUrl(baseUrl) ? LOCALHOST_HEALTH_TIMEOUT_MS : SYNC_HTTP_TIMEOUT_MS;
+      try {
+        const res = await this.fetchWithTimeout(
+          fetchImpl,
+          `${baseUrl}/v1/data/health`,
+          { method: 'GET' },
+          healthTimeout,
+        );
+        return res.ok
+          ? { ok: true, errMsg: null }
+          : { ok: false, errMsg: `Trusted backend health check failed (HTTP ${res.status}).` };
+      } catch (err) {
+        return {
+          ok: false,
+          errMsg: err instanceof Error ? err.message : 'Trusted backend unreachable.',
+        };
+      }
+    };
+
     if (eligibleRows.length === 0) {
       // Optionally verify health on explicit Sync Now
       if (force) {
-        try {
-          const healthRes = await this.fetchWithTimeout(fetchImpl, `${baseUrl}/v1/data/health`, {
-            method: 'GET',
-          });
-          this.lastReachable = healthRes.ok;
-          this.lastError = healthRes.ok ? null : `Backend health check returned HTTP ${healthRes.status}.`;
-        } catch (err) {
-          this.lastReachable = false;
-          this.lastError =
-            err instanceof Error ? `Sync backend unreachable: ${err.message}` : 'Sync backend unreachable.';
+        if (canUseNativeRelay) {
+          if (baseUrl) await probeHealth();
+          this.lastReachable = true;
+          this.lastError = null;
+        } else {
+          const probe = await probeHealth();
+          this.lastReachable = probe.ok;
+          this.lastError = probe.ok ? null : `Sync backend unreachable: ${probe.errMsg}`;
         }
       }
       const summary = await this.getStatusSummary(ashaId, db, networkChecker);
@@ -322,58 +366,52 @@ export class OfflineSyncEngine {
     }
 
     // 1. Verify trusted backend reachability first (do NOT treat Wi-Fi alone as reachable)
-    try {
-      const healthRes = await this.fetchWithTimeout(fetchImpl, `${baseUrl}/v1/data/health`, {
-        method: 'GET',
-      });
-      if (!healthRes.ok) {
+    let useNativeRelayNow = false;
+    const probe = await probeHealth();
+    if (!probe.ok) {
+      if (canUseNativeRelay) {
+        useNativeRelayNow = true;
+      } else {
         this.lastReachable = false;
-        this.lastError = `Trusted backend health check failed (HTTP ${healthRes.status}).`;
+        this.lastError = `Trusted backend unreachable (${probe.errMsg}). Items remain pending.`;
         const summary = await this.getStatusSummary(ashaId, db, networkChecker);
         offlineDataService.notifyMutations();
         return { attempted: false, summary };
       }
-    } catch (err) {
-      this.lastReachable = false;
-      this.lastError =
-        err instanceof Error
-          ? `Trusted backend unreachable (${err.message}). Items remain pending.`
-          : 'Trusted backend unreachable. Items remain pending.';
-      const summary = await this.getStatusSummary(ashaId, db, networkChecker);
-      offlineDataService.notifyMutations();
-      return { attempted: false, summary };
     }
 
     this.lastReachable = true;
 
-    // 2. Obtain short-lived bearer token in memory ONLY (never stored in sync_queue)
+    // 2. Obtain short-lived bearer token in memory ONLY when syncing with remote/USB HTTP backend
     let accessToken = '';
-    try {
-      const tokenRes = await this.fetchWithTimeout(fetchImpl, `${baseUrl}/v1/data/sync/token`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ asha_id: ashaId, asha_name: ashaName }),
-      });
-      if (!tokenRes.ok) {
-        const msg = await extractHttpError(tokenRes, `Sync authentication failed (HTTP ${tokenRes.status}).`);
+    if (!useNativeRelayNow) {
+      try {
+        const tokenRes = await this.fetchWithTimeout(fetchImpl, `${baseUrl}/v1/data/sync/token`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ asha_id: ashaId, asha_name: ashaName }),
+        });
+        if (!tokenRes.ok) {
+          const msg = await extractHttpError(tokenRes, `Sync authentication failed (HTTP ${tokenRes.status}).`);
+          await this.markBatchFailed(db, eligibleRows, msg);
+          this.lastError = msg;
+          const summary = await this.getStatusSummary(ashaId, db, networkChecker);
+          offlineDataService.notifyMutations();
+          return { attempted: true, summary };
+        }
+        const tokenBody = (await tokenRes.json()) as { access_token?: string };
+        accessToken = String(tokenBody.access_token || '');
+        if (!accessToken) {
+          throw new Error('Server returned an empty sync token.');
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Unable to authenticate sync session.';
         await this.markBatchFailed(db, eligibleRows, msg);
         this.lastError = msg;
         const summary = await this.getStatusSummary(ashaId, db, networkChecker);
         offlineDataService.notifyMutations();
         return { attempted: true, summary };
       }
-      const tokenBody = (await tokenRes.json()) as { access_token?: string };
-      accessToken = String(tokenBody.access_token || '');
-      if (!accessToken) {
-        throw new Error('Server returned an empty sync token.');
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unable to authenticate sync session.';
-      await this.markBatchFailed(db, eligibleRows, msg);
-      this.lastError = msg;
-      const summary = await this.getStatusSummary(ashaId, db, networkChecker);
-      offlineDataService.notifyMutations();
-      return { attempted: true, summary };
     }
 
     // 3. Mark batch as syncing cleanly in SQLite before dispatch
@@ -387,7 +425,7 @@ export class OfflineSyncEngine {
       }
     });
 
-    // 4. POST batch to trusted backend with Bearer token
+    // 4. POST batch to trusted backend (or On-Device PHC Sync Relay when standalone)
     let batchResponse: SyncBatchResponse;
     try {
       const payload = {
@@ -401,25 +439,32 @@ export class OfflineSyncEngine {
         })),
       };
 
-      const syncRes = await this.fetchWithTimeout(fetchImpl, `${baseUrl}/v1/data/sync`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify(payload),
-      });
+      if (useNativeRelayNow) {
+        batchResponse = await LocalSyncRelay.syncBatch({
+          asha_id: ashaId,
+          operations: payload.operations,
+        });
+      } else {
+        const syncRes = await this.fetchWithTimeout(fetchImpl, `${baseUrl}/v1/data/sync`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${accessToken}`,
+          },
+          body: JSON.stringify(payload),
+        });
 
-      if (!syncRes.ok) {
-        const msg = await extractHttpError(syncRes, `Sync request rejected (HTTP ${syncRes.status}).`);
-        await this.markBatchFailed(db, eligibleRows, msg);
-        this.lastError = msg;
-        const summary = await this.getStatusSummary(ashaId, db, networkChecker);
-        offlineDataService.notifyMutations();
-        return { attempted: true, summary };
+        if (!syncRes.ok) {
+          const msg = await extractHttpError(syncRes, `Sync request rejected (HTTP ${syncRes.status}).`);
+          await this.markBatchFailed(db, eligibleRows, msg);
+          this.lastError = msg;
+          const summary = await this.getStatusSummary(ashaId, db, networkChecker);
+          offlineDataService.notifyMutations();
+          return { attempted: true, summary };
+        }
+
+        batchResponse = (await syncRes.json()) as SyncBatchResponse;
       }
-
-      batchResponse = (await syncRes.json()) as SyncBatchResponse;
       if (!Array.isArray(batchResponse.receipts)) {
         throw new Error('Malformed server sync response: missing receipts.');
       }

@@ -20,7 +20,10 @@ _BENGALI_SCRIPT_RE = re.compile(r"[\u0980-\u09FF]")
 _DEVANAGARI_RE = re.compile(r"[\u0900-\u097F]")
 _INDIC_SCRIPT_RE = re.compile(r"[\u0900-\u0D7F]")
 _MARATHI_CUES_RE = re.compile(
-    r"(?:गरोदर|तपासणी|रक्तक्षय|हिमोग्लोबिन|असेल|करावे|आहेत|आहे|बाळ|मुलाला|डोकेदुखी|पाय|अंगावर)"
+    r"(?:गरोदर|तपासणी|रक्तक्षय|असेल|करावे|आहेत|आहे|बाळ|मुलाला|डोकेदुखी|पाय|अंगावर)"
+)
+_HINDI_DEVANAGARI_VERB_RE = re.compile(
+    r"(?:^|\s)(?:है|हैं|था|थी|थे|होता|होती|होते|करें|करना|चाहिए|नहीं|कब|क्या|कैसे|कितना|कितनी|कितने|दें|लें|बताएं|हो|रहा|रही|रहे)(?=$|[\s।,.?!])"
 )
 
 # Unambiguous romanized Telugu words + productive Tenglish verb suffixes (avoid Hindi collisions like 'ki', 'chala gaya').
@@ -34,7 +37,7 @@ _TENGLISH_WORDS_RE = re.compile(
     r"ayindi|ayindhi|aindi|ayyindi|ayyi|ayithe|aithe|aite|"
     r"vachindi|vachindhi|vacchindi|ochindi|ochindhi|occhindi|vaste|vasthe|oste|osthe|"
     r"pillavadi|pillavadiki|pillavadu|pilladu|pillalu|pillaki|pillalaki|pilla|paapa|papa|babu|bidda|biddaku|abbayi|ammayi|"
-    r"garbhini|garbhiniki|garbini|thalli|talliki|talli|ammaki|prasavam|baruvu|vayasu|samasya|"
+    r"garbhiniki|thalli|talliki|talli|ammaki|prasavam|baruvu|vayasu|samasya|"
     r"raktasravam|rakthasravam|raktam|raktham|rakthaheenatha|jvaram|jwaram|"
     r"paalu|taagatledu|thagatledu|taggatledu|thaggatledu|tinnatledu|nidrapovatledu|taagadam|thagadam|tagadam|"
     r"taagutondi|thagutondi|tintondi|thintondi|padukovatledu|"
@@ -79,18 +82,21 @@ _HINGLISH_WORDS_RE = re.compile(
     r"hai|hain|kya|kab|kaise|kese|kaisa|kaisi|kitna|kitni|kitne|kaun|kon|konsa|konsi|kisko|kiske|kyon|kyu|kyun|kahan|kidhar|"
     r"karu|kare|karein|karna|karne|karo|krna|krne|krte|krti|kro|kre|krenge|krega|kregi|karenge|chahiye|chaiye|chahie|"
     r"hota|hoti|hote|ho|hona|hoga|hogi|honge|"
-    r"ke|ki|ko|ka|mein|se|nahi|nai|nhi|mat|aur|aurat|mahila|garbhvati|garbh|"
+    r"ke|ki|ko|ka|mein|se|nahi|nai|nhi|mat|aur|aurat|mahila|garbhvati|garbhwati|garbhavastha|garbh|"
     r"bachcha|bachche|bachchi|baccha|bacche|bache|bacha|bacho|bacchi|navjat|shishu|maa|doodh|paani|pani|"
-    r"bukhar|bukhaar|jhatke|khoon|ulti|dast|sujan|soojan|pet|pait|saans|chakkar|sar|sir|dard|kamjori|kamzori|kamzor|"
+    r"bukhar|bukhaar|jhatke|khoon|khun|ulti|dast|sujan|soojan|pet|pait|saans|chakkar|sar|sir|dard|kamjori|kamzori|kamzor|stree|"
     r"chhatti|chhati|kamar|gala|naak|kaan|aankh|munh|muh|haath|pairon|pasli|peep|daane|khujli|paseena|thakan|neend|kabz|bhookh|"
-    r"goli|goliyaan|goliyan|dawai|dava|jaanch|pariksha|tika|teeka|tike|tikakaran|teekakaran|nuskha|upay|ilaj|ilaaj|"
+    r"goli|goliyaan|goliyan|dawai|dava|jaanch|janch|pariksha|tika|teeka|tike|tikakaran|teekakaran|nuskha|upay|ilaj|ilaaj|"
     r"mahina|mahine|hafta|hafte|din|dino|saal|abhi|baad|pehle|beech|paas|bahut|bahot|bohot|boht|bhi|didi|ladka|ladki|"
     r"pila|pilayen|pilaye|pilana|pilao|pilani|khilana|khilao|khilani|khana|khani|peena|peeni|pina|sona|rona|rota|roti|"
-    r"bataye|batayein|batao|btao|btaye|btaiye|dikha|dikhaye|dikhayein|dikhao|dikhau|dikhana|"
-    r"bhej|bhejna|bhejo|bhejein|dena|deni|dein|lena|leni|lein|lagwaye|lagwayein|lagwaya|lagwana|lagana|laga|lgta|lgti|lgte|lagta|lagti|lagte|"
-    r"bana|banaye|banane|banye|rakhna|rakho|roko|rokna|jana|jao|jaye|jayein|jaaye|padega|padegi|"
-    r"aata|aati|aate|aaya|aaye|aayi|raha|rahe|rahi|rha|rhi|rhe|gaya|gya|gyi|gye|hui|hua|badh|"
-    r"mujhe|mera|meri|mere|agar|toh|turant|jaldi|zyada|jyada|kam|thoda|tej|halka|"
+    r"bataye|batayein|bataiye|batao|btao|btaye|btaiye|batana|dikha|dikhaye|dikhayein|dikhao|dikhau|dikhana|dikhta|dikh|"
+    r"bhej|bhejna|bhejo|bhejein|dena|deni|dein|diya|diye|lena|leni|lein|liya|liye|kijiye|dijiye|"
+    r"lagwaye|lagwayein|lagwaya|lagwana|lagana|laga|lagwa|lgta|lgti|lgte|lagta|lagti|lagte|"
+    r"bana|banaye|banane|banye|rakhna|rakho|roko|rokna|jana|jao|jaye|jayein|jaaye|jaata|jaati|jaate|padega|padegi|"
+    r"aata|aati|aate|aaya|aaye|aayi|aaraha|aarahi|aarahe|aarha|aarhi|milta|milti|milte|maana|maante|baaki|baki|pichhle|pichle|chhod|chhoot|"
+    r"pehla|pehli|doosra|dusra|doosri|dusri|teesra|tisra|chautha|chauthi|khatarnak|hem|"
+    r"raha|rahe|rahi|rha|rhi|rhe|gaya|gya|gyi|gye|hui|hua|badh|"
+    r"mujhe|mera|meri|mere|iska|iski|iske|uska|uski|uske|wala|wali|wale|agar|toh|turant|jaldi|zyada|jyada|kam|thoda|tej|halka|"
     r"bada|chota|chhota|mareez|mariz|beemar|bimar|bimari|taklif|takleef|khatra|khatre"
     r")\b"
     r"|\b(?:ho|aa|ja|de|le|pi|ro|so|rha|rhi|rhe|gya|gyi|gye|km|zyada|jyada|nahi|nhi|nai|lg)\s+h\b"
@@ -183,7 +189,7 @@ def detect_language(question: str, preferred_language: str | None = None) -> Lan
     if _BENGALI_SCRIPT_RE.search(question):
         return "bengali_script"
     if _DEVANAGARI_RE.search(question):
-        if _MARATHI_CUES_RE.search(question):
+        if _MARATHI_CUES_RE.search(question) and not _HINDI_DEVANAGARI_VERB_RE.search(question):
             return "marathi_script"
         return "hindi_script"
     if _TENGLISH_WORDS_RE.search(question):

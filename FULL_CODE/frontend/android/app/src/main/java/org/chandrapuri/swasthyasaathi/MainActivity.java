@@ -17,7 +17,9 @@ import android.webkit.WebView;
 import androidx.core.graphics.Insets;
 import androidx.core.splashscreen.SplashScreen;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.getcapacitor.BridgeActivity;
 import org.chandrapuri.swasthyasaathi.ai.SwasthyaAiPlugin;
@@ -64,6 +66,9 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(OfflineVoicePlugin.class);
         registerPlugin(SwasthyaAiPlugin.class);
         registerPlugin(OfflineOcrPlugin.class);
+        registerPlugin(EmergencyCallPlugin.class);
+        registerPlugin(GsmGatewayPlugin.class);
+        registerPlugin(LocalSyncRelayPlugin.class);
         super.onCreate(savedInstanceState);
 
         int nightMask = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
@@ -77,6 +82,11 @@ public class MainActivity extends BridgeActivity {
 
         // Observe IME visibility cleanly without modifying padding or colliding with Capacitor SystemBars.
         View decorView = getWindow().getDecorView();
+        WindowInsetsControllerCompat insetsController = WindowCompat.getInsetsController(getWindow(), decorView);
+        if (insetsController != null) {
+            insetsController.setAppearanceLightStatusBars(!isDark);
+            insetsController.setAppearanceLightNavigationBars(!isDark);
+        }
         imeObserver = () -> {
             WindowInsetsCompat rootInsets = ViewCompat.getRootWindowInsets(decorView);
             if (rootInsets == null) return;

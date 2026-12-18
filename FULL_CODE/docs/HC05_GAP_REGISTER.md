@@ -1,0 +1,43 @@
+# MedShield — HC-05 Gap Register & Resolution Log
+
+**Audit Date:** `2026-12-18`  
+**Branch:** `feat/android-native-ai-and-sqlite-repair`  
+**Policy:** P0/P1 gaps fixed first; P2 fixed safely without hardware guesses; clinical thresholds never weakened; blocked items documented honestly.
+
+---
+
+## Summary Counts
+
+| Severity | Found | Fixed & Re-Tested | Documented / Open | Blocked (External / Hardware / Approval) |
+|---|---:|---:|---:|---:|
+| **P0** (Critical scoring / safety) | 0 | 0 | 0 | 0 |
+| **P1** (Mandatory deliverables / docs parity) | 2 | 2 | 0 | 0 |
+| **P2** (Reliability / offline fallback / hygiene) | 3 | 2 | 1 | 0 |
+| **P3** (Internal debug / optional polish) | 2 | 0 | 2 | 0 |
+| **BLOCKED** (Hidden truth / clinician sign-off / hardware) | 5 | 0 | 0 | 5 |
+
+---
+
+## Detailed Gap Register
+
+| Gap ID | Severity | Area | Root Cause & Impact | Resolution / Action Taken | Verification After Fix | Status |
+|---|---|---|---|---|---|---|
+| **GAP-01** | **P1** | Deliverable & Model Alignment (`submission/H5_answers.jsonl` vs `H5_footprint.json`) | Commit `bc2f304` updated `submission/H5_footprint.json` for `model_int8.onnx` (`597.6 MB`), while `submission/H5_answers.jsonl` still reflected an earlier `fp32` `model.onnx` run (`9` minor rank-2/order differences on test retrieval hits, `0` escalation/refusal diffs). | Re-ran `python -m scripts.run_questions --split test` with the active `model_int8.onnx` + `Qwen2.5-0.5B` pipeline to synchronize `submission/H5_answers.jsonl` (`SHA-256: 46ABC69DC616D6CA3FC63B49D8487BED0D30BAFA3C01C1212F2EB1F7EE9FB267`). | `python -m scripts.validate_submission --split test` passed (`OK: 200 answers, format valid`, `max_len=400`, `49` escalate, `32` refused, `0` both, `bad_cites=[]`); dev `eval_pipeline_dev` reproduced `0.9956`. | **FIXED** |
+| **GAP-02** | **P1** | Documentation Accuracy ([README.md](file:///c:/Users/VIDWAN/Documents/Zenith-venlix/README.md)) | `README.md` §18 & §22 still reported pre-quantization `model.onnx` metrics (`933.4 MB`, `1464.0 MB` RAM, `4570.62 ms`), stale `12` Vitest / `44` tests count, and stale APK size (`1,199,659,548` B). | Updated [README.md](file:///c:/Users/VIDWAN/Documents/Zenith-venlix/README.md) §18, §19 & §22 to match verified `model_int8.onnx` metrics (`597.6 MB`, `1110.0 MB`, `3713.88 ms`), `452` pytest / `63` Vitest / `3` Android JUnit counts, low-RAM fallback behavior, and current APK SHA-256. | Inspected final [README.md](file:///c:/Users/VIDWAN/Documents/Zenith-venlix/README.md) against `submission/H5_footprint.json` and post-edit test/build outputs. | **FIXED** |
+| **GAP-03** | **P2** | Android Low-RAM / Unloaded-GGUF Crash & False Refusal ([SwasthyaAiEngine.java](file:///c:/Users/VIDWAN/Documents/Zenith-venlix/FULL_CODE/frontend/android/app/src/main/java/org/chandrapuri/swasthyasaathi/ai/SwasthyaAiEngine.java), [AnswerEngine.java](file:///c:/Users/VIDWAN/Documents/Zenith-venlix/FULL_CODE/frontend/android/app/src/main/java/org/chandrapuri/swasthyasaathi/ai/AnswerEngine.java)) | `SwasthyaAiEngine.ask()` called `ensureLlmReady()` without exception handling, and `AnswerEngine.answer()` rejected unloaded `llamaBridge` with `INSUFFICIENT_FALLBACK` (`"Local Qwen model is not loaded"`), failing valid Gate 3+4 protocol answers on low-RAM (`2–4 GB`) devices or missing/corrupt GGUF instead of matching Python `answer.py` extractive fallback. | Wrapped `ensureLlmReady()` in `SwasthyaAiEngine.ask()` to log a non-PHI warning and proceed cleanly to `AnswerEngine`; updated `AnswerEngine.answer()` to use `trimWordBoundary(baseText, maxAnswerChars)` and return grounded extractive protocol answers (`insufficient=false, groundedOk=true`) when `llamaBridge == null \|\| !llamaBridge.isOpen()`. Added package-private `AiNormalizer()` constructor for offline JVM testing and regression test [AnswerEngineFallbackTest.java](file:///c:/Users/VIDWAN/Documents/Zenith-venlix/FULL_CODE/frontend/android/app/src/test/java/org/chandrapuri/swasthyasaathi/ai/AnswerEngineFallbackTest.java). | `.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug` passed (`AnswerEngineFallbackTest`: `2/2` tests passed, `failures=0`; `ExampleUnitTest`: `1/1` passed); APK rebuilt (`D3E2D950...`). | **FIXED** |
+| **GAP-04** | **P2** | Offline AI Error Message Copy ([useAI.ts](file:///c:/Users/VIDWAN/Documents/Zenith-venlix/FULL_CODE/frontend/src/hooks/useAI.ts)) | Generic catch fallback in `useAI.ts` displayed `'Failed to reach AI Health Assistant backend (/v1/ask).'` even when running in `offline_sqlite` on-device mode. | Updated fallback message in [useAI.ts](file:///c:/Users/VIDWAN/Documents/Zenith-venlix/FULL_CODE/frontend/src/hooks/useAI.ts) to display `'On-device AI assistant could not process this question offline.'` unless `mode === 'live_api'`. | `npx tsc --noEmit` (`0` errors) and `npx vitest run` (`16` files / `63` tests passed). | **FIXED** |
+| **GAP-05** | **P2** | Dormant Legacy Prototype Code & SQLite Encryption Scope | `AndroidManifest.xml` still retains optional `BLUETOOTH_*` permissions and `MainActivity.java` registers dormant `GsmGatewayPlugin.class` (unused in active UI); `FULL_CODE/gateway/`, `automatedVoiceCallService.ts`, and `voice_call_*.py` remain untracked/unreferenced in core APK paths; local SQLite uses `'no-encryption'` (OS app-private sandbox only). | Preserved existing uncommitted work per strict repo rules (`do not discard existing Git changes or modify unrelated modules`) and documented each item cleanly as `Optional / Unused legacy prototype` or `Security boundary`. | Verified via `Select-String` and APK JS bundle inspection that zero core UI routes call `GsmGatewayPlugin` or `automatedVoiceCallService`. | **OPEN (Documented)** |
+| **GAP-06** | **P3** | Internal VIS Debug `due_date` on Unmeasured Overdue NCD (`M-HIGW1U52`) | In `data_engine/rules.py` (`_eval_ncd`), when `last_bp_check_date_parsed` is `None`, `validate_phase5.py` flags `incorrect_due_dates` (`due_date: ""` vs `"2026-10-26"` in debug table), even though status=`overdue` and `H5_visit_list.csv` priority/item are `100%` exact (`1.0000`). | Documented as `P3` internal debug column nuance (`H5_visit_list.csv` has only `member_id,due_item,priority`). Left `rules.py` untouched to avoid unnecessary clinical-engine churn. | `evaluate.py` (`visit_list_score = 1.0000`, `39/39` exact, `346/346` TS↔Python parity). | **OPEN (No Score Impact)** |
+| **GAP-07** | **P3** | Single-Item Dev Key-Fact Coverage (`0.9706`, `Q-FS220JQC` / `Q-2UTKUNV8`) | `eval_pipeline_dev` reported `key_fact_coverage = 0.9706` (`Q-FS220JQC`: `'28 days'` outside 400-char prefix; `Q-2UTKUNV8`: `'7.0–9.9'` en-dash already accepted by `evaluate.normalise()`, only literal string check in `eval_pipeline_dev` flagged `'7.0-9.9'`). | Preserved clean extractive truncation without overfitting dev prompts. | `evaluate.py` `primary_score = 0.9956`, `ESCALATION GATE: PASS`. | **OPEN (Accepted)** |
+
+---
+
+## Externally Blocked Items (Cannot Be Resolved in Laptop-Only Audit)
+
+| Blocked ID | Area | Reason Blocked | Required Action Outside This Audit |
+|---|---|---|---|
+| **BLK-01** | Hidden Test Ground-Truth Score | `data/` contains `questions_test.csv` (`200` questions) and `500` households, while organizer truth labels for the `200` test questions and `450` held-out households are withheld. | Organizer scoring run via `evaluate.py --submission submission/ --truth <hidden_truth.jsonl>`. |
+| **BLK-02** | Formal Clinical Sign-Off | `APPROVED_BY` and `APPROVED_ON` in `danger_rules.py` and `scope.py` are blank (`""`), and `rules_bundle.json` / `ai_rules_bundle.json` remain `UNAPPROVED_DRAFT`. | Qualified clinician review, sign-off, and `python -m scripts.export_rules`. |
+| **BLK-03** | Physical Android Runtime & Low-End `2–4 GB` Device Validation | Audit policy prohibits ADB/USB phone connection. Current APK (`D3E2D950...`, `1,206,870,844` B) exceeds typical `2 GB` low-end phone RAM when loading Qwen GGUF + ONNX + Vosk simultaneously. | Physical testing on target `2–4 GB` Android hardware when available (note JVM low-RAM extractive fallback is now implemented for Qwen load failures). |
+| **BLK-04** | Live Cellular Telephony, SMS Delivery & Spoken Mic Audio | Requires SIM card, cellular carrier network, and human microphone speech; unrooted stock Android does not permit third-party automatic audio injection into cellular TX uplink. | Live manual human QA using `Call Hospital (SIM)` (`ACTION_CALL`/`ACTION_DIAL`) and `Open SMS`. |
+| **BLK-05** | Android Play/Production Release Keystore Signing | `app/build.gradle` `release` build has no committed keystore by security policy. | Provide external keystore credentials outside Git prior to signed release builds. |

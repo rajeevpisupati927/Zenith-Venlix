@@ -197,7 +197,7 @@ export const LoginPage: React.FC = () => {
         flexDirection: 'column',
         justifyContent: 'center',
         alignItems: 'center',
-        padding: '24px 16px',
+        padding: 'calc(68px + env(safe-area-inset-top, 0px)) 16px 24px',
         position: 'relative',
       }}
     >
@@ -219,8 +219,11 @@ export const LoginPage: React.FC = () => {
             <AppLogo size={74} framed />
           </div>
           <h1 style={{ fontSize: 28, letterSpacing: '-0.02em' }}>MedShield</h1>
-          <p style={{ fontSize: 14, color: 'var(--text-secondary)', marginTop: 4 }}>
-            Frontline Community Healthcare Companion · Chandrapuri Block
+          <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', marginTop: 4 }}>
+            Frontline Health-Worker Companion · HC-05 (ZENITH ’26)
+          </p>
+          <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+            Offline / 2G ASHA &amp; ANM Assistant · Mon, 26 Oct 2026 · Synthetic Data (Not for Clinical Use)
           </p>
         </div>
 
@@ -350,7 +353,7 @@ export const LoginPage: React.FC = () => {
                   fontSize: 13.5,
                   color: 'var(--text-secondary)',
                   cursor: 'pointer',
-                  minHeight: 36,
+                  minHeight: 44,
                 }}
               >
                 <input
@@ -380,7 +383,10 @@ export const LoginPage: React.FC = () => {
                       fontSize: 13.5,
                       fontWeight: 600,
                       cursor: 'pointer',
-                      padding: '6px 4px',
+                      padding: '8px 6px',
+                      minHeight: 44,
+                      display: 'inline-flex',
+                      alignItems: 'center',
                     }}
                   >
                     Activate / Reset Local Account
@@ -400,7 +406,10 @@ export const LoginPage: React.FC = () => {
                     fontSize: 13.5,
                     fontWeight: 600,
                     cursor: 'pointer',
-                    padding: '6px 4px',
+                    padding: '8px 6px',
+                    minHeight: 44,
+                    display: 'inline-flex',
+                    alignItems: 'center',
                   }}
                 >
                   {isDevPreviewEnabled ? 'Forgot password?' : 'Sign-in help?'}
@@ -435,7 +444,7 @@ export const LoginPage: React.FC = () => {
                     value={devOutcome}
                     onChange={(e) => setDevOutcome(e.target.value as DevAuthPreviewOutcome)}
                     className="ss-input"
-                    style={{ minHeight: 38, padding: '6px 10px', fontSize: 13 }}
+                    style={{ minHeight: 44, padding: '8px 10px', fontSize: 13 }}
                   >
                     <option value="success">Preview Session (ASHA_WORKER)</option>
                     <option value="invalid_credentials">Simulate Invalid Credentials State</option>

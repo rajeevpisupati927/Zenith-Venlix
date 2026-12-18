@@ -1,7 +1,8 @@
 import React, { useId, useState } from 'react';
 import { ChevronDown, ChevronRight, ChevronUp, Home, MapPin, Users } from 'lucide-react';
 import { HouseholdSummaryOut } from '../../types/domain';
-import { Button, Card, PriorityBadge } from '../common';
+import { t } from '../../i18n/strings';
+import { Button, Card, PriorityBadge, StatusChip, TechnicalDetails } from '../common';
 
 interface HouseholdCardProps {
   household: HouseholdSummaryOut;
@@ -11,6 +12,7 @@ interface HouseholdCardProps {
 export const HouseholdCard: React.FC<HouseholdCardProps> = ({ household, onOpen }) => {
   const [expanded, setExpanded] = useState(false);
   const detailsId = useId();
+  const dueCount = household.due_items_count ?? 0;
 
   return (
     <Card
@@ -18,22 +20,14 @@ export const HouseholdCard: React.FC<HouseholdCardProps> = ({ household, onOpen 
       padding={16}
       style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
     >
-      {/* Level 1 — Summary View */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'flex-start',
-          justifyContent: 'space-between',
-          gap: 10,
-          flexWrap: 'wrap',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      {/* Level 1 — Full-width title row, chips below */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
           <span
             style={{
               width: 38,
               height: 38,
-              borderRadius: 11,
+              borderRadius: 'var(--radius-control)',
               background: 'var(--accent-soft-bg)',
               color: 'var(--text-heading)',
               display: 'inline-flex',
@@ -42,48 +36,47 @@ export const HouseholdCard: React.FC<HouseholdCardProps> = ({ household, onOpen 
               flexShrink: 0,
             }}
           >
-            <Home size={18} />
+            <Home size={18} strokeWidth={1.75} />
           </span>
-          <div>
-            <h3 style={{ fontSize: 16 }}>
+          <div className="ss-card-title-row">
+            <h3 style={{ fontSize: 16, overflowWrap: 'break-word', wordBreak: 'normal' }}>
               House {household.house_no} · {household.head_name}
             </h3>
             <div
               style={{
-                fontSize: 12.5,
+                fontSize: 13,
                 color: 'var(--text-secondary)',
                 marginTop: 2,
                 display: 'flex',
                 alignItems: 'center',
-                gap: 6,
+                gap: 8,
                 flexWrap: 'wrap',
               }}
             >
-              <MapPin size={13} />
-              <span>{household.village}</span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <MapPin size={14} strokeWidth={1.75} />
+                {household.village}
+              </span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <Users size={14} strokeWidth={1.75} />
+                {household.members_count} members
+              </span>
             </div>
           </div>
         </div>
 
-        {household.highest_priority ? (
-          <PriorityBadge priority={household.highest_priority} />
-        ) : (
-          <span className="ss-badge ss-badge-success">Up to Date</span>
-        )}
-      </div>
-
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 13 }}>
-        <span className="ss-badge ss-badge-neutral">
-          <Users size={13} />
-          {household.members_count} members
-        </span>
-        <span
-          className={
-            (household.due_items_count ?? 0) > 0 ? 'ss-badge ss-badge-warning' : 'ss-badge ss-badge-neutral'
-          }
-        >
-          {household.due_items_count ?? 0} due item{(household.due_items_count ?? 0) === 1 ? '' : 's'}
-        </span>
+        <div className="ss-chips-row">
+          {household.highest_priority ? (
+            <PriorityBadge priority={household.highest_priority} />
+          ) : (
+            <StatusChip variant="success">Up to date</StatusChip>
+          )}
+          {dueCount > 0 && (
+            <StatusChip variant="neutral">
+              {dueCount} due
+            </StatusChip>
+          )}
+        </div>
       </div>
 
       {/* Level 2 — Expanded Detail View */}
@@ -94,27 +87,15 @@ export const HouseholdCard: React.FC<HouseholdCardProps> = ({ household, onOpen 
         aria-hidden={!expanded}
       >
         <div className="ss-disclosure-inner">
-          <div className="ss-neu-inset" style={{ padding: 12 }}>
-            <div className="ss-kv-grid">
-              <div>
-                <div className="ss-kv-label">Household ID</div>
-                <div className="ss-kv-value" style={{ fontFamily: 'var(--font-mono)' }}>
-                  {household.household_id}
-                </div>
-              </div>
-              <div>
-                <div className="ss-kv-label">Head Member ID</div>
-                <div className="ss-kv-value" style={{ fontFamily: 'var(--font-mono)' }}>
-                  {household.head_member_id}
-                </div>
-              </div>
-              <div>
-                <div className="ss-kv-label">Assigned ASHA</div>
-                <div className="ss-kv-value">
-                  {household.asha_name} ({household.asha_id})
-                </div>
-              </div>
+          <div className="ss-inner-section">
+            <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+              <strong>Assigned ASHA:</strong> {household.asha_name}
             </div>
+            <TechnicalDetails>
+              <div>Household ID: <code>{household.household_id}</code></div>
+              <div>Head member ID: <code>{household.head_member_id}</code></div>
+              <div>ASHA ID: <code>{household.asha_id}</code></div>
+            </TechnicalDetails>
           </div>
         </div>
       </div>
@@ -137,9 +118,9 @@ export const HouseholdCard: React.FC<HouseholdCardProps> = ({ household, onOpen 
           aria-expanded={expanded}
           aria-controls={detailsId}
           onClick={() => setExpanded((v) => !v)}
-          rightIcon={expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          rightIcon={expanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
         >
-          {expanded ? 'Hide Details' : 'View Details'}
+          {expanded ? t('common.hideDetails') : t('common.viewDetails')}
         </Button>
 
         <Button
@@ -147,9 +128,9 @@ export const HouseholdCard: React.FC<HouseholdCardProps> = ({ household, onOpen 
           size="sm"
           variant="secondary"
           onClick={() => onOpen(household.household_id)}
-          rightIcon={<ChevronRight size={14} />}
+          rightIcon={<ChevronRight size={15} />}
         >
-          Open Household
+          {t('common.openHousehold')}
         </Button>
       </div>
     </Card>

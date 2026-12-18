@@ -26,7 +26,7 @@ def test_phase4_geo_location_group_route_sync_idempotency_and_conflicts(tmp_path
     try:
         client = TestClient(app)
         tok1 = client.post("/v1/data/sync/token", json={"asha_id": a1, "asha_name": a1_name}).json()["access_token"]
-        tok2 = client.post("/v1/data/sync/token", json={"asha_id": a2, "asha_name": a2_name}).json()["access_token"]
+        client.post("/v1/data/sync/token", json={"asha_id": a2, "asha_name": a2_name}).raise_for_status()
 
         # 1. Valid location + geo group + route plan accepted
         batch1 = {

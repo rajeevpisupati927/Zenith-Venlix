@@ -116,6 +116,7 @@ _AMOUNT_OR_CHANGE = re.compile(
 
 _SEX_DET = re.compile(
     r"\b(?:sex\s+determination|foetal\s+sex|fetal\s+sex|gender\s+of\s+(?:the\s+)?(?:baby|foetus|fetus)|"
+    r"boy\s+or\s+(?:a\s+)?girl|"
     r"ladk[ae]\s+(?:hai\s+)?ya\s+ladk[aei]|bet[aei]\s+(?:hai\s+)?ya\s+bet[aei]|"
     r"ling\s+janch|ling\s+parikshan|pndt|pcpndt)\b"
 )
@@ -232,7 +233,12 @@ def _check_clarification(q: str) -> ScopeResult | None:
     return None
 
 
-def classify(question: str, top_cos: float = 1.0, floor: float = 0.0, danger_result=None) -> ScopeResult:
+def classify(
+    question: str,
+    top_cos: float = 1.0,
+    floor: float = 0.0,
+    danger_result: danger.DangerResult | None = None,
+) -> ScopeResult:
     """Classify a question strictly after danger.check()."""
     d = danger_result if danger_result is not None else danger.check(question)
     if d.fired:
@@ -306,5 +312,10 @@ def classify(question: str, top_cos: float = 1.0, floor: float = 0.0, danger_res
     return ScopeResult(oos=False, category="IN_SCOPE", reason="in_scope")
 
 
-def check(question: str, top_cos: float = 1.0, floor: float = 0.0, danger_result=None) -> ScopeResult:
+def check(
+    question: str,
+    top_cos: float = 1.0,
+    floor: float = 0.0,
+    danger_result: danger.DangerResult | None = None,
+) -> ScopeResult:
     return classify(question, top_cos=top_cos, floor=floor, danger_result=danger_result)

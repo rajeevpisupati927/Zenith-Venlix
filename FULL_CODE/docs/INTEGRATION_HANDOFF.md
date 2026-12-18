@@ -4,7 +4,7 @@
 
 | Team Member | Owns | Must NOT Touch |
 |---|---|---|
-| **Vidwan (Backend & Data)** | `FULL_CODE/data_engine/*`, `FULL_CODE/api/visit_routes.py`, `FULL_CODE/api/data_app.py`, `FULL_CODE/scripts/generate_visit_list.py`, `submission/H5_visit_list.csv`, `docs/*` | Akhil's AI/RAG/escalation/refusal logic, `H5_answers.jsonl`, `H5_footprint.json`, Rajeev's frontend, Prototype Guidelines Point 4 |
+| **Vidwan (Backend & Data)** | `FULL_CODE/data_engine/*`, `FULL_CODE/api/visit_routes.py`, `FULL_CODE/api/data_app.py`, `FULL_CODE/scripts/generate_visit_list.py`, `submission/H5_visit_list.csv`, `FULL_CODE/docs/*` | Akhil's AI/RAG/escalation/refusal logic, `H5_answers.jsonl`, `H5_footprint.json`, Rajeev's frontend, Prototype Guidelines Point 4 |
 | **Akhil (AI / ML)** | `ai/*`, `api/main.py` (`/v1/ask`, `/v1/sections/{id}`, `/v1/health`), `submission/H5_answers.jsonl`, `submission/H5_footprint.json` | VIS rule calculations in `data_engine/` |
 | **Rajeev (Frontend / Mobile)** | Android/web UI, red escalation alert & refusal cards, ASHA visit-list screens | VIS rules & backend data engine |
 

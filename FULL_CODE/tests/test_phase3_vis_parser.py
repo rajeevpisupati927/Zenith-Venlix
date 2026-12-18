@@ -18,7 +18,13 @@ from data_engine.vis_parser import (
     save_structured_vis_outputs,
 )
 
+_SKIP_NO_VIS = pytest.mark.skipif(
+    not VIS_PROTOCOL_PATH.is_file(),
+    reason=f"Requires local VIS protocol file not tracked in git: {VIS_PROTOCOL_PATH}",
+)
 
+
+@_SKIP_NO_VIS
 def test_parse_real_vis_protocol_tables_and_metadata():
     before_hash = hashlib.sha256(VIS_PROTOCOL_PATH.read_bytes()).hexdigest()
     spec = parse_vis_protocol(strict=True)
@@ -88,6 +94,7 @@ def test_parse_real_vis_protocol_tables_and_metadata():
     assert hashlib.sha256(VIS_PROTOCOL_PATH.read_bytes()).hexdigest() == before_hash
 
 
+@_SKIP_NO_VIS
 def test_structured_export_and_audit_report(tmp_path):
     spec = parse_vis_protocol(strict=True)
     json_p, md_p = save_structured_vis_outputs(spec, tmp_path)
@@ -100,6 +107,7 @@ def test_structured_export_and_audit_report(tmp_path):
     assert md_p.read_text(encoding="utf-8") == report_txt
 
 
+@_SKIP_NO_VIS
 def test_detects_missing_section_and_duplicate_section_id():
     raw = VIS_PROTOCOL_PATH.read_text(encoding="utf-8")
     missing_sec = raw.replace("### VIS-4.1 HBNC visit days", "### VIS-9.9 Unknown")
@@ -113,6 +121,7 @@ def test_detects_missing_section_and_duplicate_section_id():
     assert any(i.code == "DUPLICATE_SECTION_ID" and i.section_id == "VIS-2.1" for i in spec_dup.issues)
 
 
+@_SKIP_NO_VIS
 def test_detects_invalid_date_and_reference_date_mismatch():
     raw = VIS_PROTOCOL_PATH.read_text(encoding="utf-8")
     bad_date = raw.replace("2026-10-26", "2026-02-30", 1)
@@ -124,6 +133,7 @@ def test_detects_invalid_date_and_reference_date_mismatch():
     assert any(i.code == "REFERENCE_DATE_MISMATCH" for i in spec_wrong.issues)
 
 
+@_SKIP_NO_VIS
 def test_detects_duplicate_rule_missing_field_and_unsupported_values():
     raw = VIS_PROTOCOL_PATH.read_text(encoding="utf-8")
 

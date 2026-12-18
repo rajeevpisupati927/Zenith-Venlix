@@ -1,8 +1,10 @@
+from __future__ import annotations
+
 import re
 import unicodedata
 
 
-def fold(text):
+def fold(text: str) -> str:
     t = unicodedata.normalize("NFKC", text).lower()
     t = re.sub(r"[^\w\s/.ऀ-]", " ", t)      # keep Indic scripts, '/', '.'
     t = re.sub(
@@ -14,7 +16,7 @@ def fold(text):
     return re.sub(r"\s+", " ", t).strip()
 
 
-def tokens(text):
+def tokens(text: str) -> list[str]:
     return fold(text).split()
 
 

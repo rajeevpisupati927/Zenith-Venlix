@@ -353,7 +353,7 @@ def localize_reply(result: Dict[str, Any], lang: Lang) -> Tuple[str, Dict[str, A
         }
         return templates[lang], meta
 
-    # 5. In-scope protocol answer: return verified localized summary cleanly (full English remains in metadata)
+    # 5. In-scope protocol answer: return AI-assisted localized summary cleanly (pending native-speaker and clinician review; full English remains in metadata)
     if sec_summary:
         parts = [sec_summary]
         for extra_id in cited[1:]:

@@ -1,4 +1,4 @@
-# Offline Integration Handoff (`docs/OFFLINE_INTEGRATION_HANDOFF.md`)
+# Offline Integration Handoff (`FULL_CODE/docs/OFFLINE_INTEGRATION_HANDOFF.md`)
 
 This document captures the phone-only offline integration boundary between **Vidwan**, **Rajeev**, and **Akhil**.
 

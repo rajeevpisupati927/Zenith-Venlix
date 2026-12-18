@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from ai import danger, danger_rules, scope
-from ai.answer import INSUFFICIENT_FALLBACK, SEC_ID_RE, Answerer, clean_md, extractive
+from ai.answer import INSUFFICIENT_FALLBACK, SEC_ID_RE, AnswerOutput, Answerer, clean_md, extractive
 from ai.embedder import E5Onnx
 from ai.retrieve import RetrievalResult, Retriever
 from config import EMB_DIR, INDEX, LLM_PATH, MAX_CITATIONS, REFERRAL_FACILITY
@@ -92,7 +92,7 @@ class Assistant:
         answerer: Any = None,
         require_human_approval: bool = False,
         index_dir: Path | str = INDEX,
-    ):
+    ) -> None:
         if require_human_approval:
             require_approval()
         self.cos_floor = float(cos_floor)
@@ -181,7 +181,7 @@ class Assistant:
             return False, "no_lexical_evidence"
         return True, "ok"
 
-    def _validate_output(self, out, hits: list[RetrievalResult]) -> tuple[bool, str]:
+    def _validate_output(self, out: AnswerOutput, hits: list[RetrievalResult]) -> tuple[bool, str]:
         if out.insufficient:
             return False, "answerer_insufficient"
         text = (out.text or "").strip()

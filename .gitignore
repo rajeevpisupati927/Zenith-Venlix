@@ -1,5 +1,6 @@
 # Synthetic hackathon data, offline generated data packages, and downloaded models must never be committed
-/data/
+data/
+!FULL_CODE/frontend/src/services/data/
 FULL_CODE/frontend/public/offline/
 models/
 .env

@@ -9,6 +9,7 @@ Android APK's independent on-device AI runtime (SwasthyaAiPlugin / SwasthyaAiEng
 from __future__ import annotations
 
 import os
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -38,7 +39,7 @@ def _allowed_origins() -> list[str]:
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI):
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     if os.getenv("H5_LAZY_LOAD", "0") != "1":
         get_assistant()
     yield

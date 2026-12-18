@@ -1,4 +1,4 @@
-# Offline Data, SQLite, Auth & AI Contract (`docs/OFFLINE_DATA_CONTRACT.md`)
+# Offline Data, SQLite, Auth & AI Contract (`FULL_CODE/docs/OFFLINE_DATA_CONTRACT.md`)
 
 **Applies to:** `FULL_CODE/frontend/src/storage/`, `FULL_CODE/frontend/src/services/`, and `FULL_CODE/scripts/build_offline_package.py`.
 

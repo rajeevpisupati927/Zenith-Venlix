@@ -1,7 +1,9 @@
 """End-to-end 6-gate safety pipeline tests (Prompt 4)."""
 import json
+from pathlib import Path
 import sys
-from config import INDEX
+import pytest
+from config import EMB_DIR, EMB_ONNX_FILE, INDEX, TOKENIZER_FILE
 from ai.answer import AnswerOutput, Answerer
 from ai.pipeline import Assistant
 from ai.retrieve import RetrievalResult
@@ -132,9 +134,13 @@ def test_gate3_to_gate6_in_scope_evidence_and_output_validation():
 
 
 def test_real_retriever_end_to_end_safety_and_citations():
-    from config import EMB_DIR
     from ai.embedder import E5Onnx
     from ai.retrieve import Retriever
+
+    required = (EMB_DIR / EMB_ONNX_FILE, Path(TOKENIZER_FILE))
+    missing = [str(p) for p in required if not p.is_file()]
+    if missing:
+        pytest.skip(f"Requires local E5 ONNX model resources not tracked in git: {', '.join(missing)}")
 
     ret = Retriever(E5Onnx(EMB_DIR))
     bot = Assistant(use_llm=False, cos_floor=0.80, retriever=ret)

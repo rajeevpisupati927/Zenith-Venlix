@@ -5,10 +5,13 @@ Usage (from FULL_CODE/, with .venv active):
     python -m scripts.check_env --no-llm   # skip loading the LLM
 Exit code 0 = everything required is present and loads; 1 = something is missing.
 """
+from __future__ import annotations
+
 import platform
 import sys
 import time
 from importlib import metadata
+from pathlib import Path
 
 from config import ROOT, DATA, LLM_PATH, EMB_DIR, EMB_ONNX_FILE, TOKENIZER_FILE
 
@@ -21,14 +24,14 @@ MUST_NOT_BE_NEEDED = ["torch", "transformers", "sentence-transformers", "optimum
 problems = []
 
 
-def version(pkg):
+def version(pkg: str) -> str | None:
     try:
         return metadata.version(pkg)
     except metadata.PackageNotFoundError:
         return None
 
 
-def mb(path):
+def mb(path: Path) -> float:
     return path.stat().st_size / 2**20
 
 

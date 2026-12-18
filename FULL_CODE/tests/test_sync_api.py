@@ -2,16 +2,124 @@
 
 from __future__ import annotations
 
+from datetime import date
+from types import SimpleNamespace
+
+import pandas as pd
 from fastapi.testclient import TestClient
 
 from api import visit_routes
 from api.data_app import create_app
 from api.sync_store import ServerSyncStore
+from data_engine.rules import VisitItem
 from data_engine.service import VisitDataService
 
 
+def _sync_member_row(**overrides) -> dict:
+    row = {
+        "member_id": "M-SYNC-1",
+        "name": "Sync Member 1",
+        "relation": "head",
+        "sex": "F",
+        "dob_date": date(1996, 5, 10),
+        "household_id": "HH-SYNC-1",
+        "house_no": "101",
+        "village": "Amrapur",
+        "asha_id": "ASHA-SYN1",
+        "asha_name": "Sync Asha 1",
+        "head_member_id": "M-SYNC-1",
+        "head_name": "Sync Member 1",
+        "pregnant_clean": "",
+        "lmp_date_parsed": None,
+        "edd_date_parsed": None,
+        "anc_visit_dates_clean": [],
+        "last_anc_bp_parsed": None,
+        "last_hb_gdl_clean": None,
+        "td_booster_eligible_clean": "",
+        "td_doses_clean": {},
+        "place_of_delivery_clean": "",
+        "birth_weight_kg_clean": None,
+        "hbnc_visits_done_clean": [],
+        "child_vaccines_clean": {},
+        "last_muac_cm_clean": None,
+        "last_muac_date_parsed": None,
+        "bilateral_pitting_oedema_clean": "",
+        "ncd_condition_clean": "",
+        "last_bp_check_date_parsed": None,
+        "last_bp_reading_parsed": None,
+        "last_sugar_check_date_parsed": None,
+        "last_rbs_mg_dl_clean": None,
+    }
+    row.update(overrides)
+    return row
+
+
 def _pick_asha_fixtures():
-    svc = VisitDataService()
+    reg = pd.DataFrame(
+        [
+            _sync_member_row(
+                member_id="M-SYNC-1",
+                name="Sync Member 1",
+                pregnant_clean="Y",
+                household_id="HH-SYNC-1",
+                house_no="101",
+                village="Amrapur",
+                asha_id="ASHA-SYN1",
+                asha_name="Sync Asha 1",
+                head_member_id="M-SYNC-1",
+                head_name="Sync Member 1",
+            ),
+            _sync_member_row(
+                member_id="M-SYNC-2",
+                name="Sync Member 2",
+                sex="M",
+                ncd_condition_clean="HTN",
+                household_id="HH-SYNC-2",
+                house_no="201",
+                village="Belwadi Tola",
+                asha_id="ASHA-SYN2",
+                asha_name="Sync Asha 2",
+                head_member_id="M-SYNC-2",
+                head_name="Sync Member 2",
+            ),
+        ]
+    )
+    items = [
+        VisitItem(
+            member_id="M-SYNC-1",
+            due_item="ANC-3",
+            priority=2,
+            status="due_today",
+            due_date=date(2026, 10, 26),
+            rule_id="VIS-2.1",
+            source_section="VIS-2.1",
+            is_high_risk=False,
+            household_id="HH-SYNC-1",
+            village="Amrapur",
+            asha_id="ASHA-SYN1",
+        ),
+        VisitItem(
+            member_id="M-SYNC-2",
+            due_item="BP-followup",
+            priority=2,
+            status="overdue",
+            due_date=date(2026, 10, 20),
+            rule_id="VIS-5.3",
+            source_section="VIS-5.3",
+            is_high_risk=False,
+            household_id="HH-SYNC-2",
+            village="Belwadi Tola",
+            asha_id="ASHA-SYN2",
+        ),
+    ]
+    debug_df = pd.DataFrame([item.to_debug_dict() for item in items])
+    svc = VisitDataService(
+        pipeline_result=SimpleNamespace(
+            enriched_register=reg,
+            visit_items=items,
+            debug_df=debug_df,
+        )
+    )
     ashas = svc.list_ashas()
     a1 = ashas[0]["asha_id"]
     a1_name = ashas[0]["asha_name"]

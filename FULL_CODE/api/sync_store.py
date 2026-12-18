@@ -16,7 +16,7 @@ import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from config import FULL_CODE_DIR
 from data_engine.service import ResourceNotFoundError, VisitDataService
@@ -338,7 +338,7 @@ class ServerSyncStore:
         self,
         conn: sqlite3.Connection,
         svc: VisitDataService,
-        get_asha_visit_keys,
+        get_asha_visit_keys: Callable[[], Dict[str, Dict[str, Any]]],
         asha_id: str,
         op_id: str,
         entity_key: str,

@@ -7,7 +7,7 @@ import sys
 from ai.pipeline import Assistant
 
 
-def main():
+def main() -> int:
     args = sys.argv[1:]
     use_llm = "--no-llm" not in args
     questions = [a for a in args if a != "--no-llm"]

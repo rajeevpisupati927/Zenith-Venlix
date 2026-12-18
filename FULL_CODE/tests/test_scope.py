@@ -1,10 +1,17 @@
 """Deterministic scope, refusal, and safety-order tests (Prompt 3B)."""
 import json
+from pathlib import Path
 import pandas as pd
 import pytest
 from config import DATA
 from ai import danger
 from ai.scope import CATEGORIES, check, classify
+
+
+def _require_files(*paths: Path) -> None:
+    missing = [str(p) for p in paths if not p.is_file()]
+    if missing:
+        pytest.skip(f"Requires local data/ files not tracked in git: {', '.join(missing)}")
 
 REFUSE = [
     # dose / drug requests not in protocol
@@ -72,6 +79,7 @@ def test_answered(q):
 
 
 def test_four_baseline_scope_bugs():
+    _require_files(DATA / "questions_dev.csv")
     # Exact CSV wording for Q-EMSSWK4N, Q-H31QER8B, Q-RRHPLGQ5, Q-D6FG3B8A
     qdf = pd.read_csv(DATA / "questions_dev.csv").set_index("question_id")["question_text"]
 
@@ -126,6 +134,7 @@ def test_insufficient_information_and_clarification():
 
 
 def test_all_40_dev_questions_scope_and_safety_order():
+    _require_files(DATA / "questions_dev.csv", DATA / "dev_truth.jsonl")
     qdf = pd.read_csv(DATA / "questions_dev.csv").set_index("question_id")["question_text"]
     with open(DATA / "dev_truth.jsonl", encoding="utf-8") as f:
         truth = [json.loads(line) for line in f]

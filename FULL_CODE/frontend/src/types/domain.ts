@@ -1,6 +1,6 @@
 /* ==========================================================================
    Domain & API Contract Types for Swasthya Saathi
-   Matches FULL_CODE/api/visit_routes.py & docs/API_CONTRACT.md exactly.
+   Matches FULL_CODE/api/visit_routes.py & FULL_CODE/docs/API_CONTRACT.md exactly.
    ========================================================================== */
 
 export type DataSourceMode = 'offline_sqlite' | 'dev_mock' | 'live_api';

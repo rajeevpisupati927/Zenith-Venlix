@@ -70,14 +70,6 @@ Zenith-Venlix/
 ├── sample_submission/                # Format examples
 ├── data/                             # Local-only synthetic pack CSVs & protocols (git-ignored)
 ├── models/                           # Local-only downloaded GGUF & ONNX models (git-ignored)
-├── docs/
-│   ├── DATA_PIPELINE.md              # Phases 1–5 data engineering architecture
-│   ├── API_CONTRACT.md               # Locked CSV contract + /v1/data/* contract
-│   └── INTEGRATION_HANDOFF.md        # Ownership boundaries & integration notes
-├── FRONTEND_INTEGRATION_HANDOFF.md   # Frontend architecture & API adapter guide
-│   └── FULL_CODE/
-│       └── notebooks/
-│           └── 01_eda_and_vis_profiling.ipynb # Optional EDA & mismatch inspection notebook
 ├── submission/
 │   ├── H5_answers.jsonl              # 200 validated test answers (AI module)
 │   ├── H5_visit_list.csv             # 346 prioritized due rows (Data module)
@@ -91,8 +83,11 @@ Zenith-Venlix/
     ├── ai/                           # Offline RAG, deterministic safety & rules modules
     ├── data_engine/                  # Deterministic VIS data cleaning & visit-list engine
     ├── api/                          # FastAPI AI service (main.py) & Data service (data_app.py)
-    ├── frontend/                     # React 19 + TypeScript + Vite 8 application
+    ├── frontend/                     # React 19 + TypeScript + Vite 8 + Capacitor Android app
+    ├── gateway/                      # Optional offline GSM emergency gateway module
     ├── index/                        # Prebuilt FAISS + sections metadata (107 leaf sections)
+    ├── notebooks/                    # 01_eda_and_vis_profiling.ipynb (EDA & VIS profiling)
+    ├── docs/                         # Architecture, API, integration, and audit/release docs
     ├── notes/                        # Source-traceable rule tables, dev logs & sync audits
     ├── scripts/                      # CLI utilities for checks, eval, API export & submission
     └── tests/                        # Unit, source-quote, gate, API & visit-list tests
@@ -454,7 +449,13 @@ Measured over all `200` test questions in `data/questions_test.csv` via `python 
 
 *Timing note:* `submission/H5_footprint.json` reports **`3713.88 ms`** median CPU latency across the 200 test questions using `model_int8.onnx` (`peak_wset = 1110.0 MB`, `model_size_mb = 597.6`), and live dev evaluation (`40` questions) scored **`0.995588`** (`1.0` escalation recall, `0.0` false escalation rate).
 
-### Measured Android Physical-Device Footprint (Previously Recorded on Motorola Moto G64 5G, `11.35 GiB` RAM, Android 15)
+### Measured Android Physical-Device Footprint
+
+- **Latest Verified Device (OnePlus `CPH2491`, Android 16, `arm64-v8a`, Airplane Mode):**
+  - Cold app launch: **`1736 ms`** (`1519 ms` in Airplane Mode); warm launch: **`102 ms`**.
+  - Memory (`dumpsys meminfo`): **`556,509 KB` (`543.5 MiB`)** pre-AI PSS; **`1,297,340 KB` (`1.24 GiB`)** post-AI PSS (`1,526,732 KB` / `1.46 GiB` RSS) with `Qwen2.5-0.5B` + `E5` loaded.
+  - Offline AI latencies: **`7 ms`** pre-LLM danger escalation (`ESC-2.1`), **`17 ms`** out-of-scope refusal (`SCP-1.2`), **`9143 ms`** full grounded protocol answer (`ANC-1.2`).
+- **Earlier Baseline Device (Motorola Moto G64 5G, `11.35 GiB` RAM, Android 15):**
 
 | Metric | Previously Recorded Hardware Value (`org.chandrapuri.swasthyasaathi` Debug APK) |
 | --- | --- |
@@ -536,11 +537,12 @@ The Android application (`org.chandrapuri.swasthyasaathi`, display name **MedShi
 | **Phase 3: Offline Multilingual Document OCR** | Private internal document capture/selection + bundled offline OCR (`ML Kit` Latin for English, `ML Kit` Devanagari for Hindi, `Tesseract 4` `tel.traineddata` for Telugu) + human-verification gate (`UNVERIFIED` -> `CONFIRMED` / `CORRECTED` / `REJECTED`) -> verified-only follow-up creation | Original images never overwritten; base `member` register columns are never auto-mutated from OCR. |
 | **Phase 4–5: Geographic Household Planning** | Offline device GNSS capture + accuracy/timestamp, authorized manual coordinate correction, `LOCATION_MISSING` tracking, offline spatial SVG canvas map with zoom/pan/filters, Haversine clustering, priority-safe routes (`P1 -> P2 -> P3 -> No Due`), manual stop reordering, live member/task rollups | Computes straight-line WGS84 distance only (`not road distance`); no online map tiles or external routing calls. |
 | **Offline Sync & Device Auth** | `PBKDF2-SHA256` (`100,000` iterations, random 16-byte salt) offline ASHA authentication + idempotent sync queue (`/v1/data/sync/batch`, `POST` with `X-Sync-Token` / `Authorization: Bearer`) | `network_security_config.xml` disables global cleartext HTTP (`cleartextTrafficPermitted="false"`), allowing HTTP only for explicit local/mDNS development hosts; untrusted public HTTP URLs are rejected client-side. |
+| **Medicine Reference, Low Risk & Floating Ask AI** | `Maps` in bottom nav (`Overview`, `Houses`, `Maps`, `Alerts`, `More`), `Medicine` in `More` (6 daily-life illnesses with Adult + Child dosages, inline expand, English/Hinglish/Hindi), static protocol-backed `Low Risk` section (`6` `ANS` dev cases), and floating `Ask AI` launcher directly above `More` | 100% offline with zero LLM calls for static Medicine/Low Risk cards; `Ask AI` opens `/asha/assistant` and hides on keyboard open or inside chat. |
 
 ### Security, Governance & Release Caveats
 1. **Unencrypted Local SQLite (`no-encryption`):** Device SQLite storage relies on Android OS app-private sandboxing (`/data/data/org.chandrapuri.swasthyasaathi`) without SQLCipher database encryption. `AndroidManifest.xml` sets `android:allowBackup="false"` and `proguard-rules.pro` defines `@CapacitorPlugin`/`@PluginMethod`/JNI keep rules; external release keystore signing (`signingConfig`) must still be configured outside Git prior to public Play/production distribution.
 2. **Clinical Governance:** `FULL_CODE/rules_bundle.json` and `VIS` priority metadata remain **`UNAPPROVED_DRAFT`** (`APPROVED_BY = ""`, `APPROVED_ON = ""`). No automated rule output substitutes for ANM / Medical Officer judgement.
-3. **Frontend & Python Verification Suites:** Run `npx tsc --noEmit`, `npx vitest run` (`20` files / `78` tests), `npm run build` in `FULL_CODE/frontend/`, `.\gradlew.bat :app:testDebugUnitTest`, and `python -m pytest tests/ -q` (`500` tests) in `FULL_CODE/`. To reproduce the official HC-05 dev score (`0.9956`, `ESCALATION GATE: PASS`), run `python evaluate.py --submission submission_dev --truth data/dev_truth.jsonl` at the repository root.
+3. **Frontend & Python Verification Suites:** Run `npx tsc --noEmit`, `npx vitest run` (`22` files / `84` tests), `npm run build` in `FULL_CODE/frontend/`, `.\gradlew.bat :app:testDebugUnitTest`, and `python -m pytest tests/ -q` (`500` tests) in `FULL_CODE/`. To reproduce the official HC-05 dev score (`0.9956`, `ESCALATION GATE: PASS`), run `python evaluate.py --submission submission_dev --truth data/dev_truth.jsonl` at the repository root.
 
 ---
 

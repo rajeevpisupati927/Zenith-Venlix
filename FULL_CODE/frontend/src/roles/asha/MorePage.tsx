@@ -1,5 +1,5 @@
 import React from 'react';
-import { ClipboardList, MapPinned, Palette, RefreshCw, User } from 'lucide-react';
+import { MapPinned, Palette, RefreshCw, User } from 'lucide-react';
 import { useSyncStatus } from '../../hooks/useSyncStatus';
 import { t } from '../../i18n/strings';
 import { Card, ListRow, SectionHeader, StatusChip, ThemeToggle } from '../../components/common';
@@ -25,13 +25,6 @@ export const MorePage: React.FC = () => {
       <SectionHeader title={t('more.title')} />
 
       <Card padding={0} className="ss-list-card">
-        <ListRow
-          to="/asha/visits"
-          leading={<ClipboardList size={20} strokeWidth={1.75} />}
-          title={t('more.allVisitsTitle')}
-          subtitle={t('more.allVisitsSubtitle')}
-          showChevron
-        />
         <ListRow
           to="/asha/field-maps"
           leading={<MapPinned size={20} strokeWidth={1.75} />}

@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import faiss
 import numpy as np
@@ -16,6 +17,9 @@ from rank_bm25 import BM25Okapi
 from ai.glossary import expand
 from ai.normalize import STOPWORDS as _STOPWORDS, bm_tokens as _bm_tokens
 from config import INDEX
+
+if TYPE_CHECKING:
+    from ai.embedder import E5Onnx
 
 
 @dataclass
@@ -31,7 +35,7 @@ class RetrievalResult:
 
 
 class Retriever:
-    def __init__(self, embedder, index_dir: Path | str = INDEX):
+    def __init__(self, embedder: E5Onnx, index_dir: Path | str = INDEX) -> None:
         if embedder is None:
             raise ValueError("embedder must not be None")
         idx_dir = Path(index_dir)

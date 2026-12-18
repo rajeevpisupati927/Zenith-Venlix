@@ -1,5 +1,9 @@
+from __future__ import annotations
+
 import re
 from dataclasses import dataclass, field
+from typing import Any
+
 from ai.normalize import fold
 from ai.danger_rules import RULES, THRESHOLDS, NEGATIONS, CLAUSE_BREAKS, CONTEXT
 
@@ -15,7 +19,7 @@ NEEDS = {"bp_high": ["bp_sys", "bp_dia"], "fever_high": ["temp_f", "temp_c"],
 URGENCY_ORDER = {"SAME_DAY_MO": 1, "IMMEDIATE_108": 2}
 
 
-def validate_rules(rules=RULES):
+def validate_rules(rules: list[dict[str, Any]] = RULES) -> None:
     for r in rules:
         for key in ("id", "source_doc", "quote", "sign", "who", "groups", "negation_ok", "numeric", "urgency"):
             if key not in r:
@@ -31,7 +35,7 @@ def validate_rules(rules=RULES):
 validate_rules()
 
 
-def T(key):
+def T(key: str) -> int | float:
     """Threshold value; every threshold carries its leaf and quote (see danger_rules.py)."""
     return THRESHOLDS[key]["value"]
 
@@ -106,7 +110,7 @@ _LABOUR_KW = re.compile(
 _TERM_PHRASE = re.compile(r"\b(?:full[-\s]+term|at\s+term)\b")
 
 
-def _split_ob_hours(low):
+def _split_ob_hours(low: str) -> tuple[list[float], list[float]]:
     r_spans = [(m.start(), m.end()) for m in _RUPTURE_KW.finditer(low)]
     l_spans = [(m.start(), m.end()) for m in _LABOUR_KW.finditer(low)]
     rupture_hours, labour_hours = [], []
@@ -122,7 +126,7 @@ def _split_ob_hours(low):
     return labour_hours, rupture_hours
 
 
-def _is_under_6m(low):
+def _is_under_6m(low: str) -> bool:
     if _UNDER_6M_PHRASE.search(low):
         return True
     months = [_WORD_NUMS[m] if m in _WORD_NUMS else float(m) for m in _MONTH_VAL.findall(low)]
@@ -171,7 +175,7 @@ class DangerResult:
     negated: list = field(default_factory=list)   # (rule_id, word) seen but denied
 
 
-def numbers(raw):
+def numbers(raw: str) -> dict[str, Any]:
     low = raw.lower()
     labour_hours, rupture_hours = _split_ob_hours(low)
     return {"bp": [(int(a), int(b)) for a, b in NUM["bp"].findall(low)],
@@ -209,16 +213,22 @@ def numbers(raw):
             "high_sugar": bool(_HIGH_SUGAR.search(low))}
 
 
-def find(text, term):
+def find(text: str, term: str) -> re.Match[str] | None:
     return re.search(rf"(?<!\w){re.escape(fold(term))}(?!\w)", text)
 
 
-def negated(clause, m, window=3):
+def negated(clause: str, m: re.Match[str], window: int = 3) -> bool:
     words = clause[:m.start()].split()[-window:] + clause[m.end():].split()[:window]
     return any(w in NEG for w in words)
 
 
-def _match_group(group, cl, default_neg_ok, rid, res):
+def _match_group(
+    group: list[str] | dict[str, list[str]],
+    cl: list[str],
+    default_neg_ok: bool,
+    rid: str,
+    res: DangerResult,
+) -> str | None:
     """Match one rule group against clauses.
     A group may be a list of terms (using default_neg_ok) or a dict with
     'pos' (negation_ok=False) and/or 'neg' (negation_ok=True) term lists."""

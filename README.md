@@ -65,18 +65,11 @@ Zenith-Venlix/
 ├── PACK_README.md                    # Original hackathon problem pack README (preserved)
 ├── README.md                         # Project documentation (this file)
 ├── evaluate.py                       # Official hackathon scorer
-├── MODELS.md / download_models.py    # Model catalog and offline caching script
+├── download_models.py                # Offline model caching script (see FULL_CODE/docs/MODELS.md)
 ├── baseline/                         # Reference baseline starter
 ├── sample_submission/                # Format examples
 ├── data/                             # Local-only synthetic pack CSVs & protocols (git-ignored)
 ├── models/                           # Local-only downloaded GGUF & ONNX models (git-ignored)
-├── docs/
-│   ├── DATA_PIPELINE.md              # Phases 1–5 data engineering architecture
-│   ├── API_CONTRACT.md               # Locked CSV contract + /v1/data/* contract
-│   └── INTEGRATION_HANDOFF.md        # Ownership boundaries & integration notes
-├── FRONTEND_INTEGRATION_HANDOFF.md   # Frontend architecture & API adapter guide
-├── notebooks/
-│   └── 01_eda_and_vis_profiling.ipynb # Optional EDA & mismatch inspection notebook
 ├── submission/
 │   ├── H5_answers.jsonl              # 200 validated test answers (AI module)
 │   ├── H5_visit_list.csv             # 346 prioritized due rows (Data module)
@@ -90,8 +83,10 @@ Zenith-Venlix/
     ├── ai/                           # Offline RAG, deterministic safety & rules modules
     ├── data_engine/                  # Deterministic VIS data cleaning & visit-list engine
     ├── api/                          # FastAPI AI service (main.py + ai_routes.py; ai_app.py wrapper) & Data service (data_app.py)
+    ├── docs/                         # Model catalog, data pipeline, API contract, offline architecture, frontend handoff, Telugu benchmark & UI reports
     ├── frontend/                     # React 19 + TypeScript + Vite 8 application
     ├── index/                        # Prebuilt FAISS + sections metadata (107 leaf sections)
+    ├── notebooks/                    # Optional EDA & VIS profiling notebook (01_eda_and_vis_profiling.ipynb)
     ├── notes/                        # Source-traceable rule tables, dev logs & sync audits
     ├── scripts/                      # CLI utilities for checks, eval, API export & submission
     └── tests/                        # Unit, source-quote, gate, API & visit-list tests
@@ -103,9 +98,9 @@ Zenith-Venlix/
 
 | Team Member | Owned Areas | Scope & Deliverables |
 | --- | --- | --- |
-| **Vidwan** | Backend & Data Engineering | `FULL_CODE/data_engine/*`, `FULL_CODE/api/visit_routes.py`, `FULL_CODE/api/data_app.py`, `FULL_CODE/scripts/generate_visit_list.py`, `FULL_CODE/scripts/validate_phase5.py`, `docs/*`, and `submission/H5_visit_list.csv` (`346` data rows; isolated `visit_list_score = 1.0000`). |
+| **Vidwan** | Backend & Data Engineering | `FULL_CODE/data_engine/*`, `FULL_CODE/api/visit_routes.py`, `FULL_CODE/api/data_app.py`, `FULL_CODE/scripts/generate_visit_list.py`, `FULL_CODE/scripts/validate_phase5.py`, `FULL_CODE/docs/*`, and `submission/H5_visit_list.csv` (`346` data rows; isolated `visit_list_score = 1.0000`). |
 | **Akhil** | AI / ML, RAG & Safety | `FULL_CODE/ai/*`, `FULL_CODE/api/main.py`, `FULL_CODE/api/ai_routes.py`, `FULL_CODE/api/ai_app.py` (compat wrapper), `FULL_CODE/api/multilingual*.py`, `FULL_CODE/api/openapi.json`, AI scripts/tests, `FULL_CODE/index/*`, `FULL_CODE/rules_bundle.json`, `FULL_CODE/footprint_details.json`, `submission/H5_answers.jsonl`, and `submission/H5_footprint.json`. |
-| **Rajeev** | Frontend | `FULL_CODE/frontend/*` and `FRONTEND_INTEGRATION_HANDOFF.md` — React/TypeScript ASHA worker dashboard, AI chat UI, escalation alert & refusal cards, and HTTP service adapters. |
+| **Rajeev** | Frontend | `FULL_CODE/frontend/*` and `FULL_CODE/docs/FRONTEND_INTEGRATION_HANDOFF.md` — React/TypeScript ASHA worker dashboard, AI chat UI, escalation alert & refusal cards, and HTTP service adapters. |
 
 ---
 
@@ -201,7 +196,7 @@ Only `visit_list_f1`, `visit_priority_accuracy`, and `visit_list_score` (`1.0000
 
 ## 9. Frontend and API Integration
 
-The AI service and Data service run as two clean, collision-free localhost FastAPI apps matching [FRONTEND_INTEGRATION_HANDOFF.md](FRONTEND_INTEGRATION_HANDOFF.md) and [docs/API_CONTRACT.md](docs/API_CONTRACT.md):
+The AI service and Data service run as two clean, collision-free localhost FastAPI apps matching [FULL_CODE/docs/FRONTEND_INTEGRATION_HANDOFF.md](FULL_CODE/docs/FRONTEND_INTEGRATION_HANDOFF.md) and [FULL_CODE/docs/API_CONTRACT.md](FULL_CODE/docs/API_CONTRACT.md):
 
 | Service | Entry Point | Bind Address | Key Endpoints |
 | --- | --- | --- | --- |
@@ -460,7 +455,7 @@ Measured over all `200` test questions in `data/questions_test.csv` via `python 
 - **Clinician-assisting only:** Swasthya Saathi is a reference assistant built strictly for simplified synthetic protocols and does **not** diagnose conditions, prescribe medications, replace ANM/Medical Officer clinical judgement, or support real-world clinical deployment.
 - **Synthetic & simplified data:** All households, ASHAs, test questions, and protocol documents are simplified synthetic hackathon artifacts (`2026-10-26` fixed clock).
 - **Draft clinical approval status:** `FULL_CODE/rules_bundle.json` is **`UNAPPROVED_DRAFT`**, and `APPROVED_BY` / `APPROVED_ON` remain blank (`""`) in `FULL_CODE/ai/danger_rules.py` and `FULL_CODE/ai/scope.py` pending review and signature by an authorized clinician.
-- **UI & backend persistence limits (from [FRONTEND_INTEGRATION_HANDOFF.md](FRONTEND_INTEGRATION_HANDOFF.md)):** Authentication and write endpoints (marking visits completed, persisting alert acknowledgements) are not implemented; Data/AI endpoints are read-only / stateless.
+- **UI & backend persistence limits (from [FULL_CODE/docs/FRONTEND_INTEGRATION_HANDOFF.md](FULL_CODE/docs/FRONTEND_INTEGRATION_HANDOFF.md)):** Authentication and write endpoints (marking visits completed, persisting alert acknowledgements) are not implemented; Data/AI endpoints are read-only / stateless.
 - **Model disk footprint:** E5 embeddings currently run in float32 (`448.43 MiB`), making total model disk size `933.4 MB`.
 
 ---

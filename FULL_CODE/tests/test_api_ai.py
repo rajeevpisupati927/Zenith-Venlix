@@ -12,6 +12,7 @@ from ai.retrieve import RetrievalResult
 from api import main as api_main
 from api.main import NOTICE, _allowed_origins, app, get_assistant
 from config import INDEX, ROOT
+import scripts.export_openapi as export_openapi_mod
 from scripts.export_openapi import main as export_openapi_main
 
 SECTIONS = {s["id"]: s for s in json.loads((INDEX / "sections.json").read_text(encoding="utf-8"))}
@@ -196,7 +197,7 @@ def test_sections_endpoint_compatible_fields_and_404(monkeypatch):
         app.dependency_overrides.clear()
 
 
-def test_lifecycle_shared_assistant_lazy_mode_and_openapi_export(monkeypatch):
+def test_lifecycle_shared_assistant_lazy_mode_and_openapi_export(tmp_path, monkeypatch):
     calls = 0
 
     class _SpyAssistant:
@@ -239,9 +240,11 @@ def test_lifecycle_shared_assistant_lazy_mode_and_openapi_export(monkeypatch):
 
     api_main.get_assistant.cache_clear()
 
-    # 3) OpenAPI export succeeds and documents all required routes
+    # 3) OpenAPI export succeeds in isolated tmp_path and documents all required routes
+    (tmp_path / "FULL_CODE" / "api").mkdir(parents=True)
+    monkeypatch.setattr(export_openapi_mod, "ROOT", tmp_path)
     assert export_openapi_main() == 0
-    spec_path = ROOT / "FULL_CODE" / "api" / "openapi.json"
+    spec_path = tmp_path / "FULL_CODE" / "api" / "openapi.json"
     spec = json.loads(spec_path.read_text(encoding="utf-8"))
     assert "/v1/health" in spec["paths"]
     assert "/v1/ask" in spec["paths"]

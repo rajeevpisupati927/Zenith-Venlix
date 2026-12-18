@@ -40,7 +40,7 @@ GLOSSARY = {
 }
 
 
-def expand(question):
+def expand(question: str) -> str:
     q = question.lower()
     extra = [
         w

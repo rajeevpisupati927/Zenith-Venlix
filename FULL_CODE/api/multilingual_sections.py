@@ -1,4 +1,4 @@
-"""Verified Hinglish, Hindi (Devanagari), Tenglish, and Telugu translations for all 107 ASHA protocol sections.
+"""AI-assisted Hinglish, Hindi (Devanagari), Tenglish, and Telugu translations for all 107 ASHA protocol sections (pending review by native speakers and a clinician).
 
 Preserves every clinical number, threshold, duration, age cut-off, and section ID verbatim
 from FULL_CODE/index/sections.json.

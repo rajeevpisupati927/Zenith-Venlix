@@ -1,4 +1,4 @@
-# Swasthya Saathi — Phone-Only Offline Architecture (`docs/OFFLINE_ARCHITECTURE.md`)
+# Swasthya Saathi — Phone-Only Offline Architecture (`FULL_CODE/docs/OFFLINE_ARCHITECTURE.md`)
 
 **Scope:** Standalone Android Capacitor application for **Chandrapuri Block** (ZENITH '26 · HC-05), operating with no laptop, no internet, no Wi-Fi hotspot, and no FastAPI runtime dependency for data, authentication, or VIS daily visit-list computation.
 

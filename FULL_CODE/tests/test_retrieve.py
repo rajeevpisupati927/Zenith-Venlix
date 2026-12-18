@@ -1,13 +1,21 @@
 """Tests for hybrid BM25 + FAISS retrieval (Prompt 4)."""
 import json
+from pathlib import Path
 import faiss
 import numpy as np
 import pytest
-from config import EMB_DIR, INDEX
+from config import EMB_DIR, EMB_ONNX_FILE, INDEX, TOKENIZER_FILE
 from ai.embedder import E5Onnx
 from ai.retrieve import RetrievalResult, Retriever
 
 SECTIONS = {s["id"]: s for s in json.loads((INDEX / "sections.json").read_text(encoding="utf-8"))}
+
+
+def _require_e5_model() -> None:
+    required = (EMB_DIR / EMB_ONNX_FILE, Path(TOKENIZER_FILE))
+    missing = [str(p) for p in required if not p.is_file()]
+    if missing:
+        pytest.skip(f"Requires local E5 ONNX model resources not tracked in git: {', '.join(missing)}")
 
 
 class _FakeEmbedder:
@@ -19,6 +27,7 @@ class _FakeEmbedder:
 
 
 def test_real_retriever_english_hinglish_hindi_and_exact_ids():
+    _require_e5_model()
     emb = E5Onnx(EMB_DIR)
     ret = Retriever(emb)
 
@@ -44,6 +53,7 @@ def test_real_retriever_english_hinglish_hindi_and_exact_ids():
 
 
 def test_empty_query_and_irrelevant_query():
+    _require_e5_model()
     emb = E5Onnx(EMB_DIR)
     ret = Retriever(emb)
     assert ret.search("") == []
@@ -103,13 +113,16 @@ def test_duplicate_section_id_deduplication(tmp_path):
     assert len(ids) == len(set(ids))
 
 
-def test_four_dev_retrieval_misses_and_word_boundary_glossary():
+def test_word_boundary_glossary():
     from ai.glossary import expand
 
     # Substring guard: "maa" must not match "maayke" or "maana"
     assert "mother" not in expand("maayke chala gaya tha")
     assert "mother" not in expand("overdue maana jaata hai")
 
+
+def test_four_dev_retrieval_misses():
+    _require_e5_model()
     ret = Retriever(E5Onnx(EMB_DIR))
     cases = [
         ("didi, meri ek beneficiary 8 mahine ki pregnant hai, kal jaanch me uska Hb 8.6 aaya hai, koi takleef nahi bata rahi", "ANC-3.1"),

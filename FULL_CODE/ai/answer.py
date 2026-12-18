@@ -147,7 +147,7 @@ class Answerer:
         threads: int = LLM_THREADS,
         llm: Any = None,
         require_llm: bool = False,
-    ):
+    ) -> None:
         self.load_error: str | None = None
         if llm is not None:
             self.llm = llm

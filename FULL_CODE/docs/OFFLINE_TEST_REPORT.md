@@ -1,4 +1,4 @@
-# Offline Parity, SQLite & Build Test Report (`docs/OFFLINE_TEST_REPORT.md`)
+# Offline Parity, SQLite & Build Test Report (`FULL_CODE/docs/OFFLINE_TEST_REPORT.md`)
 
 **Reference Date:** `2026-10-26`  
 **Application ID:** `org.chandrapuri.swasthyasaathi` (`Swasthya Saathi`)

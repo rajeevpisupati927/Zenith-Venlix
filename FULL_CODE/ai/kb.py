@@ -1,4 +1,9 @@
+from __future__ import annotations
+
 import re
+from pathlib import Path
+from typing import Any
+
 from config import DATA
 
 LEAF = re.compile(r"^###\s+([A-Z]+-\d+(?:\.\d+)+)\b[\s:.\-–]*(.*)$")
@@ -8,7 +13,7 @@ ITALIC = re.compile(r"(?<!\*)\*([^*\n]+)\*(?!\*)|_([^_\n]+)_")
 BRACKET = re.compile(r"[\(\[]([^\)\]]{2,60})[\)\]]")
 
 
-def parse_protocols(folder=DATA / "protocols"):
+def parse_protocols(folder: Path = DATA / "protocols") -> list[dict[str, Any]]:
     sections = []
     for path in sorted(folder.glob("*.md")):
         group_id, group_title, cur = None, "", None
@@ -34,7 +39,7 @@ def parse_protocols(folder=DATA / "protocols"):
     return sections
 
 
-def table_to_sentences(text):
+def table_to_sentences(text: str) -> str:
     """Turn Markdown table rows into 'header: value; ...' lines so they embed well."""
     out, header = [], None
     for line in text.splitlines():
@@ -52,7 +57,7 @@ def table_to_sentences(text):
     return "\n".join(out)
 
 
-def index_text(s, expansions=""):
+def index_text(s: dict[str, Any], expansions: str = "") -> str:
     return (f"{s['id']} {s['group_title']} – {s['title']}\n"
             f"{table_to_sentences(s['text'])}\n"
             f"Local terms: {', '.join(s['local_terms'])} {expansions}")

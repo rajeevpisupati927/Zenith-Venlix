@@ -4,6 +4,12 @@ Works with tokenizers 0.x and 1.x, and with ONNX files exported either as plain
 transformers models (output 'last_hidden_state') or as sentence-transformers
 models (outputs 'token_embeddings' / 'sentence_embedding').
 """
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from pathlib import Path
+from typing import Any
+
 import numpy as np
 import onnxruntime as ort
 from tokenizers import Tokenizer
@@ -11,7 +17,7 @@ from tokenizers import Tokenizer
 from config import EMB_DIR, EMB_ONNX_FILE, EMB_THREADS, TOKENIZER_FILE
 
 
-def _make_encoder(tokenizer_file, max_len):
+def _make_encoder(tokenizer_file: Path | str, max_len: int) -> tuple[Callable[[Sequence[str]], list[Any]], int]:
     """Return (encode_batch_function, pad_id) for whichever tokenizers version is installed."""
     tok = Tokenizer.from_file(str(tokenizer_file))
     if hasattr(tok, "enable_truncation"):                     # tokenizers 0.x
@@ -28,8 +34,14 @@ def _make_encoder(tokenizer_file, max_len):
 
 
 class E5Onnx:
-    def __init__(self, folder=EMB_DIR, onnx_file=EMB_ONNX_FILE, tokenizer_file=TOKENIZER_FILE,
-                 max_len=256, threads=EMB_THREADS):
+    def __init__(
+        self,
+        folder: Path = EMB_DIR,
+        onnx_file: str = EMB_ONNX_FILE,
+        tokenizer_file: Path | str = TOKENIZER_FILE,
+        max_len: int = 256,
+        threads: int = EMB_THREADS,
+    ) -> None:
         self._encode, self.pad_id = _make_encoder(tokenizer_file, max_len)
         so = ort.SessionOptions()
         so.intra_op_num_threads = threads
@@ -45,7 +57,7 @@ class E5Onnx:
             self.out_name = next(iter(outputs))
             self.pooled = outputs[self.out_name] == 2
 
-    def encode(self, texts, batch=16):
+    def encode(self, texts: Sequence[str], batch: int = 16) -> np.ndarray:
         out = []
         for i in range(0, len(texts), batch):
             enc = self._encode(texts[i:i + batch])
@@ -67,8 +79,8 @@ class E5Onnx:
             out.append(vec / np.linalg.norm(vec, axis=1, keepdims=True))
         return np.vstack(out).astype("float32")
 
-    def query(self, q):
+    def query(self, q: str) -> np.ndarray:
         return self.encode([f"query: {q}"])
 
-    def passages(self, ps):
+    def passages(self, ps: Sequence[str]) -> np.ndarray:
         return self.encode([f"passage: {p}" for p in ps])

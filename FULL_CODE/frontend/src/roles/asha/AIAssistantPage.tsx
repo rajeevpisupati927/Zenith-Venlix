@@ -1,44 +1,52 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   BotMessageSquare,
-  ChevronDown,
-  ChevronUp,
+  ChevronRight,
   Info,
+  MoreHorizontal,
   Send,
+  ShieldBan,
   Sparkles,
   Trash2,
 } from 'lucide-react';
 import { useAI } from '../../hooks/useAI';
 import { useKeyboardOpen } from '../../hooks/useKeyboardOpen';
 import { aiService } from '../../services/ai/aiService';
-import { ProtocolSectionOut } from '../../types/domain';
+import { DEV_REFUSAL_EXAMPLES } from '../../mocks/development/alertsAndRefusalData';
+import { ProtocolSectionOut, RefusalCardData } from '../../types/domain';
 import { t } from '../../i18n/strings';
 import {
+  Banner,
+  BottomSheet,
   Button,
   Card,
   EmptyState,
   ErrorState,
   FormattedProtocolText,
-  LoadingSkeleton,
-  Modal,
+  ListRow,
+  Skeleton,
   TechnicalDetails,
   VoiceReviewPanel,
   VoiceTriggerButton,
   useOfflineVoice,
 } from '../../components/common';
+import { RefusalCard } from '../../components/alerts/RefusalCard';
 import { ChatMessage } from '../../components/dashboard/ChatMessage';
 
 export const AIAssistantPage: React.FC = () => {
   const { messages, sending, error, health, isPreviewMode, sendMessage, clearHistory } = useAI();
   const isKeyboardOpen = useKeyboardOpen();
   const [input, setInput] = useState('');
-  const [showBannerDetails, setShowBannerDetails] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [detailsSheetOpen, setDetailsSheetOpen] = useState(false);
+  const [refusalsSheetOpen, setRefusalsSheetOpen] = useState(false);
+
   const voice = useOfflineVoice({
     currentValue: input,
     onInsertTranscript: (nextValue) => setInput(nextValue),
     disabled: sending,
   });
-  const [sectionModal, setSectionModal] = useState<{
+  const [sectionSheet, setSectionSheet] = useState<{
     sectionId: string;
     loading: boolean;
     data: ProtocolSectionOut | null;
@@ -77,7 +85,6 @@ export const AIAssistantPage: React.FC = () => {
 
   const handleComposerKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-      // Preserve desktop Enter-to-send without interfering with Shift+Enter multiline
       if (window.innerWidth > 920) {
         e.preventDefault();
         void handleSend();
@@ -86,12 +93,12 @@ export const AIAssistantPage: React.FC = () => {
   };
 
   const handleInspectSection = async (sectionId: string) => {
-    setSectionModal({ sectionId, loading: true, data: null, error: null });
+    setSectionSheet({ sectionId, loading: true, data: null, error: null });
     try {
       const sec = await aiService.getSection(sectionId);
-      setSectionModal({ sectionId, loading: false, data: sec, error: null });
+      setSectionSheet({ sectionId, loading: false, data: sec, error: null });
     } catch (err) {
-      setSectionModal({
+      setSectionSheet({
         sectionId,
         loading: false,
         data: null,
@@ -100,28 +107,52 @@ export const AIAssistantPage: React.FC = () => {
     }
   };
 
-  const statusTitle = isPreviewMode
-    ? t('ai.titlePreview')
-    : health?.status === 'pending_native_ai'
-      ? t('ai.titlePending')
-      : health?.service === 'swasthya-saathi-ai-native'
-        ? health.status === 'ok'
-          ? t('ai.titleOffline')
-          : health.status === 'loading'
-            ? t('ai.titleLoading')
-            : t('ai.titleError')
-        : t('ai.titleLive');
-
-  const statusDetails = isPreviewMode
-    ? 'Akhil’s POST /v1/ask and GET /v1/sections/{id} services are not yet connected. Preview responses validate chat, citation, escalation, and refusal layouts without generating clinical medical advice.'
-    : health?.status === 'pending_native_ai' || health?.service === 'swasthya-saathi-ai-native'
-      ? String(health.note || `On-device status: ${health.status}`)
-      : `Backend status: ${health?.status || 'checking...'}`;
-
   const isAlertBanner =
     health?.status === 'error' ||
     health?.status === 'model_missing' ||
     health?.status === 'pending_native_ai';
+
+  const statusText = isPreviewMode
+    ? 'UI preview'
+    : health?.status === 'loading'
+      ? 'Loading...'
+      : isAlertBanner
+        ? 'Unavailable'
+        : t('ai.worksOffline');
+
+  const statusDetails = isPreviewMode
+    ? 'AI backend (/v1/ask) is not connected. UI preview mode shows layout without generating clinical advice.'
+    : health?.status === 'pending_native_ai' || health?.service === 'swasthya-saathi-ai-native'
+      ? String(health.note || `On-device status: ${health.status}`)
+      : `Service status: ${health?.status || 'checking...'}`;
+
+  const sampleQuestions = [
+    t('ai.sampleQ1'),
+    t('ai.sampleQ2'),
+    t('ai.sampleQ3'),
+    t('ai.sampleQ4'),
+  ];
+
+  const historyRefusals: RefusalCardData[] = messages
+    .filter((m) => m.sender === 'assistant' && m.refused)
+    .map((m) => ({
+      id: m.id,
+      reason_label: 'Out-of-scope redirect',
+      message: m.text,
+      redirect_to:
+        typeof m.metadata?.redirect_target === 'string'
+          ? m.metadata.redirect_target
+          : 'Medical Officer / Supervising ANM',
+      cited_section_ids: m.cited_section_ids,
+      isDevelopmentFixture: m.isPreviewOnly,
+    }));
+
+  const refusalItems =
+    historyRefusals.length > 0
+      ? historyRefusals
+      : isPreviewMode
+        ? DEV_REFUSAL_EXAMPLES
+        : [];
 
   return (
     <div
@@ -134,104 +165,110 @@ export const AIAssistantPage: React.FC = () => {
         overflow: 'hidden',
       }}
     >
-      {/* Compact Collapsible Integration Status Banner (AI-Accent Differentiated) */}
+      {/* Compact Header Strip: "Ask MedShield" + green offline dot + "..." menu */}
       <Card
-        padding={isKeyboardOpen ? 8 : 10}
+        padding={isKeyboardOpen ? '8px 12px' : '10px 14px'}
         style={{
           flexShrink: 0,
-          borderTop: '3px solid var(--ai-accent)',
-          background: 'var(--bg-surface-elevated)',
           borderColor: 'var(--ai-border)',
           display: 'flex',
-          flexDirection: 'column',
-          gap: 6,
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 10,
+          position: 'relative',
         }}
       >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 8,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
+          <strong style={{ fontSize: 16, color: 'var(--text-heading)' }}>{t('ai.title')}</strong>
+          <span
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              fontSize: 13,
+              fontWeight: 500,
+              color: 'var(--text-secondary)',
+            }}
+          >
             <span
               aria-hidden="true"
+              className="ss-status-dot"
               style={{
-                width: 8,
-                height: 8,
-                borderRadius: '50%',
-                flexShrink: 0,
                 background: isAlertBanner
-                  ? 'var(--status-error-solid-bg)'
-                  : 'var(--ai-accent)',
-                boxShadow:
-                  health?.status === 'ok'
-                    ? '0 0 0 3px rgba(0, 180, 216, 0.22)'
-                    : undefined,
+                  ? 'var(--status-danger-fg)'
+                  : isPreviewMode || health?.status === 'loading'
+                    ? 'var(--status-warn-fg)'
+                    : 'var(--status-success-fg)',
               }}
             />
-            <Info size={15} style={{ flexShrink: 0, color: 'var(--text-heading)' }} />
-            <strong
-              style={{
-                fontSize: 13,
-                color: 'var(--text-heading)',
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-              }}
-            >
-              {statusTitle}
-            </strong>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              aria-expanded={showBannerDetails || isAlertBanner}
-              aria-label={showBannerDetails ? 'Hide AI details' : 'Show AI details'}
-              onClick={() => setShowBannerDetails((v) => !v)}
-              leftIcon={showBannerDetails ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-              style={{
-                minHeight: 30,
-                padding: '3px 9px',
-                fontSize: 12,
-                borderRadius: 'var(--radius-pill)',
-              }}
-            >
-              Details
-            </Button>
-            {messages.length > 0 && (
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={clearHistory}
-                leftIcon={<Trash2 size={13} />}
-                style={{
-                  minHeight: 30,
-                  padding: '3px 9px',
-                  fontSize: 12,
-                  borderRadius: 'var(--radius-pill)',
-                }}
-              >
-                Clear
-              </Button>
-            )}
-          </div>
+            <span>{statusText}</span>
+          </span>
         </div>
 
-        {(showBannerDetails || isAlertBanner) && (
-          <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.4 }}>
-            {statusDetails}
+        <button
+          type="button"
+          className="ss-header-icon-btn"
+          aria-label={t('ai.moreActions')}
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen((v) => !v)}
+        >
+          <MoreHorizontal size={20} strokeWidth={1.75} aria-hidden="true" />
+        </button>
+
+        {menuOpen && (
+          <div className="ss-menu-popover" role="menu">
+            <button
+              type="button"
+              role="menuitem"
+              className="ss-menu-item"
+              onClick={() => {
+                setMenuOpen(false);
+                setDetailsSheetOpen(true);
+              }}
+            >
+              <Info size={18} strokeWidth={1.75} aria-hidden="true" />
+              <span>{t('ai.details')}</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="ss-menu-item"
+              onClick={() => {
+                setMenuOpen(false);
+                setRefusalsSheetOpen(true);
+              }}
+            >
+              <ShieldBan size={18} strokeWidth={1.75} aria-hidden="true" />
+              <span>
+                {t('ai.refusalHistory')}
+                {refusalItems.length > 0 ? ` (${refusalItems.length})` : ''}
+              </span>
+            </button>
+            {messages.length > 0 && (
+              <button
+                type="button"
+                role="menuitem"
+                className="ss-menu-item"
+                onClick={() => {
+                  setMenuOpen(false);
+                  clearHistory();
+                }}
+              >
+                <Trash2 size={18} strokeWidth={1.75} aria-hidden="true" />
+                <span>{t('ai.clearChat')}</span>
+              </button>
+            )}
           </div>
         )}
       </Card>
 
-      {/* Responsive Chat Container — Fills remaining viewport cleanly */}
+      {isAlertBanner && (
+        <Banner variant="warn" action={<Button size="sm" variant="secondary" onClick={() => setDetailsSheetOpen(true)}>{t('ai.details')}</Button>}>
+          {statusDetails}
+        </Banner>
+      )}
+
+      {/* Responsive Chat Container */}
       <Card
         padding={isKeyboardOpen ? '8px 10px' : 12}
         style={{
@@ -245,51 +282,49 @@ export const AIAssistantPage: React.FC = () => {
       >
         <div className="ss-chat-scroll">
           {messages.length === 0 ? (
-            <div style={{ margin: 'auto 0' }}>
+            <div style={{ margin: 'auto 0', display: 'flex', flexDirection: 'column', gap: 12 }}>
               <EmptyState
-                icon={<BotMessageSquare size={24} />}
-                title="Protocol & Field Guidance Assistant"
+                icon={<BotMessageSquare size={20} strokeWidth={1.75} />}
+                title={t('ai.sampleHeading')}
                 description={
                   isPreviewMode
-                    ? 'Ask a sample question or trigger a UI preview layout below. Real clinical answers require connecting POST /v1/ask.'
-                    : 'Ask a frontline protocol question in English, Hinglish, Hindi, or Telugu. Answers cite the official protocol sections.'
-                }
-                action={
-                  isPreviewMode ? (
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'center',
-                        gap: 8,
-                        flexWrap: 'wrap',
-                      }}
-                    >
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        leftIcon={<Sparkles size={14} />}
-                        onClick={() => void sendMessage('3rd ANC kab hota hai?')}
-                      >
-                        Sample Question Preview
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => void sendMessage('[preview:escalation] Sample danger sign layout')}
-                      >
-                        Preview Escalation UI
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => void sendMessage('[preview:refusal] Sample refusal card layout')}
-                      >
-                        Preview Refusal Card
-                      </Button>
-                    </div>
-                  ) : undefined
+                    ? 'Tap a question or test an escalation or refusal preview below.'
+                    : 'Tap a question below or type/speak your own.'
                 }
               />
+
+              <Card padding={0} className="ss-list-card">
+                {sampleQuestions.map((question, idx) => (
+                  <ListRow
+                    key={question}
+                    title={question}
+                    showChevron
+                    divider={idx < sampleQuestions.length - 1}
+                    onClick={() => void sendMessage(question)}
+                    leading={<ChevronRight size={18} strokeWidth={1.75} style={{ color: 'var(--ai-accent)' }} />}
+                  />
+                ))}
+              </Card>
+
+              {isPreviewMode && (
+                <div className="ss-chips-row" style={{ justifyContent: 'center' }}>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    leftIcon={<Sparkles size={16} strokeWidth={1.75} />}
+                    onClick={() => void sendMessage('[preview:escalation] Sample danger sign layout')}
+                  >
+                    Preview escalation card
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => void sendMessage('[preview:refusal] Sample refusal card layout')}
+                  >
+                    Preview redirect card
+                  </Button>
+                </div>
+              )}
             </div>
           ) : (
             messages.map((msg) => (
@@ -302,36 +337,17 @@ export const AIAssistantPage: React.FC = () => {
           )}
 
           {sending && (
-            <div
-              className="ss-neu-inset"
-              style={{
-                maxWidth: 320,
-                padding: '10px 12px',
-                background: 'var(--ai-surface)',
-                borderColor: 'var(--ai-border)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 8,
-              }}
-            >
-              <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--ai-text)' }}>
-                Checking protocol guidance...
-              </span>
-              <LoadingSkeleton rows={1} height={36} />
+            <div style={{ maxWidth: 320 }}>
+              <Skeleton variant="row" count={1} height={48} />
             </div>
           )}
 
-          {error && (
-            <ErrorState
-              title="AI service request failed"
-              message={error}
-            />
-          )}
+          {error && <ErrorState title="Unable to get answer" message={error} />}
 
           <div ref={bottomRef} />
         </div>
 
-        {/* Fixed Bottom Composer + Offline Voice Input (Review before Send) */}
+        {/* Fixed Rounded Composer Bar + Existing Voice Review/Picker */}
         <div className="ss-chat-composer-wrap">
           <VoiceReviewPanel
             status={voice.status}
@@ -350,21 +366,14 @@ export const AIAssistantPage: React.FC = () => {
             onRetry={() => void voice.handleStart()}
             onDiscard={voice.handleDiscard}
           />
-          <form
-            onSubmit={handleSend}
-            style={{
-              display: 'flex',
-              gap: 8,
-              alignItems: 'flex-end',
-            }}
-          >
+          <form onSubmit={handleSend} className="ss-chat-composer-bar">
             <textarea
               ref={composerRef}
               rows={1}
-              className="ss-input ss-chat-composer-input"
+              className="ss-chat-composer-field"
               placeholder={
                 isPreviewMode
-                  ? 'Type a question to preview chat UI...'
+                  ? 'Type a question to preview...'
                   : 'Ask a protocol question...'
               }
               aria-label="Ask MedShield AI Assistant"
@@ -377,16 +386,6 @@ export const AIAssistantPage: React.FC = () => {
                 }, 120);
               }}
               disabled={sending}
-              style={{
-                flex: 1,
-                minWidth: 0,
-                minHeight: 44,
-                maxHeight: 96,
-                padding: '10px 12px',
-                lineHeight: 1.38,
-                resize: 'none',
-                overflowY: 'auto',
-              }}
             />
             <VoiceTriggerButton
               compact
@@ -401,55 +400,87 @@ export const AIAssistantPage: React.FC = () => {
               type="submit"
               disabled={!input.trim() || sending}
               loading={sending}
-              leftIcon={<Send size={16} />}
-              style={{ minHeight: 44, paddingInline: 14, flexShrink: 0 }}
+              aria-label="Send message"
+              style={{
+                minHeight: 40,
+                minWidth: 44,
+                paddingInline: 12,
+                borderRadius: 'var(--radius-pill)',
+                flexShrink: 0,
+              }}
             >
-              Send
+              <Send size={18} strokeWidth={1.75} aria-hidden="true" />
             </Button>
           </form>
         </div>
       </Card>
 
-      {/* Protocol Section Modal */}
-      <Modal
-        open={Boolean(sectionModal)}
-        onClose={() => setSectionModal(null)}
-        title={sectionModal ? `Protocol Section ${sectionModal.sectionId}` : ''}
-        footer={<Button onClick={() => setSectionModal(null)}>Close</Button>}
+      {/* Protocol Section Sheet */}
+      <BottomSheet
+        open={Boolean(sectionSheet)}
+        onClose={() => setSectionSheet(null)}
+        title={sectionSheet ? t('ai.protocolChip', { id: sectionSheet.sectionId }) : ''}
+        subtitle={sectionSheet?.data?.title}
       >
-        {sectionModal?.loading && <LoadingSkeleton rows={2} height={54} />}
-        {sectionModal && !sectionModal.loading && sectionModal.error && (
-          <ErrorState title="Unable to load section" message={sectionModal.error} />
+        {sectionSheet?.loading && <Skeleton variant="row" count={2} height={54} />}
+        {sectionSheet && !sectionSheet.loading && sectionSheet.error && (
+          <ErrorState title="Unable to load protocol" message={sectionSheet.error} />
         )}
-        {sectionModal && !sectionModal.loading && sectionModal.data && (
+        {sectionSheet && !sectionSheet.loading && sectionSheet.data && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {(sectionModal.data.title || sectionModal.data.document) && (
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 4,
-                  paddingBottom: 8,
-                  borderBottom: '1px solid var(--border-subtle)',
-                }}
-              >
-                {sectionModal.data.title && (
-                  <strong style={{ fontSize: 15.5, color: 'var(--text-heading)' }}>
-                    {sectionModal.data.title}
-                  </strong>
-                )}
-                {sectionModal.data.document && (
-                  <TechnicalDetails>
-                    <div>Source: {sectionModal.data.document.replace(/_/g, ' ')}</div>
-                    <div>Section ID: <code>{sectionModal.sectionId}</code></div>
-                  </TechnicalDetails>
-                )}
-              </div>
-            )}
-            <FormattedProtocolText content={sectionModal.data.content} />
+            <FormattedProtocolText content={sectionSheet.data.content} />
+            <TechnicalDetails>
+              {sectionSheet.data.document && (
+                <div>Source: {sectionSheet.data.document.replace(/_/g, ' ')}</div>
+              )}
+              <div>Section ID: <code>{sectionSheet.sectionId}</code></div>
+            </TechnicalDetails>
           </div>
         )}
-      </Modal>
+      </BottomSheet>
+
+      {/* AI Engine & Connection Details Sheet */}
+      <BottomSheet
+        open={detailsSheetOpen}
+        onClose={() => setDetailsSheetOpen(false)}
+        title={t('ai.details')}
+        subtitle={t('ai.title')}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <p style={{ fontSize: 14, color: 'var(--text-primary)', lineHeight: 1.5 }}>
+            {statusDetails}
+          </p>
+          <TechnicalDetails defaultOpen>
+            <div>Status: <code>{health?.status || 'unknown'}</code></div>
+            {typeof health?.service === 'string' && health.service && (
+              <div>Service: <code>{health.service}</code></div>
+            )}
+            <div>Mode: <code>{isPreviewMode ? 'preview' : 'offline_or_live'}</code></div>
+          </TechnicalDetails>
+        </div>
+      </BottomSheet>
+
+      {/* Out-of-Scope Redirect / Refusal History Sheet (moved from Alerts) */}
+      <BottomSheet
+        open={refusalsSheetOpen}
+        onClose={() => setRefusalsSheetOpen(false)}
+        title={t('ai.refusalHistory')}
+        subtitle="Questions redirected to a supervisor or Medical Officer"
+      >
+        {refusalItems.length === 0 ? (
+          <EmptyState
+            icon={<ShieldBan size={20} strokeWidth={1.75} />}
+            title="No redirected questions in this chat"
+            description="Out-of-scope questions that need doctor or ANM review appear here."
+          />
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {refusalItems.map((item) => (
+              <RefusalCard key={item.id} data={item} />
+            ))}
+          </div>
+        )}
+      </BottomSheet>
     </div>
   );
 };

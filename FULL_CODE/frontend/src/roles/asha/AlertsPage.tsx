@@ -1,27 +1,27 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, ShieldBan } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { useDataMode } from '../../hooks/useDataMode';
 import { dataService } from '../../services/data/dataService';
-import { DEV_REFUSAL_EXAMPLES } from '../../mocks/development/alertsAndRefusalData';
 import { AlertStatus, EscalationAlertItem } from '../../types/domain';
 import { t } from '../../i18n/strings';
-import { Card, EmptyState, ErrorState, ExpandableSection, LoadingSkeleton } from '../../components/common';
+import { Card, EmptyState, ErrorState, Skeleton } from '../../components/common';
 import { AlertCard } from '../../components/alerts/AlertCard';
-import { RefusalCard } from '../../components/alerts/RefusalCard';
+
+type AlertFilterKey = 'open' | 'acknowledged' | 'all';
 
 export const AlertsPage: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { mode, isDevelopmentFixture } = useDataMode();
+  const { mode } = useDataMode();
 
   const [alerts, setAlerts] = useState<EscalationAlertItem[]>([]);
   const [note, setNote] = useState<string | undefined>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [statusFilter, setStatusFilter] = useState<'all' | AlertStatus>('all');
+  const [statusFilter, setStatusFilter] = useState<AlertFilterKey>('open');
 
   useEffect(() => {
     let active = true;
@@ -69,7 +69,7 @@ export const AlertsPage: React.FC = () => {
         );
       } catch (err) {
         setActionError(
-          err instanceof Error ? err.message : 'Unable to persist alert acknowledgement.',
+          err instanceof Error ? err.message : 'Unable to update alert status.',
         );
       }
       return;
@@ -83,84 +83,67 @@ export const AlertsPage: React.FC = () => {
   const visibleAlerts =
     statusFilter === 'all' ? alerts : alerts.filter((a) => a.status === statusFilter);
 
+  const filterChips: { key: AlertFilterKey; label: string }[] = [
+    { key: 'open', label: t('alerts.needsAction') },
+    { key: 'acknowledged', label: t('status.seen') },
+    { key: 'all', label: t('alerts.allFilter') },
+  ];
+
   return (
     <div className="ss-page-stack">
-      {/* Top Section: Escalation Alerts Header */}
-      <Card padding={16} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div className="ss-page-header">
-          <div className="ss-section-title-group">
-            <AlertTriangle size={20} style={{ color: 'var(--status-error-text)', flexShrink: 0 }} />
-            <div>
-              <h2 style={{ fontSize: 19 }}>{t('alerts.title')}</h2>
-              <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 2 }}>
-                {note || 'Urgent danger-sign referrals and alerts.'}
-              </p>
-            </div>
-          </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <p style={{ fontSize: 15, fontWeight: 500, color: 'var(--text-secondary)' }}>
+          {t('alerts.headerSubtitle')}
+        </p>
 
-          <select
-            aria-label="Filter alerts by status"
-            className="ss-input"
-            style={{ width: 'auto', minWidth: 160 }}
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as 'all' | AlertStatus)}
-          >
-            <option value="all">{t('alerts.all')}</option>
-            <option value="open">{t('status.new')}</option>
-            <option value="acknowledged">{t('status.seen')}</option>
-            <option value="referred">{t('status.referred')}</option>
-          </select>
+        <div role="tablist" aria-label="Filter alerts" className="ss-chips-row">
+          {filterChips.map((chip) => {
+            const active = statusFilter === chip.key;
+            return (
+              <button
+                key={chip.key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setStatusFilter(chip.key)}
+                className={`ss-btn ss-btn-sm ${active ? 'ss-btn-primary' : 'ss-btn-secondary'}`}
+              >
+                {chip.label}
+              </button>
+            );
+          })}
         </div>
-      </Card>
+      </div>
 
-      {loading && <LoadingSkeleton rows={3} height={130} />}
+      {loading && <Skeleton variant="row" count={3} height={68} />}
       {!loading && error && <ErrorState message={error} />}
       {actionError && <ErrorState title="Alert update failed" message={actionError} />}
 
       {!loading && !error && visibleAlerts.length === 0 && (
         <EmptyState
-          title="No escalation alerts to display"
-          description={
-            note ||
-            'No escalation alerts are available. Live danger-sign escalation is triggered via Akhil’s AI backend (/v1/ask).'
+          icon={<CheckCircle2 size={20} strokeWidth={1.75} />}
+          title={
+            statusFilter === 'open'
+              ? 'No alerts need action right now'
+              : 'No alerts in this view'
           }
+          description={note}
         />
       )}
 
       {!loading && !error && visibleAlerts.length > 0 && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {visibleAlerts.map((alert) => (
+        <Card padding={0} className="ss-list-card">
+          {visibleAlerts.map((alert, idx) => (
             <AlertCard
               key={alert.id}
               alert={alert}
+              divider={idx < visibleAlerts.length - 1}
               onStatusChange={handleStatusChange}
               onOpenHousehold={(hhId) => navigate(`/asha/households/${hhId}`)}
             />
           ))}
-        </div>
+        </Card>
       )}
-
-      {/* Expandable Section: Out-of-Scope Refusal Cards */}
-      <ExpandableSection
-        variant="card"
-        title="Out-of-Scope Refusal Cards"
-        subtitle="Redirect guidance rendered when a query falls outside ASHA protocol scope"
-        icon={<ShieldBan size={18} />}
-        defaultExpanded={isDevelopmentFixture}
-      >
-        {isDevelopmentFixture ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {DEV_REFUSAL_EXAMPLES.map((refusal) => (
-              <RefusalCard key={refusal.id} data={refusal} />
-            ))}
-          </div>
-        ) : (
-          <EmptyState
-            title="Live refusal cards appear in AI Assistant"
-            description="When POST /v1/ask returns refused: true, the assistant renders a RefusalCard directly in the conversation."
-          />
-        )}
-      </ExpandableSection>
     </div>
   );
 };

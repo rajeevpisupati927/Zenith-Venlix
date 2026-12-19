@@ -62,6 +62,7 @@ public class MainActivity extends BridgeActivity {
 
         registerPlugin(OfflineVoicePlugin.class);
         registerPlugin(SwasthyaAiPlugin.class);
+        registerPlugin(ReadAloudPlugin.class);
         super.onCreate(savedInstanceState);
 
         int nightMask = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;

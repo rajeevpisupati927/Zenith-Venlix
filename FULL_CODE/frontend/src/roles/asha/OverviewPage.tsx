@@ -1,9 +1,9 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CheckCircle2, ClipboardList, RotateCcw, Search } from 'lucide-react';
+import { CheckCircle2, ClipboardList, FileText, RotateCcw, Search } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { useVisits } from '../../hooks/useVisits';
-import { useHouseholds } from '../../hooks/useHouseholds';
+import { useHouseholds, useMemberDetail } from '../../hooks/useHouseholds';
 import { useDataMode } from '../../hooks/useDataMode';
 import { useOperationalDate } from '../../hooks/useOperationalDate';
 import { dataService } from '../../services/data/dataService';
@@ -11,6 +11,8 @@ import { VisitItemOut, VisitPriority, VisitStatus } from '../../types/domain';
 import { t } from '../../i18n/strings';
 import { formatDay, formatTime } from '../../utils/formatDate';
 import { buildWhyVisitSentence, formatVisitName } from '../../utils/visitNames';
+import { PreVisitBriefSheet } from '../../features/previsit/PreVisitBriefSheet';
+import { DailyQuizOverviewCard } from '../../features/quiz/DailyQuizOverviewCard';
 import {
   Banner,
   BottomSheet,
@@ -49,6 +51,8 @@ export const OverviewPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
 
   const [selectedVisit, setSelectedVisit] = useState<VisitItemOut | null>(null);
+  const [briefMemberId, setBriefMemberId] = useState<string | null>(null);
+  const [briefFallbackVisit, setBriefFallbackVisit] = useState<VisitItemOut | null>(null);
   const [completionNotes, setCompletionNotes] = useState('');
   const [completing, setCompleting] = useState(false);
   const [completionFeedback, setCompletionFeedback] = useState<{
@@ -80,6 +84,19 @@ export const OverviewPage: React.FC = () => {
     village: villageFilter || undefined,
   });
   const { data: hhData, loading: hhLoading } = useHouseholds({ ashaId });
+  const {
+    data: briefMemberDetail,
+    loading: briefMemberLoading,
+    error: briefMemberError,
+  } = useMemberDetail(briefMemberId);
+
+  const briefVisitItems = useMemo(() => {
+    if (!briefMemberId) return [];
+    const fromList = (visitsData?.items ?? []).filter((v) => v.member_id === briefMemberId);
+    if (fromList.length > 0) return fromList;
+    if (briefMemberDetail?.due_items?.length) return briefMemberDetail.due_items;
+    return briefFallbackVisit ? [briefFallbackVisit] : [];
+  }, [briefMemberId, visitsData?.items, briefMemberDetail?.due_items, briefFallbackVisit]);
 
   const statsSource = summaryData ?? visitsData;
   const urgentCount = statsSource?.summary_by_priority?.['1'] ?? 0;
@@ -260,6 +277,9 @@ export const OverviewPage: React.FC = () => {
         </Card>
       )}
 
+      {/* Daily 2-minute Protocol Quiz Card */}
+      <DailyQuizOverviewCard today={statsSource?.reference_date || operationalDate} />
+
       {/* Sticky Search + Filter Chips + To do / Done Tabs */}
       <div ref={listAnchorRef} className="ss-sticky-filter-bar">
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -400,11 +420,26 @@ export const OverviewPage: React.FC = () => {
                   setSelectedVisit(visit);
                 }}
                 trailing={
-                  visit.completed_at ? (
-                    <StatusChip variant="success">{t('status.done')}</StatusChip>
-                  ) : (
-                    <StatusBadge status={visit.status} dueDate={visit.due_date} />
-                  )
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    {visit.completed_at ? (
+                      <StatusChip variant="success">{t('status.done')}</StatusChip>
+                    ) : (
+                      <StatusBadge status={visit.status} dueDate={visit.due_date} />
+                    )}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      leftIcon={<FileText size={14} />}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setBriefFallbackVisit(visit);
+                        setBriefMemberId(visit.member_id);
+                      }}
+                    >
+                      {t('brief.button')}
+                    </Button>
+                  </div>
                 }
               />
             );
@@ -529,6 +564,31 @@ export const OverviewPage: React.FC = () => {
           </div>
         )}
       </BottomSheet>
+
+      <PreVisitBriefSheet
+        open={Boolean(briefMemberId)}
+        onClose={() => {
+          setBriefMemberId(null);
+          setBriefFallbackVisit(null);
+        }}
+        member={
+          briefMemberDetail?.member ??
+          (briefFallbackVisit
+            ? {
+                member_id: briefFallbackVisit.member_id,
+                name: briefFallbackVisit.member_name,
+                household_id: briefFallbackVisit.household_id,
+                house_no: briefFallbackVisit.house_no,
+                village: briefFallbackVisit.village,
+                asha_id: briefFallbackVisit.asha_id,
+              }
+            : null)
+        }
+        visitItems={briefVisitItems}
+        today={visitsData?.reference_date || operationalDate}
+        loadingMember={briefMemberLoading}
+        memberLoadError={briefMemberError}
+      />
     </div>
   );
 };

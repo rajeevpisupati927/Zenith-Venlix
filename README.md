@@ -466,3 +466,14 @@ Measured over all `200` test questions in `data/questions_test.csv` via `python 
 2. Benchmark and validate the optional int8 ONNX quantization (`FULL_CODE/scripts/quantize_e5.py` with `H5_EMB_ONNX=model_int8.onnx`) to reduce model footprint once verified with zero citation/recall degradation.
 3. Add authenticated session endpoints and persistent visit-completion / escalation-acknowledgement storage for live ASHA workflows.
 4. Explore offline speech-to-text input (e.g., `openai/whisper-tiny`) and queued offline sync as listed in the pack stretch goals.
+
+---
+
+## Field features added after submission (19 Dec)
+
+Added on branch `feat/previsit-brief-quiz-main` (cleanly branched from `main`) without modifying submitted evaluation artifacts (`submission/`, `FULL_CODE/pack/`, `ai/`, `api/`):
+
+- **Pre-visit brief (`FULL_CODE/frontend/src/features/previsit/`):** Deterministic offline pre-visit checklist sheet opened via **Brief** on visit rows and household members (`Why today`, verbatim protocol checklists from `FULL_CODE/index/sections.json` via `fieldContent.json`, cohort-specific danger signs, last recorded readings paired with verbatim protocol thresholds, `Fix in record` data-quality flags, and clickable leaf section IDs).
+- **Two-minute daily quiz & supervisor summary (`FULL_CODE/frontend/src/features/quiz/`):** Deterministic 5-question/day spaced-repetition quiz (Leitner boxes 1–3, topic preference matched to today's visit list, phone-local progress without patient identifiers, 7-day accuracy & 3 weakest topics summary on the `More` screen) supporting `en`, `hi`, `hinglish`, `te`, and `tenglish` with one-tap `"Show original (English protocol)"`.
+- **Offline Read Aloud (`ReadAloudPlugin.java`, `FULL_CODE/frontend/src/services/readAloud.ts`):** Native Android `TextToSpeech` + web `speechSynthesis` fallback (`en-IN`, `hi-IN`, `te-IN`, and `en-IN` for Roman scripts) with explicit `"Voice not installed for <language> – showing text"` fallback.
+- **Draft & translation status:** Both features carry **`Protocol excerpts – draft, pending clinician review`**; non-English quiz items carry **`AI-assisted translation – pending native-speaker and clinician review`** (`quiz_translations.csv` status `ai_assisted_pending_review`).

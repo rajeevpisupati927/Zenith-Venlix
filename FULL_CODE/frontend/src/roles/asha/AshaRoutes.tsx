@@ -9,6 +9,7 @@ import { AIAssistantPage } from './AIAssistantPage';
 import { AlertsPage } from './AlertsPage';
 import { ProfilePage } from './ProfilePage';
 import { MorePage } from './MorePage';
+import { QuizPage } from '../../features/quiz/QuizPage';
 
 export const AshaRoutes: React.FC = () => {
   return (
@@ -23,6 +24,7 @@ export const AshaRoutes: React.FC = () => {
         <Route path="alerts" element={<AlertsPage />} />
         <Route path="more" element={<MorePage />} />
         <Route path="profile" element={<ProfilePage />} />
+        <Route path="quiz" element={<QuizPage />} />
         <Route path="*" element={<Navigate to="overview" replace />} />
       </Routes>
     </AppShell>

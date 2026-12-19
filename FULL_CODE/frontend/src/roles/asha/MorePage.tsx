@@ -1,11 +1,14 @@
 import React from 'react';
 import { MapPinned, Palette, RefreshCw, User } from 'lucide-react';
 import { useSyncStatus } from '../../hooks/useSyncStatus';
+import { useOperationalDate } from '../../hooks/useOperationalDate';
 import { t } from '../../i18n/strings';
 import { Card, ListRow, SectionHeader, StatusChip, ThemeToggle } from '../../components/common';
+import { SupervisorQuizSummaryCard } from '../../features/quiz/SupervisorQuizSummaryCard';
 
 export const MorePage: React.FC = () => {
   const { summary: syncSummary } = useSyncStatus();
+  const { operationalDate } = useOperationalDate();
   const pending = syncSummary?.pending ?? 0;
   const conflicts = (syncSummary?.conflict ?? 0) + (syncSummary?.failed ?? 0);
 
@@ -64,6 +67,8 @@ export const MorePage: React.FC = () => {
           <ThemeToggle />
         </div>
       </Card>
+
+      <SupervisorQuizSummaryCard today={operationalDate} />
     </div>
   );
 };
